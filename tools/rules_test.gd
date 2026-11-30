@@ -2947,7 +2947,7 @@ static func _ground_map() -> Array:
 			if map.get_pixelv(from + Vector2i(x, y)).to_html() != want.to_html() and wrong.size() < 5:
 				wrong.append([x, y])
 	_expect(out, "the ground map has the clearing's own colours where the clearing lies, GROUND round it (pixels of the clearing that differ)", wrong, [])
-	var dirt := [Sprites.PALETTE["M"].to_html(), Sprites.PALETTE["m"].to_html(), Sprites.PALETTE["N"].to_html()]
+	var dirt: Array = Painter.LOOKS.forest.dirt.map(func(k): return Sprites.PALETTE[k].to_html())
 	var under: String = map.get_pixelv(Vector2i(Config.TORCH.pos + Painter.CLEARING_DROP)).to_html()
 	_expect(out, "under the torch the ground map is bare earth (%s is one of %s), and the clearing has earth in it" % [under, dirt], [dirt.has(under), bare > 0], [true, true])
 	var view := Rect2(Vector2.ZERO, Config.VIEW)

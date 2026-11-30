@@ -12,7 +12,7 @@ const Juice := preload("res://src/art/juice.gd")
 const T := Config.TORCH
 
 const VIEW: Vector2 = Config.VIEW
-const GROUND := Color("#33523b")
+const GROUND := Color("#253f2d")
 const NIGHT := Color("#15132a") # what the night leaves of every colour out of the light: next to nothing
 const DAWN := Color("#ffe9cf")
 const DAWN_FROM := 0.85 # the sky starts to lighten at this share of the night
@@ -40,8 +40,8 @@ const SCENERY := [["tuft_a", 0.3], ["tuft_b", 0.26], ["flower_a", 0.05], ["flowe
 ## things scattered on it (as SCENERY), the clearing's dirt (PALETTE keys: [speck, edge, ground]), and the mud of
 ## its bogs (disc_image's keys: speckles, then the rim).
 const LOOKS := {
-	"forest": { "ground": GROUND, "scenery": SCENERY, "dirt": ["m", "N", "M"] },
-	"swamp": { "ground": Color("#343a26"), "dirt": ["N", "+", "*"], "bog": { "fill": "=", "edge": "+", "rim": "N", "speck": "-", "edge_width": 3.0, "specks": 5 },
+	"forest": { "ground": GROUND, "scenery": SCENERY, "dirt": [":", ";", ","] },
+	"swamp": { "ground": Color("#2b3020"), "dirt": ["N", "+", "*"], "bog": { "fill": "=", "edge": "+", "rim": "N", "speck": "-", "edge_width": 3.0, "specks": 5 },
 		"scenery": [["reed_a", 0.15], ["reed_b", 0.12], ["tuft_b", 0.12], ["pool", 0.07], ["lily", 0.03], ["pebble", 0.03], ["mushroom", 0.02]] },
 }
 ## The swamp's fog: soft puffs of pale mist drifting across the field, too faint to hide anything (the fog that
@@ -1927,7 +1927,7 @@ static func margin_strips() -> Array:
 
 
 ## Bare earth with a wobbly edge and a few specks, made from the dirt colours. The same picture every time.
-static func _clearing_image(dirt: Array = ["m", "N", "M"]) -> Image: # the forest's dirt (LOOKS) unless told
+static func _clearing_image(dirt: Array = [":", ";", ","]) -> Image: # the forest's dirt (LOOKS) unless told
 	var img := Image.create_empty(CLEARING.x, CLEARING.y, false, Image.FORMAT_RGBA8)
 	var mid := Vector2(CLEARING) / 2.0
 	for y in CLEARING.y:
