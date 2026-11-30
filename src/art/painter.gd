@@ -9,6 +9,8 @@ const SimRng := preload("res://src/sim/rng.gd")
 const Effects := preload("res://src/art/effects.gd")
 const Looks := preload("res://src/art/looks.gd")
 const Juice := preload("res://src/art/juice.gd")
+const RealmPainter := preload("res://src/art/realm_painter.gd")
+const BossPainter := preload("res://src/art/boss_painter.gd")
 const T := Config.TORCH
 
 const VIEW: Vector2 = Config.VIEW
@@ -43,6 +45,10 @@ const LOOKS := {
 	"forest": { "ground": GROUND, "scenery": SCENERY, "dirt": [":", ";", ","] },
 	"swamp": { "ground": Color("#2b3020"), "dirt": ["N", "+", "*"], "bog": { "fill": "=", "edge": "+", "rim": "N", "speck": "-", "edge_width": 3.0, "specks": 5 },
 		"scenery": [["reed_a", 0.15], ["reed_b", 0.12], ["tuft_b", 0.12], ["pool", 0.07], ["lily", 0.03], ["pebble", 0.03], ["mushroom", 0.02]] },
+	"ruins": { "ground": Color("#34352e"), "dirt": ["!", "$", ","],
+		"scenery": [["flagstone_a", 0.12], ["flagstone_b", 0.1], ["rubble_bits", 0.1], ["bones", 0.03], ["tuft_b", 0.05], ["pebble", 0.04]] },
+	"heart": { "ground": Color("#271e30"), "dirt": ["#", "/", ">"],
+		"scenery": [["vein_a", 0.1], ["vein_b", 0.1], ["ember_crack", 0.06]] },
 }
 ## The swamp's fog: soft puffs of pale mist drifting across the field, too faint to hide anything (the fog that
 ## matters is the smaller light, Config.REGIONS.swamp.light_mult). Each puff is a few stacked bars, widest in the
@@ -375,6 +381,7 @@ var _seed := 1
 var _bogs_for := "" # the bogs the textures below were made for
 var _bog_textures: Array = [] # [texture, rim texture, top-left] for each of the world's bogs
 var _puddle_textures := {} # a puddle's place and size -> its picture
+var realm := RealmPainter.new() # the ruins' and the heart's things (src/art/realm_painter.gd)
 var hedges := {} # side -> texture: the treetops along each screen edge
 var paper := false
 var shake := Vector2.ZERO # set by main.gd: how far the field is drawn off its place right now (src/art/juice.gd)
@@ -552,6 +559,7 @@ func paint(c: CanvasItem, w) -> void:
 	for s in scenery:
 		c.draw_texture(s[0], s[1])
 	_puddles(c, w)
+	realm.ground(c, w)
 	_ember_ring(c, w)
 	_shadows(c, w)
 	_chop_ground(c, w)
@@ -580,6 +588,8 @@ func paint_overlay(c: CanvasItem, w) -> void:
 	_bog_rims(c, w)
 	c.draw_set_transform(shake) # what glows in the field shakes with it (main.gd moves the field); the HUD does not
 	_telegraphs(c, w)
+	realm.overlay(c, w, daylight(w))
+	BossPainter.overlay(c, w)
 	effects.paint(c)
 	_chop_ring(c, w)
 	_slash(c, w)
@@ -620,7 +630,7 @@ func paint_overlay(c: CanvasItem, w) -> void:
 	_hud_panels(c, w)
 	for i in w.max_hp():
 		c.draw_texture(Sprites.texture("heart" if i < w.player.hp else "heart_empty"), HUD_HEARTS + Vector2(i * HUD_HEART_STEP, 0.0))
-	var share := clampf(w.fuel / w.max_fuel(), 0.0, 1.0)
+	var share: float = clampf(w.fuel / w.max_fuel(), 0.0, 1.0) if not w.dark else w.lantern # in the finale's dark: the lantern
 	var low: bool = fuel_low(w)
 	var bar := fuel_bar(w)
 	c.draw_texture(Sprites.texture("flame_s_a"), Vector2(HUD_HEARTS.x, HUD_FUEL.position.y - 1.0))
@@ -641,6 +651,7 @@ func paint_overlay(c: CanvasItem, w) -> void:
 	_blobs(c, w)
 	_coming(c, w)
 	_boss_bar(c, w)
+	BossPainter.bar(c, w)
 	_night_bar(c, w)
 	_edge_arrows(c, w) # over the HUD panels, so one under the top corners still shows
 
@@ -905,7 +916,7 @@ func _bolts(c: CanvasItem, w) -> void:
 ## The lights the embers carry right now, as [middle, radius, energy]: one per ember in flight, one per burst while
 ## its ring goes out, at most MAX_LIGHTS.
 func ember_lights(w) -> Array:
-	var out := []
+	var out := BossPainter.lights(w) # the finale's dark: the lantern, the braziers, the night lord first
 	for i in w.bolts.size():
 		var beat: float = 0.5 + 0.5 * sin((w.steps + i * 7) * 0.9)
 		out.append([w.bolts[i].pos, BOLT_LIGHT, lerpf(BOLT_LIGHT_ENERGY[0], BOLT_LIGHT_ENERGY[1], beat)])
@@ -918,7 +929,7 @@ func ember_lights(w) -> Array:
 
 ## The bosses on the field (not their decoys), in the order they came.
 static func bosses(w) -> Array:
-	return w.enemies.filter(func(e): return e.T.get("boss", false) and not e.dead and not e.decoy)
+	return w.enemies.filter(func(e): return e.T.get("boss", false) and not e.dead and not e.decoy and not e.T.get("final", false)) # the night lord's bar is across the top (BossPainter)
 
 
 ## Where the bar of the i-th boss on the field goes: stacked up from BOSS_BAR.
