@@ -12,6 +12,7 @@ const Gear := preload("res://src/sim/gear.gd")
 const Juice := preload("res://src/art/juice.gd")
 const RealmPainter := preload("res://src/art/realm_painter.gd")
 const BossPainter := preload("res://src/art/boss_painter.gd")
+const TerrainPainter := preload("res://src/art/terrain_painter.gd")
 const T := Config.TORCH
 
 const VIEW: Vector2 = Config.VIEW
@@ -67,8 +68,8 @@ const POISON_BUBBLES := 3
 const POISON_RISE := 30 # steps a bubble takes to rise
 const CLEARING := Vector2i(60, 38) # the bare earth around the torch
 const CLEARING_DROP := Vector2(0.0, 5.0)
-const HEDGE_SIDES := { "top": 0, "right": 1, "bottom": 2, "left": 3 } # quarter turns from the sprite, which faces down
-const HEDGE_DEPTH := 9
+const WAY_COLOUR := "Y" # the arrow to the next outpost on the climb's road (way_mark)
+const WAY_TOP := 30.0 # pixels it keeps below the top edge, clear of the HUD
 
 ## The sword. The swing sweeps the arc the simulation hits (world.swing_half()), always turning the same way, and the
 ## picture runs through four stages, as shares of the keeper's attack_time (World.stats): it winds up past the start of the arc,
@@ -384,12 +385,16 @@ var clearing: Texture2D
 var look: Dictionary = LOOKS.forest # how this place's ground looks (set_look)
 var look_id := "forest"
 var _bogs_laid: Array = [] # the bogs the scenery keeps off
+var _laid = null # the world whose ground the scenery and the ground map were laid for (set_look), null before
+var _ground_for := "" # what _ground_tex was made for
+var _ground_tex: Texture2D = null # the ground map as a texture, for the flat ground (no paper)
+var terrain := TerrainPainter.new() # the regions' obstacles, borders, grove, road and stands (src/art/terrain_painter.gd)
+var cam := Vector2.ZERO # set by main.gd: the world's point at the view's top-left (camera()); 0 on a one-screen map
 var _seed := 1
 var _bogs_for := "" # the bogs the textures below were made for
 var _bog_textures: Array = [] # [texture, rim texture, top-left] for each of the world's bogs
 var _puddle_textures := {} # a puddle's place and size -> its picture
 var realm := RealmPainter.new() # the ruins' and the heart's things (src/art/realm_painter.gd)
-var hedges := {} # side -> texture: the treetops along each screen edge
 var paper := false
 var shake := Vector2.ZERO # set by main.gd: how far the field is drawn off its place right now (src/art/juice.gd)
 var danger := 0.0 # set by main.gd: how solid the red edge is (Juice.danger)
@@ -421,15 +426,8 @@ func _init(seed_value: int) -> void:
 	var pictures := {}
 	for id in LOOKS:
 		pictures["clearing_" + id] = _clearing_image(LOOKS[id].dirt)
-	for side in HEDGE_SIDES:
-		var img: Image = Sprites.image("hedge")
-		for turn in HEDGE_SIDES[side]:
-			img.rotate_90(CLOCKWISE)
-		pictures["hedge_" + side] = img
 	Sprites.pack(pictures)
 	clearing = Sprites.picture("clearing_forest")
-	for side in HEDGE_SIDES:
-		hedges[side] = Sprites.picture("hedge_" + side)
 	var eyes := []
 	for kind in Config.ENEMY_TYPES:
 		var look := Looks.enemy(kind)
@@ -448,6 +446,7 @@ func set_look(w) -> void:
 	look = LOOKS[look_id]
 	clearing = Sprites.picture("clearing_" + look_id)
 	_bogs_laid = w.bogs
+	_laid = w
 	lay_ground(_seed)
 
 
@@ -457,20 +456,42 @@ func lay_ground(seed_value: int) -> void:
 	_seed = seed_value
 	var id: String = look_id
 	var bogs: Array = _bogs_laid
+	var stands: Array = clearings(_laid) if _laid != null else [T.pos]
+	var walls: Array = _laid.walls if _laid != null else []
 	scenery = []
 	var rng := SimRng.new(seed_value)
-	var cells := Vector2i((VIEW / SCENERY_CELL).ceil())
+	var cells := Vector2i(((_laid.map_size if _laid != null else VIEW) / SCENERY_CELL).ceil())
 	for cy in cells.y:
 		for cx in cells.x:
 			var roll: float = rng.next()
 			var at := (Vector2(cx, cy) + Vector2(rng.next(), rng.next())) * SCENERY_CELL
-			var from_clearing := (at - T.pos - CLEARING_DROP) / (Vector2(CLEARING) / 2.0)
 			for s in LOOKS[id].scenery:
 				roll -= s[1]
 				if roll < 0.0:
-					if from_clearing.length() > 1.0 and not bogs.any(func(b): return at.distance_to(b.pos) < b.radius + 4.0):
+					var off_clearings: bool = stands.all(func(t): return ((at - t - CLEARING_DROP) / (Vector2(CLEARING) / 2.0)).length() > 1.0)
+					if off_clearings and not bogs.any(func(b): return at.distance_to(b.pos) < b.radius + 4.0) and not walls.any(func(r): return r.grow(4.0).has_point(at)):
 						scenery.append([Sprites.texture(s[0]), at.round()])
 					break
+
+
+## Where the world has a clearing of bare earth: round its torch, and on the heart's climb round every outpost's stand.
+static func clearings(w) -> Array:
+	if w.climb.is_empty():
+		return [w.torch]
+	return w.climb.stands
+
+
+## The world's point at the top-left of the view: the keeper in the middle, but never past the map's edge nor, on a
+## night whose field is smaller than the map (the throne room's), past the field's own edge (and its border's).
+static func camera(w) -> Vector2:
+	var lo: Vector2 = (w.field.position - Config.FIELD.position).clamp(Vector2.ZERO, w.map_size - VIEW)
+	var hi: Vector2 = (w.field.end + Config.FIELD.position - VIEW).clamp(lo, w.map_size - VIEW)
+	return (w.player.pos - VIEW / 2.0).clamp(lo, hi).round()
+
+
+## The world's rect the view shows now, grown by margin.
+func view_rect(margin := 0.0) -> Rect2:
+	return Rect2(cam, VIEW).grow(margin)
 
 
 func icon(upgrade: String, alone := false, who := "knight") -> Texture2D:
@@ -480,8 +501,9 @@ func icon(upgrade: String, alone := false, who := "knight") -> Texture2D:
 
 ## Call once after each world.step(), so the effects can answer what the step did.
 func step(w) -> void:
+	effects.view = Rect2(camera(w) + Config.FIELD.position, Config.FIELD.size)
 	effects.step(w)
-	var at_torch: bool = w.fuel > 0.0 and w.player.pos.distance_to(T.pos) < T.reach + Config.PLAYER.radius
+	var at_torch: bool = w.fuel > 0.0 and not w.travel and w.player.pos.distance_to(w.torch) < T.reach + Config.PLAYER.radius
 	if at_torch and not ember_at_torch and ember < EMBER_CATCH:
 		ember_flare = EMBER_FLARE
 	ember_at_torch = at_torch
@@ -515,8 +537,8 @@ func flare() -> float:
 
 ## How far the night has turned to day, 0 to 1. main.gd tints the sky and dims the lights with it.
 func daylight(w) -> float:
-	if w.phase == "pick" and w.time == 0.0:
-		return 1.0 # dusk: it is still day while the torch makes its offer for the night
+	if (w.phase == "pick" and w.time == 0.0) or w.travel:
+		return 1.0 # dusk: it is still day while the torch makes its offer for the night; and the climb's walk at dawn
 	return maxf(1.0 - smoothstep(0.0, DUSK_TIME, w.time), smoothstep(DAWN_FROM, 1.0, w.time / Config.NIGHT.length))
 
 
@@ -555,18 +577,27 @@ static func flicker(w) -> float:
 
 func paint(c: CanvasItem, w) -> void:
 	_crowd(w)
+	var view := view_rect(SCENERY_CELL.x)
 	if paper:
-		for strip in margin_strips():
+		for strip in margin_strips(w.map_size):
 			c.draw_rect(strip, Sprites.PALETTE["u"])
-	else:
+	elif w.map_size == VIEW and w.grove == null:
 		c.draw_rect(Rect2(Vector2.ZERO, VIEW).grow(Juice.MARGIN), Sprites.PALETTE["u"])
 		c.draw_rect(Rect2(Vector2.ZERO, VIEW), look.ground)
-		c.draw_texture(clearing, clearing_at())
+		c.draw_texture(clearing, clearing_at(w.torch))
+	else: # a map with more on its ground (a grove, the climb's road): the ground map itself
+		c.draw_rect(Rect2(Vector2.ZERO, w.map_size).grow(Juice.MARGIN), Sprites.PALETTE["u"])
+		var key := "%s/%s/%s" % [look_id, w.map_size, clearings(w)]
+		if key != _ground_for:
+			_ground_for = key
+			_ground_tex = ImageTexture.create_from_image(ground_map(look_id, w))
+		c.draw_texture(_ground_tex, Vector2.ZERO)
 	_bogs(c, w)
 	for s in scenery:
-		c.draw_texture(s[0], s[1])
+		if view.has_point(s[1]):
+			c.draw_texture(s[0], s[1])
 	_puddles(c, w)
-	realm.ground(c, w)
+	terrain.ground(c, w, view)
 	_ember_ring(c, w)
 	_shadows(c, w)
 	_chop_ground(c, w)
@@ -582,18 +613,14 @@ func paint(c: CanvasItem, w) -> void:
 	_poisoned(c, w)
 	_fliers(c, w)
 	_fog(c, w)
-	for x in range(0, int(VIEW.x), 16):
-		c.draw_texture(hedges.top, Vector2(x, 0.0))
-		c.draw_texture(hedges.bottom, Vector2(x, VIEW.y - HEDGE_DEPTH))
-	for y in range(0, int(VIEW.y), 16):
-		c.draw_texture(hedges.left, Vector2(0.0, y))
-		c.draw_texture(hedges.right, Vector2(VIEW.x - HEDGE_DEPTH, y))
+	terrain.border(c, w, look_id, view_rect(Juice.MARGIN))
 
 
 func paint_overlay(c: CanvasItem, w) -> void:
 	_crowd(w)
 	_bog_rims(c, w)
-	c.draw_set_transform(shake) # what glows in the field shakes with it (main.gd moves the field); the HUD does not
+	terrain.rims(c, w, daylight(w), view_rect(SCENERY_CELL.x), shake - cam)
+	c.draw_set_transform(shake - cam) # what glows in the field shakes with it (main.gd moves the field); the HUD does not
 	_telegraphs(c, w)
 	realm.overlay(c, w, daylight(w))
 	BossPainter.overlay(c, w)
@@ -671,7 +698,7 @@ func _flare_glow(c: CanvasItem, w) -> void:
 	if _glow_tex == null:
 		_glow_tex = ImageTexture.create_from_image(light_image())
 	var r: float = FLARE_GLOW[0] + FLARE_GLOW[1] * f
-	var mid: Vector2 = T.pos + Vector2(0.0, -6.0)
+	var mid: Vector2 = w.torch + Vector2(0.0, -6.0)
 	c.draw_texture_rect(_glow_tex, Rect2((mid - Vector2(r, r)).round(), Vector2(r, r) * 2.0), false, Color(FLARE_COLOUR, FLARE_GLOW[2] * f))
 
 
@@ -850,7 +877,7 @@ static func fuel_low(w) -> bool:
 
 
 func _night_bar(c: CanvasItem, w) -> void:
-	if w.phase != "night":
+	if w.phase != "night" or w.travel: # on the climb's road no clock runs
 		return
 	var share := clampf(w.time / Config.NIGHT.length, 0.0, 1.0)
 	c.draw_rect(NIGHT_BAR.grow(1.0), Sprites.PALETTE["k"])
@@ -879,15 +906,17 @@ static func goal_pips(w) -> Array:
 ## The embers the spark upgrade fires: they glow, so they are painted where the night does not dim them.
 func _sparks(c: CanvasItem, w) -> void:
 	var tex := Sprites.texture("spark")
+	c.draw_set_transform(-cam)
 	for sp in w.sparks:
 		for t in SPARK_TAIL:
 			c.draw_rect(Rect2((sp.pos - sp.vel * t[0]).round(), Vector2.ONE), Sprites.PALETTE[t[1]])
 		c.draw_texture(tex, (sp.pos - tex.get_size() / 2.0).round())
+	c.draw_set_transform(Vector2.ZERO)
 
 
 ## What the spitters spat, in flight: each the disc it hurts with, drips behind it.
 func _blobs(c: CanvasItem, w) -> void:
-	c.draw_set_transform(shake)
+	c.draw_set_transform(shake - cam)
 	for b in w.blobs:
 		for d in SPIT_DRIPS:
 			c.draw_rect(Rect2((b.pos - b.dir * d[0]).round(), Vector2.ONE), Color(SPIT_DARK, d[1]))
@@ -905,7 +934,7 @@ static func bolt_discs(w) -> Array:
 ## The keeper's embers glow where the night does not dim them: a disc of what they hit, a hot middle that flickers
 ## inside it, a flickering core and a short tail; effects.gd adds the sparks they shed, their pop and their fizzle.
 func _bolts(c: CanvasItem, w) -> void:
-	c.draw_set_transform(shake)
+	c.draw_set_transform(shake - cam)
 	for i in w.bolts.size():
 		var b: Dictionary = w.bolts[i]
 		var disc: Array = bolt_discs(w)[i]
@@ -964,7 +993,7 @@ func _shadows(c: CanvasItem, w) -> void:
 		var k: Dictionary = _picture[i]
 		var look: Dictionary = k.look
 		c.draw_texture(k.shadow, (e.pos + look.shadow_at).round())
-		if casts and not look.flies and e.move != "air" and (e.pos - T.pos).length() / light < CAST_FADE[1]:
+		if casts and not look.flies and e.move != "air" and (e.pos - w.torch).length() / light < CAST_FADE[1]:
 			_cast(c, w, k.frames[_frame[i]][_mirror[i]], k.feet[_frame[i]], e.pos, look.anchor)
 	if _keeper_shows(w) and not w.player.dead:
 		c.draw_texture(Sprites.texture("shadow"), (w.player.pos + SHADOW).round())
@@ -975,7 +1004,7 @@ func _shadows(c: CanvasItem, w) -> void:
 ## The long shadow the torch throws behind one standing thing: its sprite, dark, turned to lie away from the torch
 ## with its feet where they are drawn. anchor is the pixel of the sprite that sits on pos.
 func _cast(c: CanvasItem, w, sprite: Texture2D, foot_row: int, pos: Vector2, anchor: Vector2) -> void:
-	var from: Vector2 = pos - T.pos
+	var from: Vector2 = pos - w.torch
 	var share: float = from.length() / w.light_radius()
 	var alpha: float = CAST.a * (1.0 - daylight(w)) * (1.0 - smoothstep(CAST_FADE[0], CAST_FADE[1], share))
 	if w.fuel <= 0.0 or alpha <= 0.0 or from.length() < CAST_NEAR:
@@ -997,7 +1026,7 @@ func _ember_ring(c: CanvasItem, w) -> void:
 	var since_burn: float = w.mod("ember_every", 1.0) - (w.next_ember - w.time)
 	var ember := Sprites.texture("ember_hot" if since_burn < EMBER_PULSE else "ember")
 	for i in EMBERS:
-		var at: Vector2 = T.pos + Vector2.from_angle(TAU * i / EMBERS + w.time * EMBER_TURN) * radius
+		var at: Vector2 = w.torch + Vector2.from_angle(TAU * i / EMBERS + w.time * EMBER_TURN) * radius
 		c.draw_texture(ember, (at - ember.get_size() / 2.0).round())
 
 
@@ -1020,8 +1049,10 @@ func _standing(w) -> Array:
 	var out := []
 	var p = w.player
 	var warms := _warms(w)
-	_put(out, T.pos.y + 7.0, "torch" if w.fuel > 0.0 else "torch_out", T.pos, TORCH_ANCHOR)
-	if w.fuel > 0.0:
+	TerrainPainter.stands(w, out) # the climb's other outposts, and the torch carried up the road
+	if not w.travel:
+		_put(out, w.torch.y + 7.0, "torch" if w.fuel > 0.0 else "torch_out", w.torch, TORCH_ANCHOR)
+	if w.fuel > 0.0 and not w.travel:
 		var share: float = w.fuel / T.max_fuel
 		var sizes: Array = FLAME_SIZES.filter(func(s): return share >= s[0])
 		if guttering(w) and sizes.size() > 1:
@@ -1032,7 +1063,7 @@ func _standing(w) -> Array:
 		var tex := Sprites.texture(flame, beat >= 2)
 		var grow := flame_scale(effects.flare)
 		var drawn := (tex.get_size() * grow).round()
-		out.append([T.pos.y + 7.1, out.size(), tex, (T.pos - Vector2(drawn.x / 2.0, drawn.y)).round(), Color.WHITE, drawn])
+		out.append([w.torch.y + 7.1, out.size(), tex, (w.torch - Vector2(drawn.x / 2.0, drawn.y)).round(), Color.WHITE, drawn])
 	for l in w.logs:
 		_put(out, l.y + 2.0, "log", l, LOG_ANCHOR)
 	for b in w.berries:
@@ -1129,14 +1160,14 @@ func _telegraphs(c: CanvasItem, w) -> void:
 			var k: float = clampf(1.0 - e.split_t / e.T.split.warn, 0.0, 1.0)
 			var smoke: Color = Sprites.PALETTE[SPLIT_SMOKE]
 			for i in e.T.split.count:
-				var at: Vector2 = Config.TORCH.pos + (e.pos - Config.TORCH.pos).rotated(TAU * (i + 1) / (e.T.split.count + 1) * k)
+				var at: Vector2 = w.torch + (e.pos - w.torch).rotated(TAU * (i + 1) / (e.T.split.count + 1) * k)
 				_wisp(c, w, at, e.T.radius * (0.6 + 0.6 * k), Color(smoke, 0.5 + 0.4 * k), i)
 			_dashed_ring(c, e.pos.round(), e.T.radius + 4.0 + 4.0 * k, w.steps * Config.STEP * MARK_TURN, Color(MARK_RING, 0.9 if blink else 0.55))
 		elif e.T.has("spit") and e.move == "warn":
 			var k: float = clampf(1.0 - e.move_t / e.T.spit.warn, 0.0, 1.0)
 			_dashes(c, e.pos, e.move_to, Color(SPIT, 0.95 if blink else 0.55))
 			c.draw_circle((e.pos + e.aim * e.T.radius).round(), 1.0 + e.T.spit.radius * k, Color(SPIT, 0.9))
-		elif e.T.has("drum") and Config.FIELD.has_point(e.pos):
+		elif e.T.has("drum") and e.bounds.has_point(e.pos):
 			var since: float = 1.0 - clampf(e.move_t / e.T.drum.beat, 0.0, 1.0)
 			var ring := Color(DRUM, lerpf(DRUM_RING[0], DRUM_RING[1], minf(1.0, since * 3.0)))
 			drum_lines.append_array(ring_dashes(e.pos.round(), e.T.drum.radius, 0.0, DRUM_DASHES))
@@ -1306,19 +1337,50 @@ static func _paw(w, e) -> Vector2:
 func _edge_arrows(c: CanvasItem, w) -> void:
 	if w.phase != "night":
 		return
-	var f: Rect2 = Config.FIELD
+	for arrow in edge_arrows(w, cam):
+		c.draw_colored_polygon(arrow, Color(Sprites.PALETTE[EDGE_ARROW_COLOUR], EDGE_ARROW_ALPHA))
+		c.draw_polyline(PackedVector2Array([arrow[0], arrow[1], arrow[2], arrow[0]]), Color(Sprites.PALETTE["k"], EDGE_ARROW_ALPHA), 1.0)
+	var to = way_mark(w, cam)
+	if to != null: # on the road at dawn: where the next outpost is, while it is out of sight
+		var on: bool = (w.steps / COMING_BLINK_STEPS) % 2 == 0
+		c.draw_colored_polygon(to, Color(Sprites.PALETTE[WAY_COLOUR], 1.0 if on else 0.6))
+		c.draw_polyline(PackedVector2Array([to[0], to[1], to[2], to[0]]), Sprites.PALETTE["k"], 1.0)
+
+
+## The arrows on the view's edge, in screen pixels, for the enemies out of sight: past the field's edge on one
+## screen, past the view's on a map the camera scrolls over (at_cam: the view's top-left in the world). Each points
+## out at its enemy, tip first. One leaving with a log (a thief) or up in the air gets none.
+static func edge_arrows(w, at_cam: Vector2) -> Array:
+	var f := Rect2(at_cam + Config.FIELD.position, Config.FIELD.size)
 	var lo := Vector2(EDGE_ARROW_IN, EDGE_ARROW_IN)
+	var out_arrows := []
 	for e in w.enemies:
 		if f.has_point(e.pos) or e.carrying or e.move == "air":
 			continue
 		var out := Vector2(1.0 if e.pos.x > f.end.x else (-1.0 if e.pos.x < f.position.x else 0.0),
 			1.0 if e.pos.y > f.end.y else (-1.0 if e.pos.y < f.position.y else 0.0)).normalized()
-		var tip: Vector2 = e.pos.clamp(lo, VIEW - lo)
+		var tip: Vector2 = (e.pos - at_cam).clamp(lo, VIEW - lo)
 		var back: Vector2 = tip - out * EDGE_ARROW
 		var side: Vector2 = out.orthogonal() * EDGE_ARROW * 0.75
-		var arrow := PackedVector2Array([tip.round(), (back + side).round(), (back - side).round()])
-		c.draw_colored_polygon(arrow, Color(Sprites.PALETTE[EDGE_ARROW_COLOUR], EDGE_ARROW_ALPHA))
-		c.draw_polyline(PackedVector2Array([arrow[0], arrow[1], arrow[2], arrow[0]]), Color(Sprites.PALETTE["k"], EDGE_ARROW_ALPHA), 1.0)
+		out_arrows.append(PackedVector2Array([tip.round(), (back + side).round(), (back - side).round()]))
+	return out_arrows
+
+
+## On the climb's road at dawn, while the next outpost is out of sight: a bigger arrow on the view's edge pointing at
+## it, in screen pixels; null otherwise.
+static func way_mark(w, at_cam: Vector2):
+	if not w.travel:
+		return null
+	var stand: Vector2 = w.climb.stands[w.climb.leg + 1]
+	var f := Rect2(at_cam + Config.FIELD.position, Config.FIELD.size)
+	if f.has_point(stand):
+		return null
+	var out: Vector2 = (stand - (at_cam + VIEW / 2.0)).normalized()
+	var lo := Vector2(COMING_IN, COMING_IN + WAY_TOP)
+	var tip: Vector2 = (VIEW / 2.0 + out * VIEW.length()).clamp(lo, VIEW - Vector2(COMING_IN, COMING_IN))
+	var back: Vector2 = tip - out * COMING_ARROW
+	var side: Vector2 = out.orthogonal() * COMING_ARROW * 0.7
+	return PackedVector2Array([tip.round(), (back + side).round(), (back - side).round()])
 
 
 ## The ember floating at the keeper's side, away from the sword hand: big and gold while it is hot, small and
@@ -1351,7 +1413,7 @@ func _coming(c: CanvasItem, w) -> void:
 	if w.phase != "night":
 		return
 	for b in w.bosses_coming() + w.surges_coming():
-		_coming_at(c, w, b.from)
+		_coming_at(c, w, b.from - cam) # in the view's pixels: the field's edge it comes over is the view's
 
 
 ## Which edge something coming from f (a point past an edge) comes over: the way out of the field there.
@@ -1841,7 +1903,7 @@ func _crowd(w) -> void:
 		_picture[i] = k
 		_frame[i] = Looks.frame_index(looks_as, w.steps, i)
 		_mirror[i] = 1 if _turned(e, k.look) else 0
-		_lit[i] = 1 if e.pos.distance_to(T.pos) <= light else 0 # w.in_light(e.pos)
+		_lit[i] = 1 if e.pos.distance_to(w.torch) <= light else 0 # w.in_light(e.pos)
 
 
 ## An enemy kind's pictures at a tier: each walking frame [as is, mirrored, white, mirrored white] in the tier's
@@ -1889,7 +1951,7 @@ func _bog_rims(c: CanvasItem, w) -> void:
 	if w.bogs.is_empty() or _bogs_for != str(w.bogs):
 		return
 	for t in _bog_textures:
-		c.draw_texture(t[1], t[2] + shake, Color(1.0, 1.0, 1.0, BOG_RIM_ALPHA * (1.0 - daylight(w))))
+		c.draw_texture(t[1], t[2] + shake - cam, Color(1.0, 1.0, 1.0, BOG_RIM_ALPHA * (1.0 - daylight(w))))
 
 
 ## Poison puddles, each at exactly its size, fading out in its last PUDDLE_FADE seconds.
@@ -1923,7 +1985,7 @@ func _fog(c: CanvasItem, w) -> void:
 	var mist := Color(FOG.colour, FOG.alpha)
 	for puff in FOG.puffs:
 		var x: float = fposmod(puff[0] + t * puff[3], VIEW.x + puff[2]) - puff[2] / 2.0
-		var y: float = puff[1]
+		var y: float = puff[1] + cam.y
 		var middle: Array = FOG.layers[0]
 		c.draw_rect(Rect2(Vector2(x - puff[2] * middle[0] / 2.0, y - middle[1] / 2.0).round(), Vector2(puff[2] * middle[0], middle[1]).round()), mist)
 		var up: float = middle[1] / 2.0
@@ -1967,23 +2029,27 @@ static func disc_image(patch: Dictionary, keys: Dictionary) -> Image:
 
 
 ## Where the clearing's top-left is on the field.
-static func clearing_at() -> Vector2:
-	return (T.pos + CLEARING_DROP - Vector2(CLEARING) / 2.0).round()
+static func clearing_at(torch: Vector2 = T.pos) -> Vector2:
+	return (torch + CLEARING_DROP - Vector2(CLEARING) / 2.0).round()
 
 
 ## The ground's colour for each game pixel of the view, for src/art/ground.gdshader to draw its strokes in: a look's
 ## ground (LOOKS; the forest's is GROUND), with its clearing where paint() puts it.
-static func ground_map(id := "forest") -> Image:
-	var img := Image.create_empty(int(VIEW.x), int(VIEW.y), false, Image.FORMAT_RGBA8)
+static func ground_map(id := "forest", w = null) -> Image:
+	var size: Vector2 = w.map_size if w != null else VIEW
+	var img := Image.create_empty(int(size.x), int(size.y), false, Image.FORMAT_RGBA8)
 	img.fill(LOOKS[id].ground)
-	img.blend_rect(_clearing_image(LOOKS[id].dirt), Rect2i(Vector2i.ZERO, CLEARING), Vector2i(clearing_at()))
+	if w != null:
+		TerrainPainter.paint_ground(img, w) # the forest's grove, the heart's road
+	for at in clearings(w) if w != null else [T.pos]:
+		img.blend_rect(_clearing_image(LOOKS[id].dirt), Rect2i(Vector2i.ZERO, CLEARING), Vector2i(clearing_at(at)))
 	return img
 
 
 ## The four strips just past the view, where the paper ground does not reach: the hedge goes on there, for a shake.
-static func margin_strips() -> Array:
+static func margin_strips(size: Vector2 = VIEW) -> Array:
 	var m: float = Juice.MARGIN
-	return [Rect2(-m, -m, VIEW.x + 2.0 * m, m), Rect2(-m, VIEW.y, VIEW.x + 2.0 * m, m), Rect2(-m, 0.0, m, VIEW.y), Rect2(VIEW.x, 0.0, m, VIEW.y)]
+	return [Rect2(-m, -m, size.x + 2.0 * m, m), Rect2(-m, size.y, size.x + 2.0 * m, m), Rect2(-m, 0.0, m, size.y), Rect2(size.x, 0.0, m, size.y)]
 
 
 ## Bare earth with a wobbly edge and a few specks, made from the dirt colours. The same picture every time.

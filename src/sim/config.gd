@@ -461,7 +461,9 @@ const ATTACK_TIMES := ["attack_time", "attack_hit_at", "attack_hit_until"]
 ## the run's own order (World.boss_order); a region has bosses only on these nights),
 ## clear_shards (Ember shards for clearing it, SHARDS). Optional: nights_table (its own NIGHTS rows, one per night; the
 ## endless table otherwise), light_mult (the torch's light radius in its fog), bog (mud patches, below), summon (boss
-## kind -> the kind it calls there instead of its own), look (how src/art/painter.gd paints its ground).
+## kind -> the kind it calls there instead of its own), look (how src/art/painter.gd paints its ground), wood_mult
+## (the seconds between logs multiplied: its layouts' obstacles slow the hauling, src/sim/terrain.gd), climb (the heart:
+## a climb up the castle road, Config.CLIMB).
 ## A region is cleared on its last night: at dawn with every boss of that night dead. Until they are, dawn waits.
 ## bog: count patches of mud, round, each of a radius from radius[0] to radius[1], laid from the run's seed at least
 ## keep_away pixels (edge) from the torch, apart pixels from each other and inside the field (tries spots each); the
@@ -496,19 +498,19 @@ const REGIONS := {
 	"forest": {
 		"name": "어두운 숲", "nights": 5, "text": "늘 지키던 숲. 셋째 밤과 다섯째 밤에 보스가 온다", "after": "",
 		"bosses": { 3: { "turn": 0, "strength": 0.6 }, 5: { "turn": 1, "strength": 1.0 } },
-		"clear_shards": 60,
+		"clear_shards": 60, "wood_mult": 0.88,
 	},
 	"swamp": {
 		"name": "안개 늪", "nights": 6, "text": "안개에 빛이 좁고 진흙이 발을 잡는다. 독 슬라임이 산다", "after": "forest",
 		"bosses": { 3: { "kinds": ["shade_lord"], "strength": 0.5 }, 6: { "kinds": ["slime_king"], "strength": 2.4 } },
-		"clear_shards": 100, "nights_table": SWAMP_NIGHTS, "light_mult": 0.82, "look": "swamp",
+		"clear_shards": 100, "nights_table": SWAMP_NIGHTS, "light_mult": 0.82, "look": "swamp", "wood_mult": 0.92,
 		"summon": { "slime_king": "poison_slime" },
 		"bog": { "count": 6, "radius": [13.0, 22.0], "keep_away": 34.0, "apart": 6.0, "tries": 20, "slow": 0.6, "enemy_slow": 0.7 },
 	},
 	"ruins": {
 		"name": "무너진 성터", "nights": 6, "text": "무너진 벽이 길을 막는다. 해골 궁수, 방패병, 돌 석상이 산다", "after": "swamp",
 		"bosses": { 3: { "kinds": ["boar_chief"], "strength": 0.6 }, 6: { "kinds": ["shade_lord"], "strength": 1.6 } },
-		"clear_shards": 140, "nights_table": RUINS_NIGHTS, "look": "ruins",
+		"clear_shards": 140, "nights_table": RUINS_NIGHTS, "look": "ruins", "wood_mult": 1.1,
 		"summon": { "shade_lord": "shieldman", "boar_chief": "archer" },
 		"rubble": { "count": 6, "sizes": [Vector2(34.0, 9.0), Vector2(9.0, 30.0), Vector2(20.0, 14.0)], "keep_away": 52.0,
 			"apart": 20.0, "edge": 22.0, "tries": 30 },
@@ -516,7 +518,7 @@ const REGIONS := {
 	"heart": {
 		"name": "어둠의 심장", "nights": 5, "text": "밤이 시작된 곳. 넷째 밤을 넘기면 밤의 군주가 횃불을 삼킨다", "after": "ruins",
 		"bosses": { 5: { "kinds": ["night_lord"], "strength": 1.0, "at": 0.03 } },
-		"clear_shards": 250, "nights_table": HEART_NIGHTS, "look": "heart", "light_mult": 0.9, "finale": true,
+		"clear_shards": 250, "nights_table": HEART_NIGHTS, "look": "heart", "light_mult": 0.9, "finale": true, "climb": true,
 	},
 }
 
@@ -668,6 +670,91 @@ const CAMP_CHARACTERS := {
 ## (beyond the walker's body) that a detour aims for; there: this close to that corner it counts as there (more than
 ## the bot's dead zone); skin: a straight way to a corner may pass this close to the wall past the walker's body.
 const RUBBLE := { "around": 4.0, "there": 3.0, "skin": 0.5 }
+
+## The ground of each journey region (src/sim/terrain.gd): one of its layouts, drawn from the run's seed, says where the
+## torch stands and what blocks the way. Endless has none and draws nothing. Every obstacle is a wall (World.walls):
+## the keeper and what walks cannot pass it and walk round it (Realm.push_out, detour), what flies goes over it.
+## kinds: the obstacles drawn from a sprite (src/art/sprites.gd's ob_<kind>, its footprint size and a shadow row more
+## under it): size is what blocks; turn: it may lie the other way round too (half of them do); parts: the walls of
+## one that is several (an arch's two pillars; the way between them is open), from its top-left. low: kinds that an
+## arrow flies over (water, a fissure), not into. The others (rubble, ridge, water, fissure, rampart) are laid at the
+## size their layout gives and painted to it (src/art/terrain_painter.gd).
+## A layout row: torch (where it stands) and jitter (how far either way, seeded); then any of grove (a Rect2: the
+## forest's edge, where grove_share of the logs fall), line (a broken line of one kind across the field: x or y, the
+## kind, width, gaps, gap: how wide each gap is, sway: how far its place may move; near_side: its torch's side is the
+## grove), bog (mud pools, as REGIONS' bog:
+## count, radius, keep_away), ring (pools round the torch: count, radius, at: how far out, open: how many left out),
+## court (rubble walls round the torch: half (its half size), gate (each side's gap), corner (how far open each
+## corner is)), colonnade (pillars in rows: rows (y off the torch), from, to, step), rubble (REGIONS.ruins.rubble's count),
+## scatter (kind -> count, each placed keep_away from the torch, apart from the rest, edge in from the field),
+## grove_scatter (the same, inside the grove). near: how far past tonight's arena a wall is still one that what
+## walks there goes round (World.walls_near).
+const TERRAIN := {
+	"near": 120.0, "grove_share": 0.5, "keep_away": 46.0, "apart": 26.0, "edge": 14.0, "tries": 30, "start": Vector2(0.0, 30.0),
+	"kinds": {
+		"log": { "size": Vector2(38.0, 8.0), "turn": true },
+		"bush": { "size": Vector2(16.0, 10.0) },
+		"rock": { "size": Vector2(15.0, 10.0) },
+		"reeds": { "size": Vector2(22.0, 10.0) },
+		"stump": { "size": Vector2(12.0, 10.0) },
+		"pillar": { "size": Vector2(10.0, 14.0) },
+		"arch": { "size": Vector2(44.0, 14.0), "parts": [Rect2(0.0, 0.0, 7.0, 14.0), Rect2(37.0, 0.0, 7.0, 14.0)] },
+		"crystal": { "size": Vector2(12.0, 15.0) },
+	},
+	"low": ["water", "fissure"],
+	"layouts": {
+		"forest": [
+			{ "id": "glade", "torch": Vector2(240.0, 135.0), "jitter": Vector2(16.0, 10.0),
+				"scatter": { "log": 3, "bush": 4, "rock": 2 } },
+			{ "id": "edge", "torch": Vector2(272.0, 138.0), "jitter": Vector2(10.0, 10.0), "grove": Rect2(350.0, 8.0, 122.0, 254.0),
+				"grove_scatter": { "bush": 5, "rock": 1 }, "scatter": { "log": 2, "bush": 2, "rock": 1 } },
+			{ "id": "ridge", "torch": Vector2(205.0, 135.0), "jitter": Vector2(12.0, 12.0),
+				"line": { "x": 352.0, "kind": "ridge", "width": 14.0, "gaps": 3, "gap": 34.0, "sway": 10.0, "near_side": true },
+				"scatter": { "log": 2, "bush": 2, "rock": 1 } },
+		],
+		"swamp": [
+			{ "id": "pools", "torch": Vector2(240.0, 135.0), "jitter": Vector2(16.0, 10.0),
+				"bog": { "count": 6, "radius": [13.0, 22.0], "keep_away": 34.0 }, "scatter": { "reeds": 3, "stump": 3 } },
+			{ "id": "river", "torch": Vector2(200.0, 135.0), "jitter": Vector2(12.0, 12.0),
+				"line": { "x": 352.0, "kind": "water", "width": 26.0, "gaps": 2, "gap": 36.0, "sway": 10.0, "near_side": true },
+				"bog": { "count": 3, "radius": [12.0, 18.0], "keep_away": 40.0 }, "scatter": { "reeds": 2, "stump": 2 } },
+			{ "id": "isle", "torch": Vector2(240.0, 135.0), "jitter": Vector2(14.0, 8.0),
+				"ring": { "count": 6, "radius": [13.0, 17.0], "at": 88.0, "open": 2 }, "scatter": { "reeds": 3, "stump": 3 } },
+		],
+		"ruins": [
+			{ "id": "scatter", "torch": Vector2(240.0, 135.0), "jitter": Vector2(12.0, 8.0), "rubble": 5,
+				"scatter": { "pillar": 3, "arch": 1 } },
+			{ "id": "hall", "torch": Vector2(240.0, 135.0), "jitter": Vector2(10.0, 6.0), "rubble": 2,
+				"colonnade": { "rows": [-64.0, 54.0], "from": 64.0, "to": 420.0, "step": 64.0, "skip": 40.0 } },
+			{ "id": "court", "torch": Vector2(240.0, 135.0), "jitter": Vector2(14.0, 8.0),
+				"court": { "half": Vector2(104.0, 74.0), "gate": 40.0, "corner": 58.0, "width": 9.0 },
+				"scatter": { "pillar": 3, "arch": 1 } },
+		],
+	},
+}
+
+## The heart is a climb up the castle road (src/sim/climb.gd): a map taller than the view, the camera following the
+## keeper. Each torch night is kept at an outpost further up the road (outposts: their y, the first at the foot, in the
+## ruined village; sway: how far from the middle each may stand, seeded); the last night is the throne room's at the
+## top, through the castle gate (gate: the wall's y and depth, how wide its gate is), where the finale is as it always
+## was: the throne room is exactly the one-screen field, the torch at TORCH.pos. Tonight's arena is the field's size
+## round its outpost, as on one screen. At each dawn the keeper carries the torch up to the next one (travel): reach is
+## how near its stand it must come; on the way lie logs and berries (a log picked up goes into the carried torch) and
+## foes wait (count by the leg, from 1, drawn from kinds at the night's tier). Nothing burns on the way and no clock
+## runs. Along each leg a block (one wall across the road, open at one end, seeded) must be walked round; crystals and
+## fissures stand off the road, and the village's houses (rubble) round the foot.
+const CLIMB := {
+	"map": Vector2(480.0, 1600.0),
+	"outposts": [1460.0, 1130.0, 800.0, 470.0], "sway": 60.0,
+	"gate": { "y": 270.0, "depth": 16.0, "gap": 48.0 },
+	"reach": 22.0,
+	"travel": { "count": [3, 4, 4, 5], "kinds": { "slime": 0.4, "archer": 0.2, "shieldman": 0.2, "leech": 0.2 },
+		"logs": 2, "berries": 1, "from": 0.25, "to": 0.85 },
+	"block": { "kind": "fissure", "depth": 12.0, "open": 70.0 },
+	"crystals": 3, "fissures": 2, "fissure": [Vector2(60.0, 10.0), Vector2(100.0, 12.0)],
+	"village": { "count": 5, "sizes": [Vector2(40.0, 9.0), Vector2(9.0, 30.0), Vector2(26.0, 18.0)] },
+	"road": 26.0, # the road's half width as painted, for keeping things off it
+}
 
 ## The last night of a journey with finale (the heart): the night lord's. When it comes it walks to the torch and
 ## swallows it (intro: the speed it walks at, then roar seconds it stands): from then the torch is gone, its fuel 0,

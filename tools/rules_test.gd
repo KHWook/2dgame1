@@ -24,6 +24,8 @@ const Main := preload("res://src/main.gd")
 const Boss := preload("res://src/sim/boss.gd")
 const Realm := preload("res://src/sim/realm.gd")
 const Foes := preload("res://src/sim/foes.gd")
+const Climb := preload("res://src/sim/climb.gd")
+const TerrainTest := preload("res://tools/terrain_test.gd")
 const BossPainter := preload("res://src/art/boss_painter.gd")
 const Sfx := preload("res://src/audio/sfx.gd")
 
@@ -111,6 +113,7 @@ static func run() -> Array:
 	out.append_array(_camp_more())
 	out.append_array(_char_camp_more())
 	out.append_array(_rubble())
+	out.append_array(TerrainTest.run())
 	out.append_array(_archer())
 	out.append_array(_shieldman())
 	out.append_array(_gargoyle())
@@ -4487,6 +4490,9 @@ static func _coming_arrow() -> Array:
 static func _journey_night(region: String, n: int, meta := {}):
 	var w = World.new(1, "knight", region, meta)
 	w.night = n
+	if not w.climb.is_empty(): # the heart's climb: tonight's outpost (the throne room on the last night)
+		Climb.settle(w, n)
+		w.player.pos = w.torch + Config.TERRAIN.start
 	w.offer = []
 	w.phase = "night"
 	w._plan_night() # its bosses (the run's boss order drawn on its first boss night), and its surges, taken back
@@ -4521,11 +4527,15 @@ static func _journey() -> Array:
 		w.bosses_due = []
 		w.time = L - Config.STEP * 0.5
 		w.step(InputFrame.new())
+		if reg.get("climb", false): # the heart: up the road first, and the night begins at the throne room's stand
+			_expect(out, "%s: the night before the last ends in a dawn on the road" % id, [w.night, w.phase, w.travel], [reg.nights, "night", true])
+			w.player.pos = w.climb.stands[-1]
+			w.step(InputFrame.new())
 		_expect(out, "%s: the night before the last ends in a dawn" % id, [w.night, w.phase], [reg.nights, "pick"])
 		_expect(out, "%s: night %d is the last" % [id, reg.nights], w.last_night(), true)
 		# the last night, its boss coming: the night does not end at its end, but when the boss falls
 		w = _journey_night(id, reg.nights)
-		_expect(out, "%s: its last night has its bosses" % id, w.boss_kinds(), _region_kinds(id, reg.nights))
+		_expect(out, "%s: its last night has its bosses" % id, w.boss_kinds(), _region_kinds(id, reg.nights, w))
 		w.bosses_due[0].at = NEVER
 		w.time = L - Config.STEP * 0.5
 		_until_not(w, "night", roundi(5.0 / Config.STEP))
@@ -4596,7 +4606,7 @@ static func _journey_bosses() -> Array:
 		var reg: Dictionary = Config.REGIONS[id]
 		for n in range(1, reg.nights + 1):
 			var w = _journey_night(id, n)
-			var want: Array = _region_kinds(id, n)
+			var want: Array = _region_kinds(id, n, w)
 			_expect(out, "%s night %d brings bosses %s" % [id, n, want], w.boss_kinds(), want)
 			if want.is_empty():
 				_expect(out, "%s night %d spawns at its table's pace (before surges and omens)" % [id, n], w._gap_at(0.0), reg.get("nights_table", Config.NIGHTS)[n - 1].spawn[0])
@@ -4628,11 +4638,12 @@ static func _journey_bosses() -> Array:
 
 ## The bosses a region's night brings: its row's kinds, or the run's boss order at its turn (World.boss_order;
 ## Config.BOSS.kinds in order when no order has been drawn yet).
-static func _region_kinds(id: String, n: int) -> Array:
+static func _region_kinds(id: String, n: int, w) -> Array:
 	var B: Dictionary = Config.REGIONS[id].bosses.get(n, {})
 	if B.is_empty():
 		return []
-	return B.kinds if B.has("kinds") else [Config.BOSS.kinds[B.turn % Config.BOSS.kinds.size()]]
+	var order: Array = w.boss_order if not w.boss_order.is_empty() else Config.BOSS.kinds # the run's, drawn at its first boss night
+	return B.kinds if B.has("kinds") else [order[B.turn % order.size()]]
 
 
 ## The swamp's mud (Config.REGIONS.swamp.bog): laid from the seed (the same seed, the same mud; another seed, other
@@ -4652,7 +4663,7 @@ static func _bog() -> Array:
 	for w in [a, c]:
 		for g in w.bogs:
 			_expect(out, "a patch lies wholly on the field (%s)" % g, Config.FIELD.encloses(Rect2(g.pos - Vector2.ONE * g.radius, Vector2.ONE * g.radius * 2.0)), true)
-			_expect(out, "a patch is clear of the torch (%s)" % g, g.pos.distance_to(Config.TORCH.pos) - g.radius >= B.keep_away, true)
+			_expect(out, "a patch is clear of the torch (%s)" % g, g.pos.distance_to(w.torch) - g.radius >= B.keep_away, true)
 			for o in w.bogs:
 				if o != g:
 					_expect(out, "patches lie apart (%s, %s)" % [g, o], g.pos.distance_to(o.pos) - g.radius - o.radius >= B.apart, true)
@@ -4784,8 +4795,8 @@ static func _fog() -> Array:
 			w.fuel = fuel
 		_expect(out, "at fuel %d the forest's light is endless's" % fuel, forest.light_radius(), endless.light_radius())
 		_expect(out, "at fuel %d the swamp's light is %.2f of the forest's" % [fuel, k], snappedf(swamp.light_radius(), 0.0001), snappedf(forest.light_radius() * k, 0.0001))
-		var edge: Vector2 = Config.TORCH.pos + Vector2(forest.light_radius() - 1.0, 0.0)
-		_expect(out, "at fuel %d just inside the forest's light is outside the swamp's" % fuel, [forest.in_light(edge), swamp.in_light(edge)], [true, false])
+		var edge := Vector2(forest.light_radius() - 1.0, 0.0) # from each one's torch: the layouts put it in other places
+		_expect(out, "at fuel %d just inside the forest's light is outside the swamp's" % fuel, [forest.in_light(forest.torch + edge), swamp.in_light(swamp.torch + edge)], [true, false])
 	return out
 
 
@@ -5347,10 +5358,13 @@ static func _rubble() -> Array:
 	_expect(out, "the ruins have rubble", a.walls.size() > 0, true)
 	_expect(out, "the same seed lays the same rubble", str(a.walls), str(b.walls))
 	_expect(out, "another seed lays other rubble", str(a.walls) != str(World.new(2, "knight", "ruins").walls), true)
-	_expect(out, "endless, the forest, the swamp and the heart have none", [World.new(1).walls, World.new(1, "knight", "swamp").walls, World.new(1, "knight", "heart").walls], [[], [], []])
-	for r in a.walls:
+	_expect(out, "endless has none (every region has its own obstacles: tools/terrain_test.gd)", World.new(1).walls, [])
+	for i in a.walls.size():
+		if a.looks[i] != "rubble":
+			continue
+		var r: Rect2 = a.walls[i]
 		_expect(out, "a wall lies on the field, clear of its edge (%s)" % r, Config.FIELD.grow(-B.edge).encloses(r), true)
-		_expect(out, "a wall is clear of the torch (%s)" % r, Config.TORCH.pos.distance_to(Config.TORCH.pos.clamp(r.position, r.end)) >= B.keep_away, true)
+		_expect(out, "a wall is clear of the torch (%s)" % r, a.torch.distance_to(a.torch.clamp(r.position, r.end)) >= B.keep_away, true)
 	var wall: Rect2 = a.walls[0]
 	# the keeper walking right into its left face stops at it
 	var w = _night(Vector2.ZERO)

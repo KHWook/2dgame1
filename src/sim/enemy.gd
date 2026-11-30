@@ -67,6 +67,9 @@ var marks: Array = [] # the night lord's slam circles, marked and not landed yet
 var act := "" # the night lord's pattern drawn last
 var wave_r := 0.0 # how far its drain wave has rolled out
 var target := -1 # the brazier its snuff is aimed at
+var home: Vector2 = Config.TORCH.pos # where the torch stands (World.torch), as the world told it at its last step
+var bounds: Rect2 = Config.FIELD # tonight's arena (World.arena): it comes in over its edges and leaves past them
+var land: Rect2 = Config.FIELD # where bodies may be (World.field): a charge stops at its edge
 
 
 static var _rows := {} # "kind~tier" -> row(), made once
@@ -115,6 +118,9 @@ static func row(kind_: String, tier_: int) -> Dictionary:
 
 
 func step(world) -> void:
+	home = world.torch
+	bounds = world.arena
+	land = world.field
 	flash = maxf(0.0, flash - Config.STEP)
 	if decoy:
 		life_t -= Config.STEP
@@ -145,7 +151,7 @@ func step(world) -> void:
 			_summon(world)
 		return
 	var stop: float = Config.TORCH.reach + T.radius if T.target == "torch" else 0.0
-	at_torch = T.target == "torch" and (Config.TORCH.pos - pos).length() <= stop
+	at_torch = T.target == "torch" and (home - pos).length() <= stop
 	if decoy and at_torch: # a decoy that reaches the torch is only smoke there
 		at_torch = false
 		fade(world)
@@ -209,8 +215,8 @@ func step(world) -> void:
 			_daze()
 	if move == "charge" and T.charge.has("plough"):
 		_plough(world)
-	if move == "charge" and not Config.FIELD.has_point(pos): # it runs into the trees at the edge and stops there
-		pos = pos.clamp(Config.FIELD.position, Config.FIELD.end)
+	if move == "charge" and not land.has_point(pos): # it runs into the trees at the edge and stops there
+		pos = pos.clamp(land.position, land.end)
 		_daze()
 	if T.target == "log":
 		_thieve(world)
@@ -290,12 +296,12 @@ func _mark(world) -> void:
 ## player guarding the torch would otherwise bring the king onto it in one leap, and the torch went out seconds later.
 func _off_torch(at: Vector2, gap: float) -> Vector2:
 	var keep: float = Config.TORCH.reach + T.radius + gap
-	var away: Vector2 = at - Config.TORCH.pos
+	var away: Vector2 = at - home
 	if away.length() >= keep:
 		return at
 	if away.length() < 0.001:
-		away = pos - Config.TORCH.pos
-	return Config.TORCH.pos + away.normalized() * keep
+		away = pos - home
+	return home + away.normalized() * keep
 
 
 ## The shade lord's rush. Circling, it counts down to the next one; then it stops and looks at the torch, rushes it,
@@ -310,7 +316,7 @@ func _lunge(world) -> void:
 			if move_t <= 0.0:
 				move = "warn"
 				move_t = L.warn
-				move_to = Config.TORCH.pos
+				move_to = home
 				world.events.append({ "kind": "warn", "pos": pos, "at": move_to, "enemy": kind })
 			elif T.has("split") and not decoy and split_t <= 0.0:
 				move = "split"
@@ -338,7 +344,7 @@ func _lunge(world) -> void:
 func _split(world) -> void:
 	var S: Dictionary = T.split
 	for i in S.count:
-		var at: Vector2 = Config.TORCH.pos + (pos - Config.TORCH.pos).rotated(TAU * (i + 1) / (S.count + 1))
+		var at: Vector2 = home + (pos - home).rotated(TAU * (i + 1) / (S.count + 1))
 		var d = get_script().new(kind, at)
 		d.decoy = true
 		d.lord = self
@@ -372,7 +378,7 @@ func _charge(world) -> void:
 		"":
 			move_t = maxf(0.0, move_t - Config.STEP)
 			var at: Vector2 = (p.pos - pos).normalized() if p.pos != pos else Vector2.RIGHT
-			var due: bool = move_t <= 0.0 and not p.dead and pos.distance_to(p.pos) <= C.range and Config.FIELD.has_point(pos)
+			var due: bool = move_t <= 0.0 and not p.dead and pos.distance_to(p.pos) <= C.range and bounds.has_point(pos)
 			steps_off = due and (by_torch() or _run(at) < lane_half())
 			if due and not steps_off:
 				if runs_left <= 0:
@@ -409,7 +415,7 @@ func _run(dir: Vector2) -> float:
 	if not C.has("torch_gap"):
 		return C.dist
 	var keep: float = Config.TORCH.reach + T.radius + C.torch_gap
-	var to: Vector2 = Config.TORCH.pos - pos
+	var to: Vector2 = home - pos
 	var along: float = to.dot(dir)
 	var off2: float = to.length_squared() - along * along
 	if along <= 0.0 or off2 >= keep * keep:
@@ -420,7 +426,7 @@ func _run(dir: Vector2) -> float:
 ## Whether a charger with charge.torch_gap stands where no charge of its may pass: its body within that gap of touching
 ## the torch.
 func by_torch() -> bool:
-	return T.charge.has("torch_gap") and pos.distance_to(Config.TORCH.pos) < Config.TORCH.reach + T.radius + T.charge.torch_gap
+	return T.charge.has("torch_gap") and pos.distance_to(home) < Config.TORCH.reach + T.radius + T.charge.torch_gap
 
 
 ## The charge is over: it stands for rest_time().
@@ -447,12 +453,12 @@ func _plough(world) -> void:
 	for i in world.logs.size():
 		var off: Vector2 = world.logs[i] - pos
 		if off.length() < reach:
-			world.logs[i] = (pos + (off if off != Vector2.ZERO else aim).normalized() * reach).clamp(Config.FIELD.position, Config.FIELD.end)
+			world.logs[i] = (pos + (off if off != Vector2.ZERO else aim).normalized() * reach).clamp(land.position, land.end)
 
 
 ## Whether a spitter spits from where it stands: on the field, the keeper no further than spit.range.
 func spits_from_here(world) -> bool:
-	return Config.FIELD.has_point(pos) and pos.distance_to(world.player.pos) <= T.spit.range
+	return bounds.has_point(pos) and pos.distance_to(world.player.pos) <= T.spit.range
 
 
 ## A spitter's spit. Standing off, it counts down to the next one; then it fixes its line at the keeper and puffs up
@@ -483,7 +489,7 @@ func _spit(world) -> void:
 ## hears it, and walks faster until the next beat (step() reads drum).
 func _drum(world) -> void:
 	move_t -= Config.STEP
-	if move_t > Config.STEP * 0.5 or not Config.FIELD.has_point(pos):
+	if move_t > Config.STEP * 0.5 or not bounds.has_point(pos):
 		return
 	move_t = T.drum.beat
 	world.events.append({ "kind": "beat", "pos": pos, "enemy": kind })
@@ -503,9 +509,9 @@ func lane_half() -> float:
 ## leaves the field (step() stops it at the trees).
 func charge_end() -> Vector2:
 	var end: Vector2 = move_to
-	if Config.FIELD.has_point(end):
+	if land.has_point(end):
 		return end
-	var f: Rect2 = Config.FIELD
+	var f: Rect2 = land
 	var t := 1.0
 	for axis in 2:
 		var d: float = end[axis] - pos[axis]
@@ -523,26 +529,26 @@ func _goal(world) -> Vector2:
 	if pattern == "bow":
 		return Foes.bow_goal(self, world)
 	if pattern == "lunge" and move == "":
-		var out: Vector2 = pos - Config.TORCH.pos
+		var out: Vector2 = pos - home
 		var r: float = world.light_radius() + T.lunge.ring + T.radius
 		# aiming at a point on the ring ahead would cut inside it; aiming this much further out keeps it on the ring.
 		# Where the ring runs past the field (a big light) it goes along the edge instead, so it stays on screen and
 		# out from under the HUD.
-		var aim: Vector2 = Config.TORCH.pos + (out if out != Vector2.ZERO else Vector2.RIGHT).normalized().rotated(E.orbit_lead) * r / cos(E.orbit_lead)
-		var inside := Config.FIELD.grow_individual(-T.radius, -E.orbit_top, -T.radius, -T.radius)
+		var aim: Vector2 = home + (out if out != Vector2.ZERO else Vector2.RIGHT).normalized().rotated(E.orbit_lead) * r / cos(E.orbit_lead)
+		var inside := bounds.grow_individual(-T.radius, -E.orbit_top, -T.radius, -T.radius)
 		return aim.clamp(inside.position, inside.end)
 	if steps_off:
-		var out: Vector2 = pos - Config.TORCH.pos
+		var out: Vector2 = pos - home
 		return pos + (out if out != Vector2.ZERO else Vector2.RIGHT).normalized() * Config.FIELD.size.x
 	if T.target == "torch":
-		return Config.TORCH.pos
+		return home
 	if T.target == "light": # its place on the edge of the light, straight out from the torch through where it stands
-		var out: Vector2 = pos - Config.TORCH.pos
-		var at: Vector2 = Config.TORCH.pos + (out if out != Vector2.ZERO else Vector2.RIGHT).normalized() * (world.light_radius() + T.drum.gap + T.radius)
-		return at.clamp(Config.FIELD.position + Vector2(T.radius, T.radius), Config.FIELD.end - Vector2(T.radius, T.radius))
+		var out: Vector2 = pos - home
+		var at: Vector2 = home + (out if out != Vector2.ZERO else Vector2.RIGHT).normalized() * (world.light_radius() + T.drum.gap + T.radius)
+		return at.clamp(bounds.position + Vector2(T.radius, T.radius), bounds.end - Vector2(T.radius, T.radius))
 	if T.target == "log":
 		if carrying:
-			var away: Vector2 = pos - Config.TORCH.pos
+			var away: Vector2 = pos - home
 			return pos + (away if away != Vector2.ZERO else Vector2.RIGHT).normalized() * Config.FIELD.size.x
 		var best = null
 		for l in world.logs:
@@ -557,7 +563,7 @@ func _goal(world) -> Vector2:
 ## top log), and is gone once it is off the field with it.
 func _thieve(world) -> void:
 	if carrying:
-		gone = not Config.FIELD.grow(E.edge).has_point(pos)
+		gone = not bounds.grow(E.edge).has_point(pos)
 		return
 	for i in world.logs.size():
 		if pos.distance_to(world.logs[i]) < E.steal:

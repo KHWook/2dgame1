@@ -136,9 +136,11 @@ const Sprites := preload("res://src/art/sprites.gd")
 const Looks := preload("res://src/art/looks.gd")
 const Painter := preload("res://src/art/painter.gd")
 const Config := preload("res://src/sim/config.gd")
+const TerrainPainter := preload("res://src/art/terrain_painter.gd")
 const OUTLINE := "k" # the one outline colour, one pixel thick, that every actor wears
 const OUTLINE_EDGE := 0.7 # A5: at least this share of an actor's silhouette edge is OUTLINE
-const DECOR_BUDGET := 0.10 # A6: no pixel of a thing on the ground is further from its ground's luma than this (walkable things only: the ruins' walls are obstacles, not decoration, and are not checked, docs/PRINCIPLES.md A6)
+const DECOR_BUDGET := 0.10 # A6: no pixel of a thing on the ground is further from its ground's luma than this (walkable things only: obstacles are not decoration, A9 checks them instead, docs/PRINCIPLES.md A6)
+const OBSTACLE_CONTRAST := 0.08 # A9: an obstacle's solid pixels are on average at least this far from its ground's luma
 const ACTOR_SEPARATION := 0.14 # A7: an actor's body colour is at least this far from every ground colour's luma
 const PICKUPS := ["log", "berry"] # things on the ground that matter: they are drawn as actors
 const ART_RULES := {
@@ -151,6 +153,9 @@ const ART_RULES := {
 	"A7": { "msg": "An actor's body is about as bright as a ground it stands on, so it sinks into it.",
 		"fix": "Make its most used colour (outline aside) clearly lighter or darker, or give it a key of its own; do not darken the ground's walkable colours toward it.",
 		"bad": ["kkkk", "k22k", "kkkk"], "good": ["kkkk", "kggk", "kkkk"] },
+	"A9": { "msg": "An obstacle does not read as one: it blocks the way but looks like ground, or like an actor.",
+		"fix": "Draw it lighter or darker than its ground on the whole (lit tops, dark feet, a glow), and without the actors' outline 'k'.",
+		"bad": [["2342", "3423"], ["kggk", "kggk"]], "good": ["gWgW", "WggW"] },
 }
 
 
@@ -183,7 +188,8 @@ static func actors() -> Array:
 	return out + Sprites.tier_names() + PICKUPS
 
 
-## The walkable ground of each place (Painter.LOOKS): its colour, its clearing's earth, its bogs' mud.
+## The walkable ground of each place (Painter.LOOKS): its colour, its clearing's earth, its bogs' mud; and what the
+## regions' layouts lay on it (src/art/terrain_painter.gd): the forest's grove, the heart's road.
 static func grounds() -> Dictionary:
 	var out := {}
 	for id in Painter.LOOKS:
@@ -192,7 +198,63 @@ static func grounds() -> Dictionary:
 		out["%s clearing" % id] = Sprites.PALETTE[look.dirt[2]]
 		if look.has("bog"):
 			out["%s bog" % id] = Sprites.PALETTE[look.bog.fill]
+	out["forest grove"] = Sprites.PALETTE[TerrainPainter.GROVE]
+	out["heart road"] = Sprites.PALETTE[TerrainPainter.ROAD]
 	return out
+
+
+## Which obstacles lie on which place's ground: what each region's layouts lay (Config.TERRAIN), and the heart's
+## climb (Config.CLIMB: crystals, fissures, its block, the gate's rampart, the village's rubble). Exempt from A6 by
+## name, each one checked by A9 instead.
+static func obstacles() -> Dictionary:
+	var out := {}
+	for id in Config.TERRAIN.layouts:
+		var looks := {}
+		for row in Config.TERRAIN.layouts[id]:
+			for key in ["scatter", "grove_scatter"]:
+				for kind in row.get(key, {}):
+					looks[kind] = true
+			if row.has("line"):
+				looks[row.line.kind] = true
+			if row.has("rubble") or row.has("court"):
+				looks["rubble"] = true
+			if row.has("court"):
+				looks["arch"] = true
+			if row.has("colonnade"):
+				looks["pillar"] = true
+		out[id] = looks.keys()
+	out["heart"] = ["crystal", "fissure", "rampart", "rubble"] # Config.CLIMB.block.kind is a fissure
+	return out
+
+
+## A9: an obstacle (a picture of it, solid pixels only: its shadow is the ground's) uses no actor outline, and on
+## average stands OBSTACLE_CONTRAST or more off its ground's luma.
+static func obstacle_problems(name: String, img: Image, ground: Color, where: String, outline: Color = Sprites.PALETTE[OUTLINE]) -> Array:
+	var n := 0
+	var sum := 0.0
+	for y in img.get_height():
+		for x in img.get_width():
+			var c := img.get_pixel(x, y)
+			if c.a < 0.9:
+				continue
+			if c.is_equal_approx(outline):
+				return ["%s [A9] %s It uses the outline '%s'. Fix: %s" % [name, ART_RULES.A9.msg, OUTLINE, ART_RULES.A9.fix]]
+			n += 1
+			sum += absf(luma(c) - luma(ground))
+	var mean: float = sum / maxi(n, 1)
+	if mean >= OBSTACLE_CONTRAST:
+		return []
+	return ["%s [A9] %s On the %s it is %.3f off in luma on average, at least %.2f must be. Fix: %s" % [name, ART_RULES.A9.msg, where, mean, OBSTACLE_CONTRAST, ART_RULES.A9.fix]]
+
+
+## A grid in a palette as an Image, for the A9 selftest.
+static func _grid_image(grid: Array, palette: Dictionary) -> Image:
+	var img := Image.create_empty(grid[0].length(), grid.size(), false, Image.FORMAT_RGBA8)
+	for y in grid.size():
+		for x in grid[y].length():
+			if grid[y][x] != ".":
+				img.set_pixel(x, y, palette[grid[y][x]])
+	return img
 
 
 ## A5: how much of the silhouette's edge (a drawn pixel next to an empty one or the grid's border) is the outline.
@@ -271,6 +333,13 @@ static func art() -> Array:
 		for s in look.scenery:
 			out.append_array(decor_problems(s[0], Sprites.rows(s[0]), look.ground, "%s ground" % id))
 		out.append_array(decor_problems("%s clearing" % id, [look.dirt], look.ground, "%s ground" % id))
+	out.append_array(decor_problems("forest grove", [TerrainPainter.GROVE], Painter.LOOKS.forest.ground, "forest ground"))
+	out.append_array(decor_problems("heart road", [TerrainPainter.ROAD], Painter.LOOKS.heart.ground, "heart ground"))
+	var lying := obstacles()
+	for id in lying:
+		for look in lying[id]:
+			var sample := Rect2(0.0, 0.0, 40.0, 12.0) # the ones drawn to their size, at a typical one
+			out.append_array(obstacle_problems(look, TerrainPainter.piece(look, sample), Painter.LOOKS[id].ground, "%s ground" % id))
 	return out
 
 
@@ -292,4 +361,9 @@ static func art_selftest() -> Array:
 		fails.append("[A7] missed an actor as bright as its ground")
 	if not body_problems("good", ART_RULES.A7.good, {}, ground_colours, TEST_PALETTE).is_empty():
 		fails.append("[A7] flagged an actor that stands out from its ground")
+	for bad in ART_RULES.A9.bad:
+		if obstacle_problems("bad", _grid_image(bad, TEST_PALETTE), ground, "test ground", TEST_PALETTE.k).is_empty():
+			fails.append("[A9] missed an obstacle that reads as ground or as an actor: %s" % [bad])
+	if not obstacle_problems("good", _grid_image(ART_RULES.A9.good, TEST_PALETTE), ground, "test ground", TEST_PALETTE.k).is_empty():
+		fails.append("[A9] flagged an obstacle that stands out from its ground")
 	return fails

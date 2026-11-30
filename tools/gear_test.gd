@@ -39,6 +39,10 @@ static func _world(who: String, gear := {}, region := "forest", at := DARK):
 	w.next_berry = NEVER
 	w.bosses_due = []
 	w.surges_due = []
+	w.walls = [] # the gear on open ground, the torch where it always stood: the region's layout is tools/terrain_test.gd's
+	w.looks = []
+	w.bogs = []
+	w.torch = Config.TORCH.pos
 	w.player.pos = Config.TORCH.pos + at
 	w.player.face = Vector2.RIGHT
 	return w

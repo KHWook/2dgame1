@@ -48,7 +48,7 @@ func now(w) -> Array:
 		if e != null:
 			return [FIGHT, e.pos]
 	if haul == "torch":
-		return [FEED, Config.TORCH.pos]
+		return [FEED, w.torch]
 	if haul == "log" and not w.logs.is_empty():
 		var best: Vector2 = w.logs[0]
 		for l in w.logs:

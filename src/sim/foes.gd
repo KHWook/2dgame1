@@ -28,14 +28,14 @@ static func bow_goal(e, w) -> Vector2:
 		away = Vector2.RIGHT
 	if away.length() < e.T.bow.near:
 		var back: Vector2 = e.pos + away.normalized() * Config.FIELD.size.x
-		return back.clamp(Config.FIELD.position, Config.FIELD.end)
+		return back.clamp(e.bounds.position, e.bounds.end)
 	return p.pos
 
 
 ## Whether an archer stands where it is: on the field, the keeper between near and far, or it is drawing.
 static func bow_holds(e, w) -> bool:
 	var d: float = e.pos.distance_to(w.player.pos)
-	return Config.FIELD.has_point(e.pos) and d >= e.T.bow.near and d <= e.T.bow.far
+	return e.bounds.has_point(e.pos) and d >= e.T.bow.near and d <= e.T.bow.far
 
 
 ## Whether it is backing off (it does so flee times as fast).
@@ -49,12 +49,12 @@ static func bow(e, w) -> void:
 	var p = w.player
 	if e.move == "":
 		e.move_t = maxf(0.0, e.move_t - Config.STEP)
-		if e.move_t <= 0.0 and not p.dead and Config.FIELD.has_point(e.pos) and e.pos.distance_to(p.pos) <= B.far:
+		if e.move_t <= 0.0 and not p.dead and e.bounds.has_point(e.pos) and e.pos.distance_to(p.pos) <= B.far:
 			e.move = "warn"
 			e.move_t = B.warn
 			var at: Vector2 = p.pos
 			if not w.dark and w.fuel > 0.0 and e.pos.distance_to(p.pos) > B.torch_from:
-				at = Config.TORCH.pos
+				at = w.torch
 			e.aim = (at - e.pos).normalized() if at != e.pos else Vector2.RIGHT
 			e.move_to = e.pos + e.aim * B.reach
 			w.events.append({ "kind": "warn", "pos": e.pos, "at": e.move_to, "enemy": e.kind })

@@ -9,24 +9,6 @@ const Config := preload("res://src/sim/config.gd")
 const T := Config.TORCH
 
 
-## The ruins' walls (Config.REGIONS' rubble), laid from the run's seed: [Rect2], [] where there is no rubble.
-static func lay_walls(w) -> Array:
-	var B: Dictionary = w.R.get("rubble", {})
-	var out := []
-	for i in B.get("count", 0):
-		var size: Vector2 = B.sizes[w.rng.index(B.sizes.size())]
-		if w.rng.chance(0.5):
-			size = Vector2(size.y, size.x)
-		var f := Config.FIELD.grow(-B.edge)
-		for t in B.tries:
-			var at := Vector2(w.rng.range_f(f.position.x, f.end.x - size.x), w.rng.range_f(f.position.y, f.end.y - size.y)).round()
-			var r := Rect2(at, size)
-			if _rect_gap(r, T.pos) >= B.keep_away and out.all(func(o): return not o.grow(B.apart).intersects(r)):
-				out.append(r)
-				break
-	return out
-
-
 ## How far a point is from a rect's nearest edge (0 inside it).
 static func _rect_gap(r: Rect2, p: Vector2) -> float:
 	return p.distance_to(p.clamp(r.position, r.end))
@@ -92,8 +74,9 @@ static func crosses(r: Rect2, a: Vector2, b: Vector2) -> bool:
 
 ## Where something of radius r walking from from to to heads next: to itself when no wall stands in the way, else a
 ## corner of the first wall in the way (its body and RUBBLE.around past it) that it can walk to straight and does not
-## stand on already, the one that makes the shorter way (one with the wall still between it and to counts as long).
-static func detour(walls: Array, from: Vector2, to: Vector2, r: float) -> Vector2:
+## stand on already, the one that makes the shorter way (one with the wall still between it and to counts as long;
+## thorough, as the bot asks, one with another wall on the way to it as well). Never a corner past bounds (the field).
+static func detour(walls: Array, from: Vector2, to: Vector2, r: float, bounds := Rect2(), thorough := false) -> Vector2:
 	var best = null
 	var best_t := INF
 	for wall in walls:
@@ -114,9 +97,16 @@ static func detour(walls: Array, from: Vector2, to: Vector2, r: float) -> Vector
 	for c in [box.position, Vector2(box.end.x, box.position.y), box.end, Vector2(box.position.x, box.end.y)]:
 		if from.distance_to(c) < Config.RUBBLE.there or (not against and crosses(inner, from, c)):
 			continue # it stands there already, or cannot walk there straight
+		if bounds.has_area() and not bounds.has_point(c):
+			continue # past the field's edge: no way round there
 		var l: float = from.distance_to(c) + c.distance_to(to)
 		if crosses(inner, c, to):
 			l += Config.FIELD.size.length() # from there the wall is still in the way: a corner further round is better
+		if thorough: # the bot: a corner another wall stands in front of is long too (walkers do not look that far)
+			for o in walls:
+				if o != best and crosses(o.grow(r + Config.RUBBLE.skin), from, c):
+					l += Config.FIELD.size.length()
+					break
 		if l < length:
 			length = l
 			pick = c
@@ -130,12 +120,12 @@ static func step_arrows(w) -> void:
 		var go: float = minf(a.speed * Config.STEP, a.left)
 		a.pos += a.dir * go
 		a.left -= go
-		if not Config.FIELD.has_point(a.pos) or in_wall(w.walls, a.pos, a.radius):
+		if not w.field.has_point(a.pos) or in_wall(w.high_walls(), a.pos, a.radius):
 			a.left = 0.0
 		elif a.pos.distance_to(w.player.pos) < a.radius + w.stats.radius and w.player.hurt(a.pos - a.dir):
 			a.left = 0.0
 			w.events.append({ "kind": "splat", "pos": a.pos, "hurt": true })
-		elif not w.dark and w.fuel > 0.0 and a.pos.distance_to(T.pos) < T.reach:
+		elif not w.dark and not w.travel and w.fuel > 0.0 and a.pos.distance_to(w.torch) < T.reach:
 			a.left = 0.0
 			w.fuel -= a.fuel
 			w.events.append({ "kind": "burned", "pos": a.pos, "enemy": "archer", "tier": 1 })
@@ -174,7 +164,7 @@ static func swallow(w) -> void:
 	w.dark = true
 	w.fuel = 0.0
 	w.lantern = 1.0
-	w.events.append({ "kind": "swallowed", "pos": T.pos })
+	w.events.append({ "kind": "swallowed", "pos": w.torch })
 
 
 ## The lord fell: the torch comes back out of it at its starting fuel, and the journey is won.
@@ -182,7 +172,7 @@ static func relight(w) -> void:
 	w.dark = false
 	w.fuel = maxf(T.start_fuel, w.fuel)
 	w.finale_won = true
-	w.events.append({ "kind": "relit", "pos": T.pos })
+	w.events.append({ "kind": "relit", "pos": w.torch })
 
 
 ## How far the lantern lights round the keeper now: its share between radius[0] and radius[1], and grow more for
