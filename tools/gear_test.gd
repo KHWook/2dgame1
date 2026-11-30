@@ -13,6 +13,7 @@ const Config := preload("res://src/sim/config.gd")
 const Gear := preload("res://src/sim/gear.gd")
 const Meta := preload("res://src/meta.gd")
 const Painter := preload("res://src/art/painter.gd")
+const Motion := preload("res://src/art/motion.gd")
 const GearScreen := preload("res://src/gear_screen.gd")
 const ChestScreen := preload("res://src/chest_screen.gd")
 const Camp := preload("res://src/camp.gd")
@@ -560,6 +561,21 @@ static func _looks() -> Array:
 			["mage", {}, ""], ["mage", { "long_staff": 0 }, "long_staff"], ["mage", { "cinder_rod": 0 }, "cinder_rod"]]:
 		var w = _world(pair[0], pair[1])
 		_expect(out, "the %s wearing %s draws" % [pair[0], pair[1].keys()], Painter._weapon(w), pair[2])
+		# the body carries the blow (src/art/motion.gd), whatever is held: back before it, into it as it lands, and the
+		# hand holding the weapon goes with the body
+		w.player.face = Vector2.RIGHT
+		var lunges := []
+		var hands := []
+		for i in roundi(w.stat("attack_time") / Config.STEP) + 1:
+			_play(w, 1, "attack" if i == 0 else "")
+			var at: Vector2 = Motion.keeper(p, w).at
+			var t: float = w.player.attack_t
+			var since: float = (t - w.stat("attack_hit_at")) / Config.STEP
+			if t >= 0.0 and since >= -0.001 and since < 0.999:
+				lunges.append(at.x)
+				if Painter._staff(w) or Painter._weapon(w) != "":
+					hands.append(p._lean(w) == at)
+		_expect(out, "the %s wearing %s lunges into the blow, the weapon's hand with it" % [pair[0], pair[1].keys()], [lunges.size() == 1 and lunges[0] >= 1.0, hands.all(func(x): return x)], [true, true])
 	var m = _world("mage", { "long_staff": 0 })
 	var rest: Array = p._blade(m)
 	_expect(out, "a staff at rest stands up", sin(rest[1]) < -0.9, true)
