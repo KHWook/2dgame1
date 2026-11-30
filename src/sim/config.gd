@@ -501,7 +501,7 @@ const SHARDS := { "night": 5, "score_per": 100, "boss": 10 }
 ## The camp (야영지): what the shards buy, for every run after (src/meta.gd). levels: one row per level, its cost in
 ## shards, what the camp says it does, and value: vigor (hearts added to the character's hp), kindling (share more of
 ## the torch's starting fuel), haul (carry_speed multiplied, and pixels added to how far the keeper reaches for a log
-## or a berry: grab_bonus), reroll (offers the keeper may draw again per run), head_start (one small upgrade drawn at random
+## or a berry: grab_bonus), reroll (rerolls added to the run's own, Config.BUILD.rerolls), head_start (one small upgrade drawn at random
 ## from its from and taken value levels, before the first offer). World applies them on top of the character's stats (World.run_stats), from the
 ## levels the run starts with, so the same profile gives the same run.
 const CAMP := {
@@ -514,8 +514,8 @@ const CAMP := {
 		{ "cost": 35, "text": "장작을 들고 5% 빨리, 조금 멀리서 줍는다", "value": 1.05, "grab_bonus": 1.0 },
 		{ "cost": 90, "text": "장작을 들고 10% 빨리, 더 멀리서 줍는다", "value": 1.1, "grab_bonus": 2.0 }] },
 	"reroll": { "name": "다시 뽑기", "levels": [
-		{ "cost": 50, "text": "판마다 강화 카드를 한 번 다시 뽑는다", "value": 1 },
-		{ "cost": 130, "text": "판마다 강화 카드를 두 번 다시 뽑는다", "value": 2 }] },
+		{ "cost": 50, "text": "판마다 다시 뽑기 +1번", "value": 1 },
+		{ "cost": 130, "text": "판마다 다시 뽑기 +2번", "value": 2 }] },
 	"head_start": { "name": "첫 불씨", "from": ["long_blade", "thorns", "dash", "wide_swing"], "levels": [
 		{ "cost": 70, "text": "작은 강화 하나를 들고 시작한다", "value": 1 },
 		{ "cost": 180, "text": "작은 강화 하나를 2단계로 들고 시작한다", "value": 2 }] },

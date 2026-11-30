@@ -4544,6 +4544,9 @@ static func _journey() -> Array:
 		var h = World.new(1, "knight", id)
 		_expect(out, "%s: the HUD counts toward its last night, not the win" % id, [Painter.goal_pips(h).size(), Ui.dusk_words(h).contains("여정 완료")], [Config.REGIONS[id].nights, true])
 	_expect(out, "endless: the HUD counts toward the win as before", Painter.goal_pips(World.new(1)).size(), Config.GOAL.night)
+	for id in Config.REGIONS: # what the map says of each region, its last night's boss among it
+		var said: Array = Ui.place_info(id, null, null)
+		_expect(out, "%s: the map names its last night's boss" % id, said[0].contains("마지막 밤에 ·"), false)
 	var eg = _journey_night("", 3)
 	eg.goal = 3
 	eg.bosses_due = []

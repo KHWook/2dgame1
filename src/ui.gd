@@ -230,6 +230,7 @@ const MAP_DOT_STEP := 6.0
 const MAP_LOCKED := Color(0.45, 0.45, 0.5, 1.0) # a locked node's picture
 const MAP_GO := "가기 ▶"
 const MAP_GO_LOCKED := "잠김"
+const MAP_ANY_BOSS := "판마다 다른 보스"
 const CAMP_TITLE := "야영지"
 const CAMP_KEYS := "← → 탭 · Enter 사기 · Esc"
 const CAMP_TOUCH := "두 번 눌러 사기"
@@ -1862,9 +1863,9 @@ static func place_info(id: String, store, recs) -> Array:
 		var best: int = recs.best() if recs != null else 0
 		return ["끝이 없다 · 3번째 밤마다 보스", "지금까지의 밤 그대로. 버틸 수 있는 데까지 버텨라", ("최고 기록 %d점" % best) if best > 0 else "아직 기록이 없다"]
 	var reg: Dictionary = Config.REGIONS[id]
-	var bosses := []
-	for kind in reg.bosses[reg.nights].kinds:
-		bosses.append(Config.ENEMY_TYPES[kind].name)
+	var bosses := [MAP_ANY_BOSS] # a turn of the run's boss order (World.boss_order): another every run
+	if reg.bosses[reg.nights].has("kinds"):
+		bosses = reg.bosses[reg.nights].kinds.map(func(kind): return Config.ENEMY_TYPES[kind].name)
 	var facts := "밤 %d번 · 마지막 밤에 %s · 완료하면 %s %d" % [reg.nights, ", ".join(bosses), SHARD_WORD, reg.clear_shards]
 	if store != null and not store.unlocked(id):
 		var after: String = Config.REGIONS[reg.after].name
