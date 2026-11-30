@@ -1023,7 +1023,7 @@ func _sparks() -> void:
 		sp.life -= Config.STEP
 		for e in enemies:
 			if not e.dead and sp.pos.distance_to(e.pos) < e.T.radius + Config.SPARK.radius:
-				_damage(e, Config.SPARK.damage, sp.pos - sp.vel * Config.STEP)
+				_damage(e, Config.SPARK.damage, sp.pos - sp.vel * Config.STEP, false, 1.0, true)
 				sp.life = 0.0
 				break
 	sparks = sparks.filter(func(sp): return sp.life > 0.0)
@@ -1140,7 +1140,7 @@ func _bolts() -> void:
 				continue
 			b.hit.append(e)
 			var lit: bool = in_light(e.pos)
-			_damage(e, B.damage + ((B.lit_bonus + mod("lit_damage", 0)) if lit else 0), e.pos - b.dir, true, B.push)
+			_damage(e, B.damage + ((B.lit_bonus + mod("lit_damage", 0)) if lit else 0), e.pos - b.dir, true, B.push, true)
 			if b.hit.size() > b.pierce + (B.lit_pierce if lit else 0):
 				b.left = 0.0
 				_splash(e) # it bursts where it stops: on the last enemy it burns (pierce_burst: on each it goes through too)
@@ -1164,13 +1164,14 @@ func _splash(e) -> void:
 	events.append({ "kind": "burst", "pos": centre, "radius": B.splash })
 	var caught := enemies.filter(func(o): return o != e and not o.dead and in_splash(centre, B.splash, o.pos, o.T.radius))
 	for o in caught:
-		_damage(o, B.splash_damage, centre, true, B.splash_push)
+		_damage(o, B.splash_damage, centre, true, B.splash_push, true)
 
 
 ## A blow of n lands on e, struck from from (by the sword when blade). The dark protects some enemies; a thief drops
 ## its log when it dies; a big slime breaks into smaller ones, which join the fight at the end of the step; with the
 ## vampire upgrade enough sword kills heal you (vamp_need(); kills made at full health wait for the next hurt).
-func _damage(e, n: int, from: Vector2, blade := false, push := 1.0) -> void:
+## fire: an ember (the keeper's, its burst, the torch's sparks), which a shieldman's shield does not stop.
+func _damage(e, n: int, from: Vector2, blade := false, push := 1.0, fire := false) -> void:
 	if e.dead:
 		return
 	var dir: Vector2 = (e.pos - from).normalized()
@@ -1180,7 +1181,7 @@ func _damage(e, n: int, from: Vector2, blade := false, push := 1.0) -> void:
 	if e.decoy: # only smoke: it breaks, and is worth nothing
 		e.fade(self)
 		return
-	if e.pattern == "shield" and Foes.blocks(e, from): # a shieldman's shield up, the blow from its front
+	if e.pattern == "shield" and not fire and Foes.blocks(e, from): # a shieldman's shield up, the blow from its front (embers burn past the wood)
 		events.append({ "kind": "blocked", "pos": e.pos + e.guard * e.T.radius, "dir": dir, "enemy": e.kind, "tier": e.tier })
 		return
 	if e.T.get("final", false): # the night lord: embers spill where it is struck; staggered, it takes more

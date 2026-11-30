@@ -263,6 +263,9 @@ const ENEMY := {
 ## drum (the drummer; target "light"): it stands gap pixels outside the torch's light and beats every beat seconds;
 ## each beat, every other enemy within radius of it (drummers and decoys excepted) walks speed_mult times as fast
 ## until its next beat, or until it dies. Two drummers do not add up: an enemy hears one drum.
+## bow (the archer), shield (the shieldman), statue (the gargoyle), cling (the leech): the ruins' and the heart's
+## kinds, what each key means is in src/sim/foes.gd. reign (the night lord): its patterns are REIGN, its finale
+## FINALE (src/sim/boss.gd, realm.gd); final: the boss whose fall ends a journey with finale.
 const ENEMY_TYPES := {
 	"slime": { "hp": 2, "speed": 16.0, "radius": 7.0, "target": "torch" },
 	"bat": { "hp": 1, "speed": 26.0, "radius": 5.0, "target": "player", "dark_speed_mult": 1.5, "flies": true },
@@ -475,8 +478,8 @@ const SWAMP_NIGHTS := [
 ## The ruins' and the heart's own nights (REGIONS' nights_table), as SWAMP_NIGHTS. The heart's last row is its boss
 ## night: only what hunts the keeper comes then, for the torch is gone (FINALE).
 const RUINS_NIGHTS := [
-	{ "burn": 2.5, "spawn": [3.3, 2.3], "who": { "slime": 0.6, "bat": 0.15, "archer": 0.1, "shieldman": 0.15 } },
-	{ "burn": 3.0, "spawn": [2.6, 1.8], "who": { "slime": 0.5, "bat": 0.15, "thief": 0.1, "archer": 0.12, "shieldman": 0.13 } },
+	{ "burn": 2.6, "spawn": [3.0, 2.1], "who": { "slime": 0.6, "bat": 0.15, "archer": 0.1, "shieldman": 0.15 } },
+	{ "burn": 3.1, "spawn": [2.4, 1.65], "who": { "slime": 0.5, "bat": 0.15, "thief": 0.1, "archer": 0.12, "shieldman": 0.13 } },
 	{ "burn": 3.3, "spawn": [2.2, 1.5], "who": { "slime": 0.42, "bat": 0.1, "thief": 0.1, "archer": 0.13, "shieldman": 0.13, "gargoyle": 0.12 } },
 	{ "burn": 3.8, "spawn": [1.55, 1.02], "who": { "slime": 0.38, "bat": 0.1, "thief": 0.08, "shade": 0.08, "archer": 0.13, "shieldman": 0.12, "gargoyle": 0.11 } },
 	{ "burn": 4.1, "spawn": [1.5, 1.0], "who": { "slime": 0.36, "bat": 0.1, "thief": 0.08, "shade": 0.08, "archer": 0.14, "shieldman": 0.13, "gargoyle": 0.11 } },
@@ -484,7 +487,7 @@ const RUINS_NIGHTS := [
 ]
 const HEART_NIGHTS := [
 	{ "burn": 2.8, "spawn": [2.8, 1.9], "who": { "slime": 0.5, "archer": 0.12, "shieldman": 0.13, "leech": 0.25 } },
-	{ "burn": 3.2, "spawn": [2.3, 1.55], "who": { "slime": 0.42, "archer": 0.13, "shieldman": 0.13, "gargoyle": 0.1, "leech": 0.22 } },
+	{ "burn": 3.3, "spawn": [2.15, 1.45], "who": { "slime": 0.42, "archer": 0.13, "shieldman": 0.13, "gargoyle": 0.1, "leech": 0.22 } },
 	{ "burn": 3.6, "spawn": [1.9, 1.25], "who": { "slime": 0.38, "bat": 0.08, "archer": 0.13, "shieldman": 0.12, "gargoyle": 0.11, "leech": 0.18 } },
 	{ "burn": 3.9, "spawn": [1.6, 1.08], "who": { "slime": 0.38, "bat": 0.08, "archer": 0.13, "shieldman": 0.12, "gargoyle": 0.11, "leech": 0.18 } },
 	{ "burn": 3.0, "spawn": [4.5, 3.5], "who": { "bat": 0.3, "archer": 0.25, "shieldman": 0.2, "leech": 0.25 } },
@@ -504,7 +507,7 @@ const REGIONS := {
 	},
 	"ruins": {
 		"name": "무너진 성터", "nights": 6, "text": "무너진 벽이 길을 막는다. 해골 궁수, 방패병, 돌 석상이 산다", "after": "swamp",
-		"bosses": { 3: { "kinds": ["boar_chief"], "strength": 0.6 }, 6: { "kinds": ["shade_lord"], "strength": 1.8 } },
+		"bosses": { 3: { "kinds": ["boar_chief"], "strength": 0.6 }, 6: { "kinds": ["shade_lord"], "strength": 1.6 } },
 		"clear_shards": 140, "nights_table": RUINS_NIGHTS, "look": "ruins",
 		"summon": { "shade_lord": "shieldman", "boar_chief": "archer" },
 		"rubble": { "count": 6, "sizes": [Vector2(34.0, 9.0), Vector2(9.0, 30.0), Vector2(20.0, 14.0)], "keep_away": 52.0,

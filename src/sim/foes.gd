@@ -6,8 +6,8 @@
 ## looses an arrow (World.arrows) that flies speed pixels a second for reach: it hurts the keeper it touches, knocks
 ## fuel out of the torch it reaches, breaks on a wall and under a blow.
 ## shieldman (shield): it hurts only with its bash (its row is harmless to touch). Its shield faces where it turns to, turn radians a second toward the keeper at most, so the
-## keeper can circle round it. A blow (or an ember, a spark) that comes from within its front, where the cosine to the
-## shield's facing is above arc, is blocked ("blocked" event). Every every seconds with the keeper within range it
+## keeper can circle round it. A blow that comes from within its front, where the cosine to the shield's facing is
+## above arc, is blocked ("blocked" event); an ember burns past the wooden shield (World._damage's fire). Every every seconds with the keeper within range it
 ## braces for warn seconds, then bashes dist pixels along its line at speed, and stands open for open seconds after:
 ## its shield is down and blows land from any side.
 ## gargoyle (statue): a stone that walks to the torch only while the keeper is not looking at it: within range of the

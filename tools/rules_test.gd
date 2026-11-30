@@ -5180,7 +5180,8 @@ static func _archer() -> Array:
 	return out
 
 
-## The shieldman (Config.ENEMY_TYPES.shieldman.shield): a blow from its front is blocked, one from behind lands; its
+## The shieldman (Config.ENEMY_TYPES.shieldman.shield): a blow from its front is blocked (not an ember), one from
+## behind lands; its
 ## shield turns toward the keeper no faster than turn; it braces and bashes, then stands open, and then a blow from
 ## the front lands too.
 static func _shieldman() -> Array:
@@ -5193,6 +5194,9 @@ static func _shieldman() -> Array:
 	var hp: int = e.hp
 	var told := _play(w, SWING, "attack")
 	_expect(out, "a blow at its shield is blocked", [e.hp, told.has("blocked")], [hp, true])
+	w._damage(e, 1, e.pos + e.guard * 10.0, true, 1.0, true)
+	_expect(out, "an ember from its front burns past the shield", e.hp, hp - 1)
+	hp = e.hp
 	e.guard = Vector2.RIGHT # its back to the keeper
 	w.player.attack_t = -1.0
 	_play(w, SWING, "attack")
