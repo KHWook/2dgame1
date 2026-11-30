@@ -6,6 +6,7 @@ config_version=5
 
 config/name="era-game"
 config/name.web="횃불 지기"
+config/version="2026.11.30"
 run/main_scene="res://src/main.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 

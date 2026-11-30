@@ -26,6 +26,8 @@ const Camp := preload("res://src/camp.gd")
 const GearScreen := preload("res://src/gear_screen.gd")
 const ChestScreen := preload("res://src/chest_screen.gd")
 const GearView := preload("res://src/gear_view.gd")
+const BoardScreen := preload("res://src/board_screen.gd")
+const BoardView := preload("res://src/board_view.gd")
 const Meta := preload("res://src/meta.gd")
 const Juice := preload("res://src/art/juice.gd")
 
@@ -324,6 +326,9 @@ var chesting := false # set by main.gd: a journey run's chests are up, over its 
 var chests = ChestScreen.new() # what the chests' input does; main.gd feeds it
 var chest_region := "" # set by main.gd: the region the chests are from
 var gear_view # src/gear_view.gd: draws the three above, over everything else
+var boarding := false # set by main.gd: the leaderboard is up (opened from the map or the camp)
+var board_screen = BoardScreen.new() # what the leaderboard's input does; main.gd feeds it
+var board_view # src/board_view.gd: draws it, and its buttons on the map and in the camp
 var map_box: PanelContainer
 var map_title: Label
 var map_shards: Label
@@ -626,6 +631,9 @@ func setup(the_painter, the_records, overlay: Node2D, slot: int, w) -> void:
 	gear_view = GearView.new()
 	add_child(gear_view)
 	gear_view.build(self)
+	board_view = BoardView.new()
+	add_child(board_view)
+	board_view.build(self)
 
 	flier = TextureRect.new()
 	flier.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -725,7 +733,7 @@ func frame(w, delta: float) -> void:
 	winbox.frame(delta)
 	pause_keys.text = PAUSE_TOUCH if touch else PAUSE_KEYS
 	_top(w, delta)
-	var covered: bool = intro or choosing or mapping or camping or gearing or chesting
+	var covered: bool = intro or choosing or mapping or camping or gearing or chesting or boarding
 	if covered or paused: # covered: the key that uncovers it must not also move or take a card
 		picker.hold()
 	else:
@@ -739,6 +747,7 @@ func frame(w, delta: float) -> void:
 	_map_frame(w, delta)
 	_camp_frame(delta)
 	gear_view.frame(delta)
+	board_view.frame(delta)
 	_coach_frame(w)
 	_flight(w, delta)
 	_told(w, delta)
@@ -1951,7 +1960,7 @@ func _map_frame(w, delta: float) -> void:
 	for i in ids.size():
 		var id: String = ids[i]
 		var node: Dictionary = map_nodes[i]
-		node.focus = move_toward(node.focus, 1.0 if journey.focus == i else 0.0, delta * FOCUS_RATE)
+		node.focus = move_toward(node.focus, 1.0 if journey.focus == i and not journey.on_board else 0.0, delta * FOCUS_RATE)
 		var f: float = node.focus
 		var r: Rect2 = Journey.node_rect(i)
 		var lift := Vector2(0.0, -roundf(f * FOCUS_LIFT))
@@ -2122,9 +2131,9 @@ func _camp_build() -> void:
 	camp_hint = _label(self, SMALL, MUTED)
 	camp_hint.size = Vector2(Camp.BACK.position.x - Camp.row_rect(0).position.x - 4.0, 12.0)
 	camp_hint.position = Vector2(Camp.row_rect(0).position.x, Camp.BACK.position.y + 6.0)
-	camp_note = _label(self, SMALL, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
-	camp_note.size = Vector2(Camp.row_rect(0).end.x - Camp.BACK.end.x - 4.0, 12.0)
-	camp_note.position = Vector2(Camp.BACK.end.x + 4.0, Camp.BACK.position.y + 6.0)
+	camp_note = _label(self, SMALL, GOLD) # in the hint's place while it shows (right of the back button: the leaderboard's)
+	camp_note.size = camp_hint.size
+	camp_note.position = camp_hint.position
 	_camp_show(false)
 
 
@@ -2167,6 +2176,7 @@ func _camp_frame(delta: float) -> void:
 		if camp_note_age >= CAMP_NOTE_TIME:
 			camp_note_age = -1.0
 	camp_note.visible = camp_note_age >= 0.0
+	camp_hint.visible = not camp_note.visible
 	var tab_id: String = Camp.tabs()[camp.tab]
 	var shut: bool = tab_id != Camp.SHARED and records != null and not records.is_open(tab_id) # a character not open yet
 	for i in camp_tabs.size():
@@ -2226,7 +2236,7 @@ func _camp_frame(delta: float) -> void:
 		style.shadow_color = Color(GOLD, 0.45 * f)
 		style.shadow_size = int(round(4.0 * f))
 		r.frame.modulate = Color.WHITE if f > 0.5 else Color(0.85, 0.85, 0.85, 1.0)
-	var back_on: bool = camp.focus == camp.items().size()
+	var back_on: bool = camp.focus == camp.items().size() and not camp.on_board
 	camp_leave_style.border_color = GOLD if back_on else CARD_EDGE
 	camp_leave_style.set_border_width_all(2 if back_on else 1)
 	camp_leave.modulate.a = 1.0 if camp.listening() else GUIDE_WAITING

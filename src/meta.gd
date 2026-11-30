@@ -29,6 +29,7 @@ var gear := {} # the equipment owned (Config.GEAR, src/sim/gear.gd): item id -> 
 var worn := {} # what each character wears into a journey: character id -> { slot -> item id }; a slot not here: the starting weapon, or nothing
 var last_chests: Array = [] # the chest offers the run that just ended left to choose from (Gear.chests), first first; not saved
 var saves := true # false for a run that may not write the player's files (Main.keeps): nothing is added or written
+var writes := 0 # how many times the store has been written whole: src/online.gd uploads the save after it changes
 var _over := false # whether the world was already in an ending on the last step
 
 
@@ -173,12 +174,45 @@ func write() -> String:
 	var f := FileAccess.open(part, FileAccess.WRITE)
 	if f == null:
 		return "meta: %s cannot be written: nothing is saved" % part
-	var whole := f.store_string(JSON.stringify({ "version": VERSION, "shards": shards, "levels": levels, "chars": chars, "regions": regions, "gear": gear, "worn": worn }, "\t"))
+	var whole := f.store_string(JSON.stringify(to_data(), "\t"))
 	f.close()
 	if not whole:
 		return "meta: %s was not written whole: nothing is saved" % part
 	var moved := DirAccess.rename_absolute(part, path)
-	return "" if moved == OK else "meta: %s could not be renamed to %s (error %d)" % [part, path, moved]
+	if moved != OK:
+		return "meta: %s could not be renamed to %s (error %d)" % [part, path, moved]
+	writes += 1
+	return ""
+
+
+## What the file holds, as a dictionary: what write() stores and src/online.gd uploads as the online save.
+func to_data() -> Dictionary:
+	return { "version": VERSION, "shards": shards, "levels": levels, "chars": chars, "regions": regions, "gear": gear, "worn": worn }
+
+
+## Whether a save from elsewhere (the online save, a device link) is one this version reads: a dictionary of this
+## VERSION. Anything else is not progress and never replaces the store.
+static func readable(data) -> bool:
+	if typeof(data) != TYPE_DICTIONARY or not [TYPE_FLOAT, TYPE_INT].has(typeof(data.get("version"))):
+		return false
+	return float(data.version) == float(VERSION)
+
+
+## The store becomes a save from elsewhere (src/online.gd: the online save chosen at start, or a device link), each
+## field read as from a file (from_data), and is written. A save this version does not read changes nothing. Whether
+## it was taken.
+func take(data) -> bool:
+	if not readable(data):
+		return false
+	var d := from_data(data)
+	shards = d.shards
+	levels = d.levels
+	chars = d.chars
+	regions = d.regions
+	gear = d.gear
+	worn = d.worn
+	write()
+	return true
 
 
 ## A whole number in a JSON file (a float with no fraction there), between 0 and most; else fallback.
@@ -201,8 +235,14 @@ static func read(file: String) -> Dictionary:
 	var json := JSON.new() # parse() reports a broken file by its return value; parse_string() also prints an error
 	if json.parse(FileAccess.get_file_as_string(file)) != OK:
 		return out
-	var data = json.data
-	if typeof(data) != TYPE_DICTIONARY or typeof(data.get("version")) != TYPE_FLOAT or data.version != float(VERSION):
+	return from_data(json.data)
+
+
+## What a save holds (a file's JSON, or the online save's data), each field read as read() says; a save of another
+## version, or not a dictionary, is all fresh.
+static func from_data(data) -> Dictionary:
+	var out := { "shards": 0, "levels": {}, "chars": {}, "regions": {}, "gear": {}, "worn": {} }
+	if not readable(data):
 		return out
 	out.shards = _count(data.get("shards"), MOST_SHARDS)
 	if typeof(data.get("levels")) == TYPE_DICTIONARY:
