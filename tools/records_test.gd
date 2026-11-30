@@ -263,6 +263,16 @@ static func _meta() -> Array:
 	_write(META_FILE, "{\"version\": 1, \"shards\": 2.5}")
 	if Meta.new(META_FILE).shards != 0:
 		out.append("a count of shards that is not whole is read")
+	m = _fresh_meta()
+	m.shards = 1000
+	var key := "woodcutter/big_back"
+	if not m.buy(key) or m.level(key) != 1 or m.shards != 1000 - Config.CAMP_CHARACTERS.woodcutter.big_back.levels[0].cost:
+		out.append("a character's camp item is not bought: level %d, %d shards" % [m.level(key), m.shards])
+	if m.all_levels() != { "woodcutter": { "big_back": 1 } } or Meta.new(META_FILE).all_levels() != m.all_levels():
+		out.append("a character's item is not kept under its id, or not read back: %s" % [Meta.new(META_FILE).all_levels()])
+	_write(META_FILE, "{\"version\": 1, \"chars\": {\"knight\": {\"ward\": 5, \"sweep\": \"1\", \"long_arm\": 2, \"fly\": 1}, \"mage\": 3, \"dragon\": {\"x\": 1}}}")
+	if Meta.new(META_FILE).chars != { "knight": { "long_arm": 2 } }:
+		out.append("odd character items are not left out: %s" % [Meta.new(META_FILE).chars])
 	if not Meta.run_levels(true, { "vigor": 2 }).is_empty() or Meta.run_levels(false, { "vigor": 2 }) != { "vigor": 2 }:
 		out.append("the bot's runs are not a clean profile, or the player's do not get their levels")
 	return out

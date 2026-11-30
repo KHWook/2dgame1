@@ -77,6 +77,7 @@ static func run() -> Array:
 	out.append_array(_shards())
 	out.append_array(_endless_clean())
 	out.append_array(_mastery())
+	out.append_array(_char_camp())
 	return out
 
 
@@ -2908,4 +2909,116 @@ static func _mastery() -> Array:
 			w.step(bot.frame(w))
 		runs.append(Replay.digest(w))
 	_expect(out, "the same mastery, the same run; another, another", [runs[0] == runs[1], runs[0] != runs[2]], [true, true])
+	return out
+
+
+## The characters' own camp items (Config.CAMP_CHARACTERS), each only for its character, through World.run_stats,
+## never touching the tables they start from. Knight: sweep spins every value-th swing (a taken spin upgrade's own
+## count wins), long_arm reaches further, ward turns aside the first hit each night (no heart lost, a "warded" event,
+## the time unhurt all the same; dawn gives it back). Woodcutter: big_back carries more, wide_chop strikes a wider
+## round, kindle feeds the torch for each axe kill (and not for a thorn's). Mage: big_splash bursts wider, far_ember
+## flies further, first_pierce sends the night's first ember through every enemy in its way (the next stops as usual;
+## dawn gives it back).
+static func _char_camp() -> Array:
+	var out := []
+	var C: Dictionary = Config.CAMP_CHARACTERS
+	_expect(out, "a knight's item does nothing for the woodcutter", World.new(1, "woodcutter", "", { "knight": { "long_arm": 2, "ward": 1 } }).stats == World.character_stats("woodcutter"), true)
+	# knight: sweep
+	for n in [1, 2]:
+		var every: int = C.knight.sweep.levels[n - 1].value
+		var got := []
+		var w = _night(DARK, [], "knight")
+		w.stats = World.run_stats("knight", { "knight": { "sweep": n } })
+		w.player.P = w.stats
+		for i in every * 2:
+			w.step(_press("attack"))
+			got.append(w.player.spin)
+			_play(w, roundi(Config.PLAYER.attack_time / Config.STEP) + 2)
+		var want := []
+		for i in every * 2:
+			want.append((i + 1) % every == 0)
+		_expect(out, "sweep %d: every %dth swing goes round" % [n, every], got, want)
+	var both = _night(DARK, ["spin"], "knight")
+	both.stats = World.run_stats("knight", { "knight": { "sweep": 1 } })
+	both.player.P = both.stats
+	var spun := []
+	for i in 3:
+		both.step(_press("attack"))
+		spun.append(both.player.spin)
+		_play(both, roundi(Config.PLAYER.attack_time / Config.STEP) + 2)
+	_expect(out, "with the spin upgrade taken, its own count wins over the sweep", spun, [false, false, true])
+	for n in [1, 2]:
+		var w = World.new(1, "knight", "", { "knight": { "long_arm": n } })
+		_expect(out, "long arm %d: reach +%s" % [n, C.knight.long_arm.levels[n - 1].value], w.reach(), Config.PLAYER.reach + C.knight.long_arm.levels[n - 1].value)
+	# knight: ward
+	var g = _night(DARK, [], "knight")
+	g.stats = World.run_stats("knight", { "knight": { "ward": 1 } })
+	g.player.P = g.stats
+	g.player.wards = g.stats.ward
+	var hp: int = g.player.hp
+	_add(g, "bat", Vector2(Config.PLAYER.radius + e_radius("bat") - 1.0, 0.0))
+	var told := _play(g, 1)
+	_expect(out, "ward: the first hit costs no heart, says so, and leaves the keeper unhurtable a while", [g.player.hp, told.has("warded"), g.player.invuln > 0.0, g.player.wards], [hp, true, true, 0])
+	_play(g, roundi(g.player.invuln_for / Config.STEP) + 2)
+	_expect(out, "ward: the next hit hurts", g.player.hp, hp - 1)
+	g.enemies.clear()
+	g.time = Config.NIGHT.length
+	g.step(InputFrame.new())
+	_expect(out, "ward: dawn gives it back", g.player.wards, 1)
+	# woodcutter
+	for n in [1, 2]:
+		var w = World.new(1, "woodcutter", "", { "woodcutter": { "big_back": n, "wide_chop": n } })
+		_expect(out, "big back %d: carries %d" % [n, 3 + n], w.stats.carry, 3 + n)
+		_expect(out, "wide chop %d: the round is %s wider" % [n, C.woodcutter.wide_chop.levels[n - 1].value], w.chop_radius(), Config.CHARACTERS.woodcutter.stats.chop.radius + C.woodcutter.wide_chop.levels[n - 1].value)
+	_expect(out, "wide chop leaves the character's own table as it was", Config.CHARACTERS.woodcutter.stats.chop.radius, 14.0)
+	var big = _night(DARK, [], "woodcutter")
+	big.stats = World.run_stats("woodcutter", { "woodcutter": { "big_back": 1 } })
+	big.player.P = big.stats
+	for i in 4:
+		big.logs.append(big.player.pos)
+		_play(big, 1)
+	_expect(out, "big back: four logs in its arms", big.player.held, 4)
+	var k = _night(DARK, [], "woodcutter")
+	k.stats = World.run_stats("woodcutter", { "woodcutter": { "kindle": 1 } })
+	k.player.P = k.stats
+	k.fuel = 50.0
+	var foe = _add(k, "slime", Vector2(30.0, 0.0))
+	k._damage(foe, 100, k.player.pos, true)
+	_expect(out, "kindle: an axe kill feeds the torch", k.fuel, 50.0 + C.woodcutter.kindle.levels[0].value)
+	var thorned = _add(k, "slime", Vector2(30.0, 0.0))
+	k._damage(thorned, 100, k.player.pos)
+	_expect(out, "kindle: a kill not by the axe does not", k.fuel, 50.0 + C.woodcutter.kindle.levels[0].value)
+	k.fuel = k.max_fuel() - 0.5
+	k._damage(_add(k, "slime", Vector2(30.0, 0.0)), 100, k.player.pos, true)
+	_expect(out, "kindle: never past a full torch", k.fuel, k.max_fuel())
+	# mage
+	for n in [1, 2]:
+		var w = World.new(1, "mage", "", { "mage": { "big_splash": n, "far_ember": n } })
+		_expect(out, "big splash %d" % n, w.stats.bolt.splash, Config.CHARACTERS.mage.stats.bolt.splash + C.mage.big_splash.levels[n - 1].value)
+		_expect(out, "far ember %d" % n, w.bolt_range(), Config.CHARACTERS.mage.stats.bolt.range + C.mage.far_ember.levels[n - 1].value)
+	_expect(out, "the mage's own table is left as it was", [Config.CHARACTERS.mage.stats.bolt.splash, Config.CHARACTERS.mage.stats.bolt.range], [16.0, 100.0])
+	var m = _night(DARK, [], "mage")
+	m.stats = World.run_stats("mage", { "mage": { "first_pierce": 1 } })
+	m.player.P = m.stats
+	m.first_shot = true
+	var row := []
+	for i in 3:
+		var e = _add(m, "big_slime", Vector2(24.0 + 32.0 * i, 0.0)) # further apart than a burst reaches
+		e.hp = 100
+		row.append(e)
+	m.step(_press("attack"))
+	_play(m, 60)
+	_expect(out, "first pierce: the night's first ember goes through all three", row.map(func(e): return e.hp < 100), [true, true, true])
+	for e in row:
+		e.hp = 100
+		e.pos = m.player.pos + Vector2(24.0 + 32.0 * row.find(e), 0.0)
+		e.knock = Vector2.ZERO
+	m.player.attack_t = -1.0
+	m.step(_press("attack"))
+	_play(m, 60)
+	_expect(out, "first pierce: the next ember stops at the first", row.map(func(e): return e.hp < 100), [true, false, false])
+	m.enemies.clear()
+	m.time = Config.NIGHT.length
+	m.step(InputFrame.new())
+	_expect(out, "first pierce: dawn gives it back", m.first_shot, true)
 	return out

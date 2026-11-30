@@ -133,6 +133,9 @@ func step(w) -> void:
 				_ring("debris", ev.pos, ev.get("shock", 0.0))
 			"healed":
 				_burst(BURSTS.heal, ev.pos + HEAD, Vector2.UP, _keys(HEAL))
+			"warded": # the knight's ward turned a hit aside: a puff round it and a glint over its head
+				_ring("wisp", ev.pos)
+				_burst(BURSTS.heal, ev.pos + HEAD, Vector2.UP, _keys(HEAL))
 			"burst":
 				_ring("burst", ev.pos, ev.radius)
 	_follow(w)

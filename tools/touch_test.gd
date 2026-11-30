@@ -619,13 +619,14 @@ static func _journey() -> Array:
 
 
 ## The camp: deaf for WAIT after it opens; a first tap on a row shows it, a second buys its next level (so a stray
-## tap spends nothing); the back button leaves at once, and Esc too; the keys move the focus, Enter buys; every row
-## and the back button are on screen and apart.
+## tap spends nothing); a tap on a tab or ← → brings that tab to the front (its rows are its items: a character's
+## own under its id), never past the first or last; the back button leaves at once, and Esc too; ↑ ↓ move the focus,
+## Enter buys; every tab, row and the back button are on screen, apart and big enough for a thumb.
 static func _camp() -> Array:
 	var out := []
-	var ids: Array = Camp.ids()
 	var c = Camp.new()
 	c.show()
+	var ids: Array = c.items()
 	if _tap(c, Camp.row_rect(1).get_center()) != "" or c.key(KEY_ENTER) != "":
 		out.append("the camp answers a tap or a key before its %.1f s are up" % Camp.WAIT)
 	c.frame(Camp.WAIT)
@@ -636,24 +637,50 @@ static func _camp() -> Array:
 	c.press(Camp.row_rect(2).get_center())
 	if c.release(Camp.row_rect(3).get_center()) != "":
 		out.append("a press let go on another row buys")
+	var tabs: Array = Camp.tabs()
+	for i in range(1, tabs.size()):
+		_tap(c, Camp.tab_rect(i).get_center())
+		if c.tab != i or c.focus != 0 or c.items() != Config.CAMP_CHARACTERS[tabs[i]].keys().map(func(k): return tabs[i] + "/" + k):
+			out.append("a tap on the %s tab does not bring its items to the front: %s" % [tabs[i], c.items()])
+		_tap(c, Camp.row_rect(0).get_center())
+		if _tap(c, Camp.row_rect(0).get_center()) != Camp.BUY + c.items()[0]:
+			out.append("a %s item is not bought with two taps" % tabs[i])
+	c.key(KEY_RIGHT)
+	if c.tab != tabs.size() - 1:
+		out.append("→ goes past the last tab")
+	for i in tabs.size() + 1:
+		c.key(KEY_LEFT)
+	if c.tab != 0:
+		out.append("← does not walk back to the first tab")
 	if _tap(c, Camp.BACK.get_center()) != Camp.LEAVE or c.open:
 		out.append("the back button does not leave the camp")
-	c.show()
+	c.show("mage")
 	c.frame(Camp.WAIT)
+	if c.tab != tabs.find("mage"):
+		out.append("the camp does not open on the tab asked for")
 	c.key(KEY_DOWN)
-	if c.key(KEY_ENTER) != Camp.BUY + ids[1]:
+	if c.key(KEY_ENTER) != Camp.BUY + c.items()[1]:
 		out.append("↓ and Enter do not buy the second row")
 	if c.key(KEY_ESCAPE) != Camp.LEAVE:
 		out.append("Esc does not leave the camp")
 	var screen := Rect2(Vector2.ZERO, Touch.VIEW)
-	for i in ids.size():
+	var most := 0
+	for t in tabs:
+		most = maxi(most, Camp.items_of(t).size())
+	for i in most:
 		var r: Rect2 = Camp.row_rect(i)
 		if not screen.encloses(r.grow(Camp.PAD)) or r.size.y < 30.0:
-			out.append("camp row %s is off the screen or too small for a thumb: %s" % [ids[i], r])
+			out.append("camp row %d is off the screen or too small for a thumb: %s" % [i, r])
 		if i > 0 and r.grow(Camp.PAD).intersects(Camp.row_rect(i - 1).grow(Camp.PAD)):
 			out.append("camp rows %d and %d overlap" % [i - 1, i])
 		if r.grow(Camp.PAD).intersects(Camp.BACK.grow(Camp.PAD)):
-			out.append("camp row %s overlaps the back button" % ids[i])
+			out.append("camp row %d overlaps the back button" % i)
+	for i in tabs.size():
+		var r: Rect2 = Camp.tab_rect(i)
+		if not screen.encloses(r.grow(Camp.PAD)) or r.size.y < 24.0 or r.grow(Camp.PAD).intersects(Camp.row_rect(0).grow(Camp.PAD)):
+			out.append("camp tab %d is off the screen, too small, or over the first row: %s" % [i, r])
+		if i > 0 and r.grow(Camp.PAD).intersects(Camp.tab_rect(i - 1).grow(Camp.PAD)):
+			out.append("camp tabs %d and %d overlap" % [i - 1, i])
 	if not screen.encloses(Camp.BACK):
 		out.append("the camp's back button is off the screen")
 	return out

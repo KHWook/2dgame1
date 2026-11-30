@@ -27,6 +27,7 @@ var dash_wait := 0.0 # time until the next dash is ready
 var dash_dir := Vector2.DOWN
 var dropped = null # where the log you just put down lies, until you step off it; null otherwise
 var poison_t := 0.0 # time it stays poisoned (Config.POISON): it walks slower meanwhile
+var wards := 0 # hits still to be turned aside tonight (the knight's camp ward): it does not lose a heart to them
 
 
 func _init(stats: Dictionary = Config.PLAYER) -> void:
@@ -34,6 +35,7 @@ func _init(stats: Dictionary = Config.PLAYER) -> void:
 	pos = P.start
 	hp = P.hp
 	invuln_for = P.invuln
+	wards = P.get("ward", 0)
 
 
 func step(world, inp) -> void:
@@ -82,7 +84,7 @@ func step(world, inp) -> void:
 				struck = []
 				face = world.aim(pos, face)
 				swings += 1
-				var spin_every: int = world.mod("spin_every", 0)
+				var spin_every: int = world.mod("spin_every", P.get("spin_every", 0)) # the upgrade, or the camp's sweep
 				spin = spin_every > 0 and swings % spin_every == 0
 	if attack_t >= 0.0:
 		var was := attack_t
@@ -126,6 +128,10 @@ func lose_log() -> bool:
 ## stuns you for a moment, but a swing already under way still lands.
 func hurt(from_pos: Vector2) -> bool:
 	if invuln > 0.0 or dash_t > 0.0 or dead:
+		return false
+	if wards > 0: # turned aside: no heart lost, no knockback, but the time unhurt after a hit all the same
+		wards -= 1
+		invuln = invuln_for
 		return false
 	hp -= 1
 	invuln = invuln_for

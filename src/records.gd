@@ -80,6 +80,16 @@ static func camp_levels(value) -> Dictionary:
 		var n = value.get(id)
 		if typeof(n) == TYPE_FLOAT and n == floorf(n) and World.camp_level({ id: n }, id) == int(n) and n > 0:
 			out[id] = int(n)
+	for who in Config.CAMP_CHARACTERS: # a character's items, under its id
+		var mine = value.get(who)
+		if typeof(mine) != TYPE_DICTIONARY:
+			continue
+		for item in Config.CAMP_CHARACTERS[who]:
+			var n = mine.get(item)
+			if typeof(n) == TYPE_FLOAT and n == floorf(n) and n > 0 and World.char_level({ who: { item: n } }, who, item) == int(n):
+				if not out.has(who):
+					out[who] = {}
+				out[who][item] = int(n)
 	return out
 
 

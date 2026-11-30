@@ -13,7 +13,7 @@
 ## events is how the world tells whoever shows it what happened in the last step. The rules only add to it and
 ## never read it. Kinds: "hit" and "kill" { pos, dir (away from the blow), enemy (its kind), tier }; "passed", the same
 ## for a blow that went through an enemy the dark protects; "banished", the same for an enemy the dawn clears
-## away; "fed" { pos } for a log put on the torch; "healed" { pos } for a berry eaten or a blade that drank enough;
+## away; "fed" { pos } for a log put on the torch; "healed" { pos } for a berry eaten or a blade that drank enough; "warded" { pos } for a hit the knight's camp ward turned aside;
 ## "dawn" { night } for the night that just ended; "shot" { pos } for a spark the torch fired; "cast" { pos } for an
 ## ember the keeper fired (a character whose attack is "shoot"); "boss" { enemy, pos }
 ## for a boss that came out of the dark; "coming" { enemy, pos } Config.BOSS.warn seconds before it does, from
@@ -68,6 +68,7 @@ var bosses_killed := 0 # this run, for the shards (shards())
 var bogs: Array = [] # the region's mud: { pos, radius } (Config.REGIONS' bog), laid at the start of the run
 var puddles: Array = [] # poison left where a poison slime died: { pos, radius, life }
 var rerolls := 0 # offers the keeper may still draw again this run (the camp's reroll)
+var first_shot := true # the mage's first ember tonight is still to come (its camp's first_pierce)
 var events: Array = [] # what happened in the last step; see the top of this file
 var _mods := {} # what mod() looks up: key -> the values the picks set it to (see _remod)
 var _mods_for = null # the picks array _mods was worked out for (picks only ever grows, or is replaced)
@@ -120,6 +121,51 @@ static func run_stats(id: String, levels: Dictionary) -> Dictionary:
 	if camp_level(levels, "haul") > 0:
 		out.carry_speed *= camp_value(levels, "haul")
 		out.grab += camp_row(levels, "haul").grab_bonus
+	for item in Config.CAMP_CHARACTERS.get(id, {}):
+		var n := char_level(levels, id, item)
+		if n > 0:
+			_char_item(out, item, Config.CAMP_CHARACTERS[id][item].levels[n - 1].value)
+	return out
+
+
+## What a character's camp item (Config.CAMP_CHARACTERS) does to its stats, at value.
+static func _char_item(out: Dictionary, item: String, value) -> void:
+	match item:
+		"sweep": out.spin_every = value
+		"long_arm": out.reach += value
+		"ward": out.ward = value
+		"big_back": out.carry += value
+		"wide_chop":
+			out.chop = out.chop.duplicate()
+			out.chop.radius += value
+		"kindle": out.kill_fuel = value
+		"big_splash":
+			out.bolt = out.bolt.duplicate()
+			out.bolt.splash += value
+		"far_ember":
+			out.bolt = out.bolt.duplicate()
+			out.bolt.range += value
+		"first_pierce": out.first_pierce = true
+
+
+## The level of a character's camp item in levels (under the character's id), from 0, never past its last.
+static func char_level(levels: Dictionary, who: String, item: String) -> int:
+	var mine = levels.get(who, {})
+	if typeof(mine) != TYPE_DICTIONARY or not Config.CAMP_CHARACTERS.get(who, {}).has(item):
+		return 0
+	var n = mine.get(item, 0)
+	return clampi(int(n), 0, Config.CAMP_CHARACTERS[who][item].levels.size()) if typeof(n) == TYPE_INT or typeof(n) == TYPE_FLOAT else 0
+
+
+## Every camp item at its last level, the characters' too: the most a profile can hold.
+static func max_camp() -> Dictionary:
+	var out := {}
+	for id in Config.CAMP:
+		out[id] = Config.CAMP[id].levels.size()
+	for who in Config.CAMP_CHARACTERS:
+		out[who] = {}
+		for item in Config.CAMP_CHARACTERS[who]:
+			out[who][item] = Config.CAMP_CHARACTERS[who][item].levels.size()
 	return out
 
 
@@ -175,6 +221,7 @@ func reset() -> void:
 	bosses_due = _plan_bosses()
 	stats = run_stats(character, meta)
 	player = Player.new(stats)
+	first_shot = true
 	bogs = _lay_bogs()
 	if camp_level(meta, "kindling") > 0:
 		fuel = T.start_fuel * (1.0 + camp_value(meta, "kindling"))
@@ -454,12 +501,15 @@ func step(inp) -> void:
 		if e.dead:
 			continue
 		e.step(self)
+		var wards: int = player.wards
 		if not e.T.get("harmless", false) and e.touches(player) and player.hurt(e.pos):
 			if e.T.get("poison", false):
 				player.poison_t = maxf(player.poison_t, Config.POISON.time)
 			var thorns: int = mod("thorns", 0)
 			if thorns > 0:
 				_damage(e, thorns, player.pos)
+		if player.wards < wards:
+			events.append({ "kind": "warded", "pos": player.pos })
 	_prickle()
 	if not puddles.is_empty():
 		_puddles()
@@ -593,6 +643,8 @@ func _dawn() -> void:
 	bolts = []
 	puddles = []
 	player.poison_t = 0.0
+	player.wards = stats.get("ward", 0)
+	first_shot = true
 	bosses_due = _plan_bosses()
 	player.invuln_for = keeper_invuln()
 	var heal: int = max_hp() if night >= Config.HARDEN.from else Config.DAWN.heal
@@ -742,9 +794,13 @@ func shoot(p) -> void:
 	var fan: Array = [0.0]
 	if every > 0 and p.swings % every == 0:
 		fan = [-stats.bolt.spread, 0.0, stats.bolt.spread]
+	var pierce: int = stats.bolt.pierce
+	if first_shot and stats.get("first_pierce", false): # the camp's first ember of the night goes through everything
+		pierce = Config.ENEMY.pierce_all
+	first_shot = false
 	for turn in fan:
 		bolts.append({ "pos": p.pos, "dir": p.face.rotated(turn), "left": bolt_range(), "radius": bolt_radius(),
-			"pierce": stats.bolt.pierce, "hit": [] })
+			"pierce": pierce, "hit": [] })
 	events.append({ "kind": "cast", "pos": p.pos })
 
 
@@ -817,6 +873,8 @@ func _damage(e, n: int, from: Vector2, blade := false, push := 1.0) -> void:
 	score += e.T.get("score", Config.SCORE.kill)
 	if e.T.get("boss", false):
 		bosses_killed += 1
+	if blade and stats.has("kill_fuel"): # the woodcutter's camp kindle: each kill by the axe feeds the fire
+		fuel = minf(max_fuel(), fuel + stats.kill_fuel)
 	if e.T.get("poison", false):
 		puddles.append({ "pos": e.pos, "radius": Config.POISON.puddle_radius, "life": Config.POISON.puddle_life })
 	var thirst := vamp_need()

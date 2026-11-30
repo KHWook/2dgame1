@@ -194,15 +194,12 @@ static func run_levels(bot_playing: bool, flag: String, saved: Dictionary) -> Di
 	if bot_playing:
 		return {}
 	if flag == "max":
-		var out := {}
-		for id in Config.CAMP:
-			out[id] = Config.CAMP[id].levels.size()
-		return out
+		return World.max_camp()
 	return {} if flag == "none" else Meta.run_levels(false, saved)
 
 
 func _levels() -> Dictionary:
-	return run_levels(bot != null, meta_flag, meta.levels)
+	return run_levels(bot != null, meta_flag, meta.all_levels())
 
 
 ## The mastery level a run of a region is played at: --mastery=N, else none for the bot, else the one chosen.
@@ -250,7 +247,7 @@ func _set_camping(on: bool) -> void:
 	camping = on
 	ui.camping = on
 	if on:
-		ui.camp.show()
+		ui.camp.show(Camp.SHARED)
 
 
 ## A place taken on the map: the camp opens, or the next run goes there (from the camp's levels as they are now) and

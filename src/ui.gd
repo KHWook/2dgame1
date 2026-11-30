@@ -21,6 +21,7 @@ const Chooser := preload("res://src/chooser.gd")
 const Picker := preload("res://src/picker.gd")
 const Journey := preload("res://src/journey.gd")
 const Camp := preload("res://src/camp.gd")
+const Meta := preload("res://src/meta.gd")
 
 signal chosen(slot: int) # a card was clicked: main.gd presses that slot's key for the next step
 signal reroll_pressed # the reroll button under the cards was clicked: main.gd presses reroll for the next step
@@ -172,8 +173,9 @@ const MAP_LOCKED := Color(0.45, 0.45, 0.5, 1.0) # a locked node's picture
 const MAP_GO := "가기 ▶"
 const MAP_GO_LOCKED := "잠김"
 const CAMP_TITLE := "야영지"
-const CAMP_KEYS := "← → 고르기 · Enter 사기 · Esc 돌아가기"
-const CAMP_TOUCH := "눌러서 보고, 한 번 더 누르면 산다"
+const CAMP_KEYS := "← → 탭 · Enter 사기 · Esc"
+const CAMP_TOUCH := "두 번 눌러 사기"
+const CAMP_SHARED := "모두"
 const CAMP_BACK := "돌아가기"
 const CAMP_NOTE_TIME := 1.6
 const SHARD_WORD := "불씨 조각"
@@ -239,7 +241,8 @@ var camp_shards: Label
 var camp_hint: Label
 var camp_note: Label
 var camp_note_age := -1.0
-var camp_rows: Array = [] # per item, in Camp.ids() order: { frame, style, icon, name, pips, text, cost }
+var camp_rows: Array = [] # per row of the tab in front: { frame, style, icon, name, pips, text, cost, shard, focus }
+var camp_tabs: Array = [] # per tab (Camp.tabs()): its button
 var camp_leave: PanelContainer
 var camp_leave_style: StyleBoxFlat
 var reroll_box: PanelContainer
@@ -1586,7 +1589,9 @@ static func place_info(id: String, store, recs) -> Array:
 	return [facts, reg.text, best]
 
 
-## The camp: its shards, a row per item with its levels as pips, what its next level does and costs, a back button.
+## The camp: its shards, its tabs (the shared items, then each character's), a row per item of the tab in front with
+## its levels as pips, what its next level does and costs, and a back button. The rows are made for the most any tab
+## has and filled for the tab in front.
 func _camp_build() -> void:
 	camp_box = _panel(self, PAUSE_PANEL, 0.0)
 	camp_box.position = Vector2.ZERO
@@ -1594,12 +1599,27 @@ func _camp_build() -> void:
 	camp_title = _label(self, HUGE, WARM)
 	camp_title.text = CAMP_TITLE
 	camp_title.size = Vector2(160.0, 18.0)
-	camp_title.position = Vector2(Camp.row_rect(0).position.x, 10.0)
+	camp_title.position = Vector2(Camp.row_rect(0).position.x, 5.0)
 	camp_shards = _label(self, BIG, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 	camp_shards.size = Vector2(200.0, 14.0)
-	camp_shards.position = Vector2(Camp.row_rect(0).end.x - 200.0, 12.0)
-	for i in Camp.ids().size():
-		var id: String = Camp.ids()[i]
+	camp_shards.position = Vector2(Camp.row_rect(0).end.x - 200.0, 7.0)
+	for i in Camp.tabs().size():
+		var t: String = Camp.tabs()[i]
+		var b := _guide_button()
+		var label: Label = b.get_child(0)
+		label.add_theme_font_override("font", font(SMALL))
+		label.add_theme_font_size_override("font_size", SMALL)
+		label.text = CAMP_SHARED if t == Camp.SHARED else Config.CHARACTERS[t].name
+		b.position = Camp.tab_rect(i).position
+		b.size = Camp.tab_rect(i).size
+		camp_tabs.append(b)
+	var most := 0
+	var most_levels := 0
+	for t in Camp.tabs():
+		most = maxi(most, Camp.items_of(t).size())
+		for key in Camp.items_of(t):
+			most_levels = maxi(most_levels, Meta.row(key).levels.size())
+	for i in most:
 		var r: Rect2 = Camp.row_rect(i)
 		var frame := PanelContainer.new()
 		var style := StyleBoxFlat.new()
@@ -1607,7 +1627,7 @@ func _camp_build() -> void:
 		style.border_color = CARD_EDGE
 		style.set_border_width_all(1)
 		style.set_corner_radius_all(3)
-		style.set_content_margin_all(4.0)
+		style.set_content_margin_all(3.0)
 		frame.add_theme_stylebox_override("panel", style)
 		frame.position = r.position
 		frame.size = r.size
@@ -1618,8 +1638,6 @@ func _camp_build() -> void:
 		line.add_theme_constant_override("separation", 6)
 		frame.add_child(line)
 		var icon := _icon(line)
-		icon.texture = Sprites.alone(Looks.CAMP_ICONS[id])
-		icon.custom_minimum_size = icon.texture.get_size() * 2.0
 		var words := VBoxContainer.new()
 		words.add_theme_constant_override("separation", 0)
 		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1628,10 +1646,9 @@ func _camp_build() -> void:
 		top.add_theme_constant_override("separation", 3)
 		words.add_child(top)
 		var name := _label(top, SMALL, WARM)
-		name.text = Config.CAMP[id].name
-		name.custom_minimum_size = Vector2(70.0, 0.0)
+		name.custom_minimum_size = Vector2(80.0, 0.0)
 		var pips := []
-		for n in Config.CAMP[id].levels.size():
+		for n in most_levels:
 			var pip := ColorRect.new()
 			pip.custom_minimum_size = CHOOSE_PIP
 			pip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -1648,23 +1665,23 @@ func _camp_build() -> void:
 		shard.custom_minimum_size = shard.texture.get_size()
 		var cost := _label(cost_row, BIG, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 		cost.custom_minimum_size = Vector2(34.0, 0.0)
-		camp_rows.append({ "frame": frame, "style": style, "name": name, "pips": pips, "text": text, "cost": cost, "shard": shard, "focus": 0.0 })
+		camp_rows.append({ "frame": frame, "style": style, "icon": icon, "name": name, "pips": pips, "text": text, "cost": cost, "shard": shard, "focus": 0.0 })
 	camp_leave = _guide_button()
 	camp_leave_style = camp_leave.get_theme_stylebox("panel")
 	camp_leave.get_child(0).text = CAMP_BACK
 	camp_leave.position = Camp.BACK.position
 	camp_leave.size = Camp.BACK.size
 	camp_hint = _label(self, SMALL, MUTED)
-	camp_hint.size = Vector2(Camp.ROW.x, 12.0)
-	camp_hint.position = Vector2(Camp.row_rect(0).position.x, Camp.TOP - 14.0)
+	camp_hint.size = Vector2(Camp.BACK.position.x - Camp.row_rect(0).position.x - 4.0, 12.0)
+	camp_hint.position = Vector2(Camp.row_rect(0).position.x, Camp.BACK.position.y + 6.0)
 	camp_note = _label(self, SMALL, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
-	camp_note.size = Vector2(150.0, 12.0)
-	camp_note.position = Vector2(Camp.row_rect(0).end.x - 150.0, Camp.BACK.position.y + 6.0)
+	camp_note.size = Vector2(Camp.row_rect(0).end.x - Camp.BACK.end.x - 4.0, 12.0)
+	camp_note.position = Vector2(Camp.BACK.end.x + 4.0, Camp.BACK.position.y + 6.0)
 	_camp_show(false)
 
 
 func _camp_show(on: bool) -> void:
-	for n in [camp_box, camp_title, camp_shards, camp_leave, camp_hint, camp_note]:
+	for n in [camp_box, camp_title, camp_shards, camp_leave, camp_hint, camp_note] + camp_tabs:
 		n.visible = on
 	for r in camp_rows:
 		r.frame.visible = on
@@ -1672,14 +1689,14 @@ func _camp_show(on: bool) -> void:
 		camp_note_age = -1.0
 
 
-## A purchase tried at the camp (main.gd calls it): a short word under the rows on how it went.
-func bought(id: String, ok: bool) -> void:
+## A purchase tried at the camp (main.gd calls it with the item as the store names it): a short word on how it went.
+func bought(key: String, ok: bool) -> void:
 	camp_note_age = 0.0
 	if ok:
-		camp_note.text = "%s %d단계!" % [Config.CAMP[id].name, meta.level(id)]
+		camp_note.text = "%s %d단계!" % [Meta.row(key).name, meta.level(key)]
 		camp_note.add_theme_color_override("font_color", FRESH)
 	else:
-		camp_note.text = "이미 최대" if meta.cost(id) < 0 else "%s%s 모자라다" % [SHARD_WORD, Looks.particle(SHARD_WORD, "가")]
+		camp_note.text = "이미 최대" if meta.cost(key) < 0 else "%s%s 모자라다" % [SHARD_WORD, Looks.particle(SHARD_WORD, "가")]
 		camp_note.add_theme_color_override("font_color", RED)
 
 
@@ -1696,16 +1713,31 @@ func _camp_frame(delta: float) -> void:
 		if camp_note_age >= CAMP_NOTE_TIME:
 			camp_note_age = -1.0
 	camp_note.visible = camp_note_age >= 0.0
+	for i in camp_tabs.size():
+		var front: bool = camp.tab == i
+		var style: StyleBoxFlat = camp_tabs[i].get_theme_stylebox("panel")
+		style.border_color = GOLD if front else CARD_EDGE
+		style.set_border_width_all(2 if front else 1)
+		camp_tabs[i].get_child(0).add_theme_color_override("font_color", GOLD if front else MUTED)
+	var keys: Array = camp.items()
 	for i in camp_rows.size():
-		var id: String = Camp.ids()[i]
 		var r: Dictionary = camp_rows[i]
+		r.frame.visible = i < keys.size()
+		if i >= keys.size():
+			continue
+		var key: String = keys[i]
+		var row_: Dictionary = Meta.row(key)
+		r.icon.texture = Sprites.alone(Looks.camp_icon(key))
+		r.icon.custom_minimum_size = r.icon.texture.get_size() * 2.0
+		r.name.text = row_.name
 		r.focus = move_toward(r.focus, 1.0 if camp.focus == i else 0.0, delta * FOCUS_RATE)
 		var f: float = r.focus
-		var n: int = meta.level(id)
-		var rows: Array = Config.CAMP[id].levels
+		var n: int = meta.level(key)
+		var rows: Array = row_.levels
 		for k in r.pips.size():
+			r.pips[k].visible = k < rows.size()
 			r.pips[k].color = GOLD if k < n else CHOOSE_PIP_OFF
-		var cost: int = meta.cost(id)
+		var cost: int = meta.cost(key)
 		r.text.text = rows[-1].text + " · 최대" if n >= rows.size() else ("다음: " if n > 0 else "") + rows[n].text
 		r.cost.text = str(cost) if cost >= 0 else "최대"
 		r.shard.visible = cost >= 0
@@ -1716,7 +1748,7 @@ func _camp_frame(delta: float) -> void:
 		style.shadow_color = Color(GOLD, 0.45 * f)
 		style.shadow_size = int(round(4.0 * f))
 		r.frame.modulate = Color.WHITE if f > 0.5 else Color(0.85, 0.85, 0.85, 1.0)
-	var back_on: bool = camp.focus == Camp.ids().size()
+	var back_on: bool = camp.focus == keys.size()
 	camp_leave_style.border_color = GOLD if back_on else CARD_EDGE
 	camp_leave_style.set_border_width_all(2 if back_on else 1)
 	camp_leave.modulate.a = 1.0 if camp.listening() else GUIDE_WAITING

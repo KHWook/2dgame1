@@ -46,10 +46,7 @@ static func meta_flag(args: Array) -> Dictionary:
 
 ## Every camp item at its last level.
 static func max_meta() -> Dictionary:
-	var out := {}
-	for id in Config.CAMP:
-		out[id] = Config.CAMP[id].levels.size()
-	return out
+	return World.max_camp()
 
 
 static func run(late := false, character := "knight", region := "", meta := {}, long := false, mastery := 0) -> String:
@@ -144,4 +141,4 @@ static func _meta_tag(meta: Dictionary) -> String:
 		return ""
 	if meta == TYPICAL:
 		return " meta=typical"
-	return " meta=max" if meta == max_meta() else " meta=" + ",".join(meta.keys().map(func(k): return "%s:%d" % [k, meta[k]]))
+	return " meta=max" if meta == max_meta() else " meta=" + ",".join(meta.keys().map(func(k): return "%s:%s" % [k, meta[k]]))

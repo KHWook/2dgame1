@@ -18,6 +18,7 @@ const MOST_SHARDS := 1000000 # a count past this in a file is not one this game 
 var path: String
 var shards := 0
 var levels := {} # Config.CAMP id -> level bought, from 1 (an item not bought is not here)
+var chars := {} # character id -> { Config.CAMP_CHARACTERS item -> level bought }
 var regions := {} # region id -> { "cleared", "night" (best nights kept), "score" (best), "clears" (how many), "mastery" (the level chosen for the next run) }
 var last_award := {} # what the run that just ended earned (World.shards()), {} until one has
 var _over := false # whether the world was already in an ending on the last step
@@ -28,6 +29,7 @@ func _init(file: String = FILE) -> void:
 	var data := read(path)
 	shards = data.shards
 	levels = data.levels
+	chars = data.chars
 	regions = data.regions
 
 
@@ -37,25 +39,48 @@ static func run_levels(bot_playing: bool, bought: Dictionary) -> Dictionary:
 	return {} if bot_playing else bought.duplicate()
 
 
-## A camp item's level bought, from 0.
-func level(id: String) -> int:
-	return World.camp_level(levels, id)
+## Every level bought, as a run takes them (World's meta): the shared items, and each character's under its id.
+func all_levels() -> Dictionary:
+	var out := levels.duplicate()
+	for who in chars:
+		out[who] = chars[who].duplicate()
+	return out
+
+
+## A camp item's row (Config.CAMP, or for "<character>/<item>" Config.CAMP_CHARACTERS) and its level bought, from 0.
+static func row(key: String) -> Dictionary:
+	if "/" in key:
+		return Config.CAMP_CHARACTERS[key.get_slice("/", 0)][key.get_slice("/", 1)]
+	return Config.CAMP[key]
+
+
+func level(key: String) -> int:
+	if "/" in key:
+		return World.char_level(chars, key.get_slice("/", 0), key.get_slice("/", 1))
+	return World.camp_level(levels, key)
 
 
 ## What the next level of a camp item costs, or -1 when it is at its last.
-func cost(id: String) -> int:
-	var n := level(id)
-	var rows: Array = Config.CAMP[id].levels
+func cost(key: String) -> int:
+	var n := level(key)
+	var rows: Array = row(key).levels
 	return rows[n].cost if n < rows.size() else -1
 
 
 ## Buys the next level of a camp item if there is one and the shards cover it; saves. Whether it was bought.
-func buy(id: String) -> bool:
-	var c := cost(id)
+func buy(key: String) -> bool:
+	var c := cost(key)
 	if c < 0 or shards < c:
 		return false
 	shards -= c
-	levels[id] = level(id) + 1
+	var n := level(key) + 1
+	if "/" in key:
+		var who := key.get_slice("/", 0)
+		if not chars.has(who):
+			chars[who] = {}
+		chars[who][key.get_slice("/", 1)] = n
+	else:
+		levels[key] = n
 	write()
 	return true
 
@@ -124,7 +149,7 @@ func write() -> void:
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
 		return
-	f.store_string(JSON.stringify({ "version": VERSION, "shards": shards, "levels": levels, "regions": regions }, "\t"))
+	f.store_string(JSON.stringify({ "version": VERSION, "shards": shards, "levels": levels, "chars": chars, "regions": regions }, "\t"))
 
 
 ## A whole number in a JSON file (a float with no fraction there), between 0 and most; else fallback.
@@ -136,10 +161,10 @@ static func _count(value, most: int, fallback := 0) -> int:
 	return int(value)
 
 
-## What a file holds: { shards, levels, regions }, each field read only if it is of the right type and shape; the
+## What a file holds: { shards, levels, chars, regions }, each field read only if it is of the right type and shape; the
 ## rest fresh. A file of another version, or not a JSON object, is all fresh.
 static func read(file: String) -> Dictionary:
-	var out := { "shards": 0, "levels": {}, "regions": {} }
+	var out := { "shards": 0, "levels": {}, "chars": {}, "regions": {} }
 	if not FileAccess.file_exists(file):
 		return out
 	var json := JSON.new() # parse() reports a broken file by its return value; parse_string() also prints an error
@@ -154,6 +179,17 @@ static func read(file: String) -> Dictionary:
 			var n := _count(data.levels.get(id), Config.CAMP[id].levels.size())
 			if n > 0:
 				out.levels[id] = n
+	if typeof(data.get("chars")) == TYPE_DICTIONARY:
+		for who in Config.CAMP_CHARACTERS:
+			var mine = data.chars.get(who)
+			if typeof(mine) != TYPE_DICTIONARY:
+				continue
+			for item in Config.CAMP_CHARACTERS[who]:
+				var n := _count(mine.get(item), Config.CAMP_CHARACTERS[who][item].levels.size())
+				if n > 0:
+					if not out.chars.has(who):
+						out.chars[who] = {}
+					out.chars[who][item] = n
 	if typeof(data.get("regions")) == TYPE_DICTIONARY:
 		for id in Config.REGIONS:
 			var r = data.regions.get(id)

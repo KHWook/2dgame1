@@ -97,7 +97,10 @@ const WEAPON_FRAMES := ["%s", "%s_fire", "%s_long", "%s_long_fire"]
 const PLACES := { "camp": "node_camp", "endless": "node_endless" }
 const PLACE := "node_%s"
 const MAP_MARKS := ["lock", "flag", "shard", "icon_reroll"]
-const CAMP_ICONS := { "vigor": "icon_sturdy", "kindling": "icon_big_logs", "haul": "icon_quick_hands", "reroll": "icon_reroll", "head_start": "icon_spark" }
+const CAMP_ICONS := { "vigor": "icon_sturdy", "kindling": "icon_big_logs", "haul": "icon_quick_hands", "reroll": "icon_reroll", "head_start": "icon_spark",
+	"knight/sweep": "icon_spin", "knight/long_arm": "icon_long_blade", "knight/ward": "heart",
+	"woodcutter/big_back": "icon_woodpile", "woodcutter/wide_chop": "icon_wide_swing", "woodcutter/kindle": "icon_fire_blade",
+	"mage/big_splash": "icon_wide_swing_mage", "mage/far_ember": "icon_long_blade_mage", "mage/first_pierce": "icon_spin_mage" }
 
 static var _looks := {} # kind -> its finished look, made the first time it is asked for
 static var _bits := {} # "kind~tier" -> bit_colours(), made once
@@ -132,6 +135,11 @@ static func bit_colours(kind: String, tier: int) -> Array:
 		var colours: Dictionary = Sprites.tier_colours(Sprites.tiered(FRAMES[0] % kind, tier))
 		_bits[key] = enemy(kind).bits.map(func(b): return Color(colours[b]) if colours.has(b) else Sprites.PALETTE[b])
 	return _bits[key]
+
+
+## The icon of a camp item as the store names it (an id, or "<character>/<item>").
+static func camp_icon(key: String) -> String:
+	return CAMP_ICONS[key]
 
 
 ## The picture of a place on the journey's map: the camp, the endless night, or a region.
@@ -239,7 +247,11 @@ static func problems() -> Array:
 	for id in PLACES:
 		wanted.append(PLACES[id])
 	wanted.append_array(MAP_MARKS)
-	for id in Config.CAMP:
+	var camp_keys: Array = Config.CAMP.keys()
+	for who in Config.CAMP_CHARACTERS:
+		for item in Config.CAMP_CHARACTERS[who]:
+			camp_keys.append(who + "/" + item)
+	for id in camp_keys:
 		if not CAMP_ICONS.has(id):
 			out.append("Camp item '%s' has no icon. Fix: add it to CAMP_ICONS in src/art/looks.gd." % id)
 		else:

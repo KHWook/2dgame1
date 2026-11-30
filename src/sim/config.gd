@@ -161,6 +161,7 @@ const ENEMY := {
 	"with_gap": 10.0, # pixels apart along the edge that a kind and those coming with it (NIGHTS with) appear
 	"orbit_lead": 0.4, # radians ahead on its circle a boss that circles the light aims for: it goes round, not in
 	"orbit_top": 64.0, # it keeps this far below the top of the field, where the HUD would hide it
+	"pierce_all": 1000, # what "goes through every enemy" counts as (the mage's camp first_pierce)
 }
 
 ## Enemy kinds: add a row to add an enemy (and draw <kind>_a and <kind>_b in src/art/sprites.gd).
@@ -373,4 +374,41 @@ const CAMP := {
 	"head_start": { "name": "첫 불씨", "from": ["long_blade", "thorns", "dash", "wide_swing"], "levels": [
 		{ "cost": 70, "text": "작은 강화 하나를 들고 시작한다", "value": 1 },
 		{ "cost": 180, "text": "작은 강화 하나를 2단계로 들고 시작한다", "value": 2 }] },
+}
+
+
+## The camp's items for one character each (src/meta.gd keeps them under its id), applied only when that character
+## keeps the torch, through the same path as CAMP (World.run_stats), rows as CAMP's. Two items of two levels and one
+## that changes how it plays, one level. What each value does:
+## knight: sweep (every value-th swing goes all the way round, as the spin upgrade; that upgrade's own count wins
+## when it is taken), long_arm (pixels more reach), ward (the first value hits each night do not hurt);
+## woodcutter: big_back (logs more it can carry), wide_chop (pixels more on the round its axe comes down on), kindle
+## (fuel the torch gains for each enemy the axe kills); mage: big_splash (pixels more on its embers' burst), far_ember
+## (pixels further its embers fly), first_pierce (the first ember it fires each night goes through every enemy).
+const CAMP_CHARACTERS := {
+	"knight": {
+		"sweep": { "name": "휘도는 칼", "levels": [
+			{ "cost": 50, "text": "다섯 번째 베기마다 한 바퀴를 벤다", "value": 5 },
+			{ "cost": 120, "text": "네 번째 베기마다 한 바퀴를 벤다", "value": 4 }] },
+		"long_arm": { "name": "긴 팔", "levels": [
+			{ "cost": 45, "text": "베기 거리 +3", "value": 3.0 }, { "cost": 110, "text": "베기 거리 +6", "value": 6.0 }] },
+		"ward": { "name": "수호의 불씨", "levels": [
+			{ "cost": 150, "text": "밤마다 처음 맞는 한 번은 다치지 않는다", "value": 1 }] },
+	},
+	"woodcutter": {
+		"big_back": { "name": "넓은 등짐", "levels": [
+			{ "cost": 50, "text": "장작을 넷까지 든다", "value": 1 }, { "cost": 120, "text": "장작을 다섯까지 든다", "value": 2 }] },
+		"wide_chop": { "name": "넓은 도끼날", "levels": [
+			{ "cost": 45, "text": "찍는 자리 반경 +3", "value": 3.0 }, { "cost": 110, "text": "찍는 자리 반경 +6", "value": 6.0 }] },
+		"kindle": { "name": "불씨 도끼", "levels": [
+			{ "cost": 150, "text": "도끼로 처치할 때마다 횃불 연료 +3", "value": 3.0 }] },
+	},
+	"mage": {
+		"big_splash": { "name": "큰 불꽃", "levels": [
+			{ "cost": 50, "text": "불씨가 터지는 반경 +2", "value": 2.0 }, { "cost": 120, "text": "불씨가 터지는 반경 +4", "value": 4.0 }] },
+		"far_ember": { "name": "먼 불꽃", "levels": [
+			{ "cost": 45, "text": "불씨가 날아가는 거리 +8", "value": 8.0 }, { "cost": 110, "text": "불씨가 날아가는 거리 +15", "value": 15.0 }] },
+		"first_pierce": { "name": "꿰뚫는 첫 불씨", "levels": [
+			{ "cost": 150, "text": "밤마다 첫 불씨는 모든 적을 꿰뚫는다", "value": 1 }] },
+	},
 }
