@@ -320,7 +320,7 @@ const SPLIT_WISP := 8 # smoke pixels in each wisp
 ## leaves a trail of dust; where it stops it skids in a puff. Dazed after, stars turn over its head.
 const LANE := Color("#e8956a") # a soft warm orange: a warning, not a wall of red
 const LANE_FILL := 0.24 # how solid the band's pixels are: every other one as it is laid, all of the filled part
-const LANE_STEP := 6.0 # pixels the fill grows by at a time (and the band's back end moves by under the charge)
+const LANE_STEP := 12.0 # pixels the fill grows by at a time (and the band's back end moves by under the charge)
 const LANE_EDGE := 0.7 # its outline, blinking down to 0.7 of this
 const LANE_ROUND := 8 # points on each round end
 const LANE_LEAST := 4.0 # pixels: the shortest band the engine can fill (charge_band)

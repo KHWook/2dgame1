@@ -11,7 +11,7 @@ static var _rings := {} # "radius,width,checker" -> a ring of white pixels
 static var _discs := {} # radius * 2 (+ 1 on a checkerboard) -> a disc of white pixels
 static var _dashed := {} # "radius,width,dashes,turn" -> a ring of dashes
 static var _quarters := {} # "radius,width,checker" -> a quarter of a big ring: only the last QUARTERS
-static var _areas := {} # a polygon's hash -> [its border, its inside, where its pictures go] (area)
+static var _areas := {} # a polygon's hash -> [its border and its inside side by side, where each goes] (area)
 static var _chevrons := {} # (way, size) -> [a chevron of white pixels pointing that way, its tip in it] (chevron_picture)
 static var _checker: Image # a row of every other pixel, which _run copies runs from
 const SWEEP_SAMPLES := 8 # points along each band's sweep that bound the pixels sweep() looks at
@@ -303,14 +303,22 @@ static func area(c: CanvasItem, poly: PackedVector2Array, fill: Color, edge: Col
 		if _areas.size() >= KEPT:
 			_areas.clear()
 		var got := area_images(poly, inside)
-		_areas[key] = [] if got.is_empty() else [ImageTexture.create_from_image(got[0]), ImageTexture.create_from_image(got[1]), got[2]]
+		if got.is_empty():
+			_areas[key] = []
+		else: # both pictures side by side in one texture: one upload when a band is made anew
+			var size: Vector2i = got[0].get_size()
+			var both := Image.create_empty(size.x * 2, size.y, false, FORMAT)
+			both.blit_rect(got[0], Rect2i(Vector2i.ZERO, size), Vector2i.ZERO)
+			both.blit_rect(got[1], Rect2i(Vector2i.ZERO, size), Vector2i(size.x, 0))
+			_areas[key] = [ImageTexture.create_from_image(both), Rect2(got[2], size)]
 	var kept: Array = _areas[key]
 	if kept.is_empty():
 		return
+	var at: Rect2 = kept[1]
 	if fill.a > 0.0:
-		c.draw_texture(kept[1], kept[2], fill)
+		c.draw_texture_rect_region(kept[0], at, Rect2(Vector2(at.size.x, 0.0), at.size), fill)
 	if edge.a > 0.0:
-		c.draw_texture(kept[0], kept[2], edge)
+		c.draw_texture_rect_region(kept[0], at, Rect2(Vector2.ZERO, at.size), edge)
 
 
 ## A dashed line of whole pixels from a to b: on pixels lit, then off pixels not, starting phase pixels into that.
