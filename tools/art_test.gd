@@ -1,6 +1,7 @@
 ## Scenes for how things are drawn, where a wrong picture would mislead (R1): a telegraph's whole pixels are the area
 ## that hurts (src/art/pixels.gd's area, rings and dashes), and the pictures made for it are made from runs, not pixel
-## by pixel. tools/rules_test.gd runs it.
+## by pixel; a tier is told by its colour, the same on every kind (src/art/sprites.gd's TIER_RAMPS).
+## tools/rules_test.gd runs it.
 extends RefCounted
 
 const Enemy := preload("res://src/sim/enemy.gd")
@@ -18,6 +19,7 @@ static func run() -> Array:
 	out.append_array(_areas())
 	out.append_array(_rings())
 	out.append_array(_lord_band())
+	out.append_array(_tier_colours())
 	return out
 
 
@@ -128,4 +130,46 @@ static func _lord_band() -> Array:
 	_expect(out, "the band drawn under the lord's charge covers the band that hurts", covered, true)
 	for name in ["arrow_edge", "arrow_coming"]:
 		_expect(out, "the arrow %s is drawn pointing up and pointing up and to the right" % name, [Sprites.names().has(name), Sprites.names().has(name + "_d")], [true, true])
+	return out
+
+
+## Colour says the tier (Sprites.TIER_RAMPS through TIER_ROLES): at tier 2 every kind's most used colour is one of
+## the amber ramp's body steps and at tier 3 one of the red ramp's, so two kinds of one tier share their colours and
+## two tiers of one kind share none; every tier-3 picture has the yellow of the eyes, on kinds with eyes of their
+## own colour and on kinds whose eyes are the white glint (which stays white at tier 2); and no kind's own picture
+## is painted in a ramp's body colours.
+static func _tier_colours() -> Array:
+	var out := []
+	for kind in Sprites.TIERS:
+		var seen := [] # per picture: the colours it uses, outline and white aside
+		var most := []
+		for tier in [1, 2, 3]:
+			var img: Image = Sprites.image(Sprites.tiered("%s_a" % kind, tier))
+			var count := {}
+			for y in img.get_height():
+				for x in img.get_width():
+					var c := img.get_pixel(x, y)
+					if c.a > 0.9 and not c.is_equal_approx(Sprites.PALETTE["k"]) and not c.is_equal_approx(Sprites.PALETTE["W"]):
+						count[c.to_html(false)] = count.get(c.to_html(false), 0) + 1
+			seen.append(count)
+			var body := ""
+			for c in count:
+				if body == "" or count[c] > count[body]:
+					body = c
+			most.append("#" + body)
+		var steps := func(t: int) -> Array: return Sprites.TIER_BODY.map(func(step): return Sprites.TIER_RAMPS[t][step])
+		_expect(out, "%s: its tier 2 is amber and its tier 3 red, and its own colour is neither" % kind,
+			[steps.call(0).has(most[1]), steps.call(1).has(most[2]), steps.call(0).has(most[0]) or steps.call(1).has(most[0])], [true, true, false])
+		_expect(out, "%s: its tiers 2 and 3 share no ramp colour" % kind, seen[1].keys().filter(func(c): return seen[2].has(c) and Sprites.TIER_RAMPS[0].values().has("#" + c)), [])
+		var eye: String = Sprites.TIER_RAMPS[1].eye.substr(1)
+		_expect(out, "%s: at tier 3 it has the yellow eyes" % kind, seen[2].has(eye), true)
+	var white := 0
+	var yellow := 0
+	var grid: Array = Sprites.rows("slime_a")
+	for y in grid.size():
+		for x in grid[y].length():
+			if grid[y][x] == "W":
+				white += 1 if Sprites.image("slime_a~2").get_pixel(x, y).is_equal_approx(Color.WHITE) else 0
+				yellow += 1 if Sprites.image("slime_a~3").get_pixel(x, y).is_equal_approx(Color(Sprites.TIER_RAMPS[1].glint)) else 0
+	_expect(out, "a slime's eyes glint white at tier 2 and yellow at tier 3", [white, yellow], [2, 2])
 	return out

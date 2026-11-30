@@ -1934,7 +1934,7 @@ static func _tier_looks() -> Array:
 				var key: String = grid[y][x]
 				if a.get_pixel(x, y).a != b.get_pixel(x, y).a:
 					wrong += 1
-				elif Sprites.TIER_KEEP.has(key):
+				elif Sprites.TIER_KEEP.has(key) and not Sprites.tier_colours(name).has(key): # a tier may name white: its eyes' glint
 					kept += 0 if a.get_pixel(x, y) == b.get_pixel(x, y) else 1
 				elif a.get_pixel(x, y) != b.get_pixel(x, y) or key in ["e", "i", "l"]: # eyes may keep their colour
 					changed += 1
