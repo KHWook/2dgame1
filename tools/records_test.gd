@@ -525,7 +525,8 @@ static func _files() -> Array:
 		out.append("the list read back is not the list saved: %s vs %s" % [back.runs, r.runs])
 	for broken in ["", "not json {", "[1, 2]", "{\"version\": 99, \"runs\": []}", "{\"version\": 1, \"runs\": [{\"score\": \"x\"}]}",
 			"{\"version\": \"2\", \"runs\": [{\"score\": 5, \"night\": 1}]}", "{\"version\": 1.5, \"runs\": [{\"score\": 5, \"night\": 1}]}",
-			"{\"version\": null, \"runs\": [{\"score\": 5, \"night\": 1}]}"]:
+			"{\"version\": null, \"runs\": [{\"score\": 5, \"night\": 1}]}", "{\"version\": \"1\", \"runs\": [{\"score\": 5, \"night\": 1}]}",
+			"{\"version\": true, \"runs\": [{\"score\": 5, \"night\": 1}]}"]:
 		var f := FileAccess.open(FILE, FileAccess.WRITE)
 		f.store_string(broken)
 		f.close()
