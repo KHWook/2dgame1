@@ -21,6 +21,7 @@ const Records := preload("res://src/records.gd")
 const Painter := preload("res://src/art/painter.gd")
 const Journey := preload("res://src/journey.gd")
 const Camp := preload("res://src/camp.gd")
+const Meta := preload("res://src/meta.gd")
 
 const AT := Vector2(100.0, 180.0) # where the left thumb lands
 
@@ -309,7 +310,53 @@ static func _end_boxes() -> Array:
 			var need: Vector2 = cards[i].card.get_combined_minimum_size()
 			if need.y > Chooser.CARD.y or need.x > Chooser.CARD.x:
 				out.append("card %d's words do not fit it (%s locked): it needs %s of %s" % [i + 1, locks, need, Chooser.CARD])
+	ui.choosing = false
+	out.append_array(_camp_words(ui, w, records))
 	ui.free()
+	DirAccess.remove_absolute(file)
+	return out
+
+
+## Every row of the camp holds its words, on every tab and page, at every level an item can be at (what its next
+## level does, "다음:" before it; its last, " · 최대" after it), and locked (a character not open, a region not cleared).
+static func _camp_words(ui, w, records) -> Array:
+	var out := []
+	var file := "user://meta_touch_test.json"
+	DirAccess.remove_absolute(file)
+	var store = Meta.new(file)
+	store.saves = false
+	ui.meta = store
+	ui.camping = true
+	var most := 0
+	for t in Camp.tabs():
+		for key in Camp.items_of(t):
+			most = maxi(most, Meta.row(key).levels.size())
+	for opened in [["knight"], Config.CHARACTERS.keys()]:
+		records.opened = opened
+		store.regions = {} if opened.size() == 1 else { "forest": { "cleared": true } }
+		for t in Camp.tabs():
+			for n in most + 1:
+				store.levels = {}
+				store.chars = {}
+				for key in Camp.items_of(t):
+					var at := mini(n, Meta.row(key).levels.size())
+					if "/" in key:
+						if not store.chars.has(t):
+							store.chars[t] = {}
+						store.chars[t][key.get_slice("/", 1)] = at
+					else:
+						store.levels[key] = at
+				ui.camp.show(t)
+				for page in Camp.pages_of(t):
+					ui.camp.page = page
+					ui.frame(w, 0.1)
+					for i in ui.camp_rows.size():
+						var r: Dictionary = ui.camp_rows[i]
+						var need: Vector2 = r.frame.get_combined_minimum_size()
+						if r.frame.visible and (need.x > Camp.ROW.x or need.y > Camp.ROW.y):
+							out.append("the camp's row for %s (level %d) does not hold its words: it needs %s of %s (%s)" % [ui.camp.shown()[i], n, need, Camp.ROW, r.text.text])
+	ui.camping = false
+	ui.frame(w, 0.1)
 	DirAccess.remove_absolute(file)
 	return out
 
@@ -1089,10 +1136,59 @@ static func _camp() -> Array:
 		out.append("↓ and Enter do not buy the second row")
 	if c.key(KEY_ESCAPE) != Camp.LEAVE:
 		out.append("Esc does not leave the camp")
+	# pages: a tab of more items than a page holds turns its pages with ↓ past a page's last row, ↑ back, the page
+	# buttons and Page Up / Page Down; a tab of one page has no page buttons
+	var p = Camp.new()
+	p.show()
+	p.frame(Camp.WAIT)
+	var all: Array = p.items()
+	if Camp.pages_of(Camp.SHARED) < 2:
+		out.append("the shared tab has one page, so nothing here shows its pages turn")
+	for i in Camp.PER_PAGE:
+		p.key(KEY_DOWN)
+	if p.page != 1 or p.focus != Camp.PER_PAGE or p.shown()[0] != all[Camp.PER_PAGE]:
+		out.append("↓ past a page's last row does not turn to the next page: page %d, focus %d" % [p.page, p.focus])
+	if p.key(KEY_ENTER) != Camp.BUY + all[Camp.PER_PAGE]:
+		out.append("Enter on the second page's first row does not buy its item")
+	if _tap(p, Camp.row_rect(1).get_center()) != "" or p.focus != Camp.PER_PAGE + 1 or _tap(p, Camp.row_rect(1).get_center()) != Camp.BUY + all[Camp.PER_PAGE + 1]:
+		out.append("two taps on the second page's second row do not buy its item: focus %d" % p.focus)
+	p.key(KEY_UP)
+	p.key(KEY_UP)
+	if p.page != 0 or p.focus != Camp.PER_PAGE - 1:
+		out.append("↑ past a page's first row does not turn back: page %d, focus %d" % [p.page, p.focus])
+	_tap(p, Camp.PAGE_DOWN.get_center())
+	if p.page != 1 or p.focus != Camp.PER_PAGE:
+		out.append("the page-down button does not turn to the next page with its first row in focus")
+	for i in Camp.pages_of(Camp.SHARED) + 1:
+		_tap(p, Camp.PAGE_DOWN.get_center())
+	if p.page != Camp.pages_of(Camp.SHARED) - 1:
+		out.append("the page-down button goes past the last page: %d" % p.page)
+	for i in all.size() + 2:
+		p.key(KEY_DOWN)
+	if p.focus != all.size() or p.page != Camp.pages_of(Camp.SHARED) - 1 or p.key(KEY_ENTER) != Camp.LEAVE:
+		out.append("↓ from the last item does not reach the back button")
+	p.show()
+	p.frame(Camp.WAIT)
+	p.key(KEY_PAGEDOWN)
+	_tap(p, Camp.PAGE_UP.get_center())
+	if p.page != 0 or p.focus != 0:
+		out.append("Page Down then the page-up button do not come back to the first page")
+	p.key(KEY_PAGEDOWN)
+	p.key(KEY_RIGHT)
+	if p.page != 0 or p.focus != 0 or p.pages() != 1 or p.spot_at(Camp.PAGE_DOWN.get_center()) != -1:
+		out.append("another tab does not open on its first page, or a tab of one page answers on its page buttons")
 	var screen := Rect2(Vector2.ZERO, Touch.VIEW)
 	var most := 0
 	for t in tabs:
-		most = maxi(most, Camp.items_of(t).size())
+		most = maxi(most, mini(Camp.items_of(t).size(), Camp.PER_PAGE))
+	for b in [Camp.PAGE_UP, Camp.PAGE_DOWN]:
+		if not screen.encloses(b.grow(Camp.PAD)) or b.size.y < 30.0 or b.size.x < 30.0:
+			out.append("a camp page button is off the screen or too small for a thumb: %s" % b)
+		for i in most:
+			if b.grow(Camp.PAD).intersects(Camp.row_rect(i).grow(Camp.PAD)):
+				out.append("a camp page button overlaps row %d" % i)
+	if Camp.PAGE_UP.grow(Camp.PAD).intersects(Camp.PAGE_DOWN.grow(Camp.PAD)):
+		out.append("the camp's page buttons overlap")
 	for i in most:
 		var r: Rect2 = Camp.row_rect(i)
 		if not screen.encloses(r.grow(Camp.PAD)) or r.size.y < 30.0:

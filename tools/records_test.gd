@@ -652,6 +652,42 @@ static func _meta() -> Array:
 		out.append("odd character items are not left out: %s" % [Meta.new(META_FILE).chars])
 	if not Meta.run_levels(true, { "vigor": 2 }).is_empty() or Meta.run_levels(false, { "vigor": 2 }) != { "vigor": 2 }:
 		out.append("the bot's runs are not a clean profile, or the player's do not get their levels")
+	out.append_array(_meta_more())
+	return out
+
+
+## The camp's later items in the store: every one of them, shared and each character's, bought to its last level and
+## read back as bought; an item whose row waits for a region (Config.CAMP's after) is refused, shards kept, until that
+## region is cleared; a file saved before these items existed loads with its levels as they were and the new items
+## not bought, and the level an older item has gained since (the reroll's third) reads.
+static func _meta_more() -> Array:
+	var out := []
+	var m = _fresh_meta()
+	m.shards = Meta.MOST_SHARDS
+	var waiting: Array = Config.CAMP.keys().filter(func(id): return Config.CAMP[id].has("after"))
+	if waiting.is_empty():
+		out.append("no camp item waits for a region, so nothing here shows one refused")
+	for id in waiting:
+		if m.buy(id) or m.level(id) != 0 or m.shards != Meta.MOST_SHARDS or m.waits_for(id) != Config.CAMP[id].after:
+			out.append("%s is bought before %s is cleared" % [id, Config.CAMP[id].after])
+	for id in waiting:
+		m.regions[Config.CAMP[id].after] = { "cleared": true }
+	var keys: Array = Config.CAMP.keys()
+	for who in Config.CAMP_CHARACTERS:
+		for item in Config.CAMP_CHARACTERS[who]:
+			keys.append(who + "/" + item)
+	for key in keys:
+		while m.cost(key) >= 0:
+			if not m.buy(key):
+				out.append("%s cannot be bought at level %d with %d shards" % [key, m.level(key) + 1, m.shards])
+				break
+	var back = Meta.new(META_FILE)
+	if back.all_levels() != World.max_camp() or m.all_levels() != World.max_camp():
+		out.append("every camp item bought to its last is not read back as such: %s" % [back.all_levels()])
+	_write(META_FILE, "{\"version\": 1, \"shards\": 40, \"levels\": {\"vigor\": 2, \"reroll\": 3, \"kindling\": 1}, \"chars\": {\"knight\": {\"ward\": 1}}}")
+	var old = Meta.new(META_FILE)
+	if old.shards != 40 or old.levels != { "vigor": 2, "reroll": 3, "kindling": 1 } or old.chars != { "knight": { "ward": 1 } } or old.level("stride") != 0 or old.level("knight/vigil") != 0:
+		out.append("a file from before the later items does not load as it was: %s %s %s" % [old.shards, old.levels, old.chars])
 	return out
 
 

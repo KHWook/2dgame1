@@ -16,7 +16,8 @@
 ## never read it. Kinds: "hit" and "kill" { pos, dir (away from the blow), enemy (its kind), tier }; "passed", the same
 ## for a blow that went through an enemy the dark protects; "banished", the same for an enemy the dawn clears
 ## away; "fed" { pos } for a log put on the torch; "healed" { pos } for a berry eaten or a blade that drank enough;
-## "warded" { pos } for a hit the knight's camp ward turned aside;
+## "warded" { pos } for a hit the knight's camp ward or the woodcutter's log guard turned aside; "revived" { pos } where
+## the camp's second wind gets a fallen keeper up;
 ## "dawn" { night } for the night that just ended; "shot" { pos } for a spark the torch fired; "cast" { pos } for an
 ## ember the keeper fired (a character whose attack is "shoot"); "boss" { enemy, pos }
 ## for a boss that came out of the dark; "boss_coming" { enemy, pos } Config.BOSS.warn seconds before it does, from
@@ -100,6 +101,8 @@ var lit_ever := 0 # braziers lit for the first time tonight: each widens the lan
 var starve_t := 0.0 # seconds the lantern has been empty, toward the next heart it costs
 var finale_won := false # the night lord fell: the journey is won
 var first_shot := true # the mage's first ember tonight is still to come (its camp's first_pierce)
+var second_winds := 0 # how many more times this run a keeper that falls gets up (the camp's second_wind)
+var boss_blows := 0 # blows the sword has landed on bosses this run, toward the knight's camp bane
 var goal: int = Config.GOAL.night # the dawn that ends this night wins the run (main.gd moves it for the long night and --goal=N)
 var won := false # the run has seen that dawn. Told once (the "won" event); no rule reads it, so the nights after are the same
 var _mods := {} # what mod() looks up: key -> the values the picks set it to (see _remod)
@@ -147,7 +150,8 @@ static func character_stats(id: String) -> Dictionary:
 
 
 ## A character's stats with the camp's levels on top (Config.CAMP: vigor adds hearts, haul quickens carrying and
-## reaches further for a log; Config.CAMP_CHARACTERS: its own items). With no levels it is character_stats() itself.
+## reaches further for a log, stride quickens walking; Config.CAMP_CHARACTERS: its own items). With no levels it is
+## character_stats() itself.
 static func run_stats(id: String, levels: Dictionary) -> Dictionary:
 	var out := character_stats(id)
 	if camp_level(levels, "vigor") > 0:
@@ -155,15 +159,18 @@ static func run_stats(id: String, levels: Dictionary) -> Dictionary:
 	if camp_level(levels, "haul") > 0:
 		out.carry_speed *= camp_value(levels, "haul")
 		out.grab += camp_row(levels, "haul").grab_bonus
+	if camp_level(levels, "stride") > 0:
+		out.speed *= camp_value(levels, "stride")
 	for item in Config.CAMP_CHARACTERS.get(id, {}):
 		var n := char_level(levels, id, item)
 		if n > 0:
-			_char_item(out, item, Config.CAMP_CHARACTERS[id][item].levels[n - 1].value)
+			_char_item(out, item, Config.CAMP_CHARACTERS[id][item].levels[n - 1])
 	return out
 
 
-## What a character's camp item (Config.CAMP_CHARACTERS) does to its stats, at value.
-static func _char_item(out: Dictionary, item: String, value) -> void:
+## What a character's camp item (Config.CAMP_CHARACTERS) does to its stats, at the level whose row is given.
+static func _char_item(out: Dictionary, item: String, row: Dictionary) -> void:
+	var value = row.value
 	match item:
 		"sweep": out.spin_every = value
 		"long_arm": out.reach += value
@@ -180,6 +187,14 @@ static func _char_item(out: Dictionary, item: String, value) -> void:
 			out.bolt = out.bolt.duplicate()
 			out.bolt.range += value
 		"first_pierce": out.first_pierce = true
+		"vigil": out.dawn_heal = value
+		"bane": out.bane = value
+		"log_guard": out.log_guard = value
+		"quick_chop":
+			for key in Config.ATTACK_TIMES:
+				out[key] *= value
+		"hand_lamp": out.lamp = value
+		"flare": out.flare = row
 
 
 ## The level of a camp item in levels, from 0, never past its last (a level from a file can be anything).
@@ -263,6 +278,8 @@ func reset() -> void:
 	clung = 0
 	finale_won = false
 	first_shot = true
+	second_winds = 1 if camp_level(meta, "second_wind") > 0 else 0
+	boss_blows = 0
 	_dusk()
 	stats = run_stats(character, meta)
 	player = Player.new(stats)
@@ -440,6 +457,14 @@ func in_light(p: Vector2) -> bool:
 	return p.distance_to(T.pos) <= light_radius()
 
 
+## Whether a body of radius r at p is lit by the mage's camp hand lamp: its edge within stats.lamp of the keeper.
+func lamp_lit(p: Vector2, r: float) -> bool:
+	return stats.has("lamp") and p.distance_to(player.pos) - r < stats.lamp
+
+
+## Whether the keeper's own embers strike a body of radius r at p as one in the light: the torch's, or the hand lamp's.
+func lit_for_keeper(p: Vector2, r: float) -> bool:
+	return in_light(p) or lamp_lit(p, r)
 ## The ruins' rubble (walls): where something of radius r heading from from to to goes next, and a body put back
 ## outside every wall (src/sim/realm.gd).
 func detour(from: Vector2, to: Vector2, r: float) -> Vector2:
@@ -580,6 +605,7 @@ func step(inp) -> void:
 	_haul()
 	_forage()
 	var hp_was: int = player.hp
+	var guards_was: int = player.log_guards
 	for e in enemies:
 		if e.dead:
 			continue
@@ -602,12 +628,15 @@ func step(inp) -> void:
 		if player.wards < wards:
 			events.append({ "kind": "warded", "pos": player.pos })
 	_blobs()
+	if player.log_guards < guards_was: # the woodcutter's camp log guard took a hit for a log
+		events.append({ "kind": "warded", "pos": player.pos })
 	if not arrows.is_empty():
 		Realm.step_arrows(self)
 	if dark:
 		Realm.step_dark(self)
 	if player.hp < hp_was:
 		_guard()
+		_flare()
 	_prickle()
 	if not puddles.is_empty():
 		_puddles()
@@ -648,8 +677,9 @@ static func open_to(id: String, who: String) -> bool:
 	return Config.UPGRADES[id].get("only", who) == who
 
 
-static func slots(side_id: String) -> int:
-	return Config.BUILD.slots[side_id]
+## How many slots a side has this run: Config.BUILD's, and the camp's room more.
+func slots(side_id: String) -> int:
+	return Config.BUILD.slots[side_id] + (camp_row(meta, "room").get(side_id, 0) if camp_level(meta, "room") > 0 else 0)
 
 
 func slots_used(side_id: String) -> int:
@@ -763,6 +793,8 @@ func _fill(row: Dictionary) -> void:
 
 
 func _end_or_offer() -> void:
+	if player.dead and second_winds > 0:
+		_second_wind()
 	if player.dead:
 		phase = "dead"
 	elif finale_won:
@@ -777,6 +809,19 @@ func _end_or_offer() -> void:
 	elif picks_done < N.picks_at.size() and time >= N.length * N.picks_at[picks_done]:
 		picks_done += 1
 		_offer()
+
+
+## The camp's second wind: a keeper that just fell gets up where it lies with the level's hearts, cannot be hurt for
+## a while, and throws back what stands round it. Once a run.
+func _second_wind() -> void:
+	var row: Dictionary = camp_row(meta, "second_wind")
+	second_winds -= 1
+	player.dead = false
+	player.hp = mini(max_hp(), row.value)
+	player.invuln = row.invuln
+	player.hurt_t = 0.0
+	events.append({ "kind": "revived", "pos": player.pos })
+	_shove(player.pos, row.reach, row.push, "burst")
 
 
 ## The night whose end the run is played for: endless's goal (the win), or a journey's last night (its clear). What
@@ -808,15 +853,17 @@ func nights_kept() -> int:
 	return night if phase == "clear" else night - 1
 
 
-## The ember shards this run has earned so far (Config.SHARDS): { nights, score, bosses, clear, mastery, total };
-## mastery is what the journey's level adds on top of the rest (Config.MASTERY.shards a level, rounded).
+## The ember shards this run has earned so far (Config.SHARDS): { nights, score, bosses, clear, mastery, camp, total };
+## mastery is what the journey's level adds on top of the rest (Config.MASTERY.shards a level, rounded), camp what the
+## camp's gleaning adds on top of that (rounded).
 func shards() -> Dictionary:
 	var S: Dictionary = Config.SHARDS
 	var out := { "nights": nights_kept() * S.night, "score": score / S.score_per, "bosses": bosses_killed * S.boss,
 		"clear": R.clear_shards if phase == "clear" else 0 }
 	var base: int = out.nights + out.score + out.bosses + out.clear
 	out.mastery = roundi(base * Config.MASTERY.shards * mastery)
-	out.total = base + out.mastery
+	out.camp = roundi((base + out.mastery) * camp_value(meta, "gleaning")) # the camp's gleaning: a share more of it all
+	out.total = base + out.mastery + out.camp
 	return out
 
 
@@ -854,10 +901,11 @@ func _dawn() -> void:
 	clung = 0
 	player.poison_t = 0.0
 	player.wards = stats.get("ward", 0)
+	player.log_guards = stats.get("log_guard", 0)
 	first_shot = true
 	_dusk()
 	player.invuln_for = keeper_invuln()
-	var heal: int = max_hp() if night >= Config.HARDEN.from else Config.DAWN.heal
+	var heal: int = max_hp() if night >= Config.HARDEN.from else Config.DAWN.heal + stats.get("dawn_heal", 0)
 	player.hp = mini(max_hp(), player.hp + heal)
 	fuel = maxf(fuel, T.start_fuel * max_fuel() / T.max_fuel)
 	_offer()
@@ -915,6 +963,13 @@ func _guard() -> void:
 	_shove(player.pos, reach, mod("guard_push", 1.0), "dust", mod("guard_damage", 0))
 
 
+## The mage's camp flare: a hit that cost a heart bursts round the keeper, burning and throwing back what is near.
+func _flare() -> void:
+	if not stats.has("flare") or player.dead:
+		return
+	_shove(player.pos, stats.flare.reach, stats.flare.push, "burst", stats.flare.value)
+
+
 ## The thorn dash (dash_damage): while the keeper dashes, each enemy it touches is hurt, once a dash.
 func _trample() -> void:
 	var dmg: int = mod("dash_damage", 0)
@@ -938,19 +993,25 @@ func _forage() -> void:
 	for i in berries.size():
 		if p.pos.distance_to(berries[i]) < stats.grab:
 			berries.remove_at(i)
-			p.hp = mini(max_hp(), p.hp + Config.BERRY.heal)
+			p.hp = mini(max_hp(), p.hp + Config.BERRY.heal + camp_value(meta, "sweet_berry"))
 			events.append({ "kind": "healed", "pos": p.pos })
 			break
 
 
-## Fuel the torch uses per second right now: tonight's burn with upgrades, plus whatever is smothering it (less
-## with the ember ring: an enemy at the torch is always inside the ring).
+## What the seconds between berries are multiplied by: the camp's sweet berry's every, 1 without it.
+func berry_every() -> float:
+	return camp_row(meta, "sweet_berry").every if camp_level(meta, "sweet_berry") > 0 else 1.0
+
+
+## Fuel the torch uses per second right now: tonight's burn with upgrades (and the camp's banked embers early in the
+## night), plus whatever is smothering it (less with the ember ring: an enemy at the torch is always inside the ring).
 func burn_rate() -> float:
 	var smothering := 0.0
 	for e in enemies:
 		if e.at_torch and not e.dead:
 			smothering += e.T.get("smother", 1.0)
-	return burn() * mod("burn_mult", 1.0) + T.smother * smothering * mod("smother_mult", 1.0)
+	var banked: float = camp_row(meta, "banked").mult if camp_level(meta, "banked") > 0 and time < camp_value(meta, "banked") else 1.0
+	return burn() * mod("burn_mult", 1.0) * banked + T.smother * smothering * mod("smother_mult", 1.0)
 
 
 func _torch() -> void:
@@ -1063,7 +1124,11 @@ func melee(p) -> void:
 	for e in enemies:
 		if not e.dead and not p.struck.has(e) and in_blow(e.pos, e.T.radius):
 			p.struck.append(e)
-			_damage(e, dmg, p.pos, true, stats.push)
+			var more := 0
+			if stats.has("bane") and e.T.get("boss", false) and not e.decoy and (not e.T.get("dark_proof", false) or in_light(e.pos)):
+				boss_blows += 1 # the knight's camp bane: every so many blows that land on a boss cut deeper
+				more = 1 if boss_blows % stats.bane == 0 else 0
+			_damage(e, dmg + more, p.pos, true, stats.push)
 	for b in blobs:
 		if b.left > 0.0 and in_blow(b.pos, b.radius):
 			_pop(b, false)
@@ -1139,7 +1204,7 @@ func _bolts() -> void:
 			if e.dead or b.hit.has(e) or not in_bolt(from, b.pos, b.radius, e.pos, e.T.radius):
 				continue
 			b.hit.append(e)
-			var lit: bool = in_light(e.pos)
+			var lit: bool = lit_for_keeper(e.pos, e.T.radius)
 			_damage(e, B.damage + ((B.lit_bonus + mod("lit_damage", 0)) if lit else 0), e.pos - b.dir, true, B.push, true)
 			if b.hit.size() > b.pierce + (B.lit_pierce if lit else 0):
 				b.left = 0.0
@@ -1175,7 +1240,7 @@ func _damage(e, n: int, from: Vector2, blade := false, push := 1.0, fire := fals
 	if e.dead:
 		return
 	var dir: Vector2 = (e.pos - from).normalized()
-	if e.T.get("dark_proof", false) and not in_light(e.pos):
+	if e.T.get("dark_proof", false) and not in_light(e.pos) and not (blade and lamp_lit(e.pos, e.T.radius)):
 		events.append({ "kind": "passed", "pos": e.pos, "dir": dir, "enemy": e.kind, "tier": e.tier })
 		return
 	if e.decoy: # only smoke: it breaks, and is worth nothing
@@ -1292,10 +1357,13 @@ func _spawns() -> void:
 		next_wood = time + Config.WOOD.every * minf(1.0, Config.WOOD.pace / burn()) * mod("wood_mult", 1.0)
 		if logs.size() < Config.WOOD.max_on_ground + mod("wood_extra", 0):
 			var spot = _free_spot(Config.WOOD.keep_away)
+			if spot != null and camp_level(meta, "near_wood") > 0: # the camp's near wood: pulled toward the torch
+				var away: Vector2 = spot - T.pos
+				spot = T.pos + away.normalized() * maxf(Config.WOOD.keep_away, away.length() * camp_value(meta, "near_wood"))
 			if spot != null:
 				logs.append(spot)
 	if time >= next_berry:
-		next_berry = time + Config.BERRY.every * mod("berry_mult", 1.0)
+		next_berry = time + Config.BERRY.every * mod("berry_mult", 1.0) * berry_every()
 		if berries.size() < Config.BERRY.max_on_ground:
 			var spot = _free_spot(Config.BERRY.keep_away)
 			if spot != null:
@@ -1327,7 +1395,7 @@ func _dusk() -> void:
 ## Tonight under its omen: when the first berry comes, its bosses, its surges. On the run's first boss night the
 ## order the boss kinds take turns in is drawn first (boss_order): nights before it draw nothing for it.
 func _plan_night() -> void:
-	next_berry = Config.BERRY.first * mod("berry_mult", 1.0)
+	next_berry = Config.BERRY.first * mod("berry_mult", 1.0) * berry_every()
 	if _boss_night() and boss_order.is_empty():
 		boss_order = Config.BOSS.kinds.duplicate()
 		for i in range(boss_order.size() - 1, 0, -1): # Fisher-Yates on the run's rng: Array.shuffle() uses Godot's global one

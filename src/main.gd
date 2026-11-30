@@ -570,6 +570,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				screen.press(click.position)
 			else:
 				did = screen.release(click.position)
+		elif click != null and camping and click.pressed and ui.camp.listening() and [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN].has(click.button_index):
+			ui.camp.turn_page(-1 if click.button_index == MOUSE_BUTTON_WHEEL_UP else 1) # the wheel turns the camp's pages
 		elif moved != null and mapping and Journey.node_at(moved.position) >= 0 and ui.journey.listening():
 			ui.journey.focus = Journey.node_at(moved.position)
 		if did == "":

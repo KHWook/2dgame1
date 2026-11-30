@@ -128,7 +128,11 @@ const MAP_MARKS := ["lock", "flag", "shard", "icon_reroll"]
 const CAMP_ICONS := { "vigor": "icon_sturdy", "kindling": "icon_big_logs", "haul": "icon_quick_hands", "reroll": "icon_reroll", "head_start": "icon_spark",
 	"knight/sweep": "icon_spin", "knight/long_arm": "icon_long_blade", "knight/ward": "heart",
 	"woodcutter/dry_wood": "icon_big_logs", "woodcutter/wide_chop": "icon_wide_swing", "woodcutter/ember_axe": "icon_fire_blade",
-	"mage/big_splash": "icon_wide_swing_mage", "mage/far_ember": "icon_long_blade_mage", "mage/first_pierce": "icon_spin_mage" }
+	"mage/big_splash": "icon_wide_swing_mage", "mage/far_ember": "icon_long_blade_mage", "mage/first_pierce": "icon_spin_mage",
+	"stride": "icon_stride", "sweet_berry": "icon_sweet_berry", "near_wood": "icon_near_wood", "banked": "icon_banked",
+	"gleaning": "icon_gleaning", "room": "icon_room", "second_wind": "icon_second_wind",
+	"knight/vigil": "icon_vigil", "knight/bane": "icon_bane", "woodcutter/quick_chop": "icon_quick_chop",
+	"woodcutter/log_guard": "icon_log_guard", "mage/hand_lamp": "icon_hand_lamp", "mage/flare": "icon_flare" }
 
 static var _looks := {} # kind -> its finished look, made the first time it is asked for
 static var _bits := {} # "kind~tier" -> bit_colours(), made once
@@ -295,6 +299,9 @@ static func problems() -> Array:
 			out.append("Camp item '%s' has no icon. Fix: add it to CAMP_ICONS in src/art/looks.gd." % id)
 		else:
 			wanted.append(CAMP_ICONS[id])
+	for id in Config.CAMP: # the camp says which region an item waits for by its name (src/ui.gd)
+		if Config.CAMP[id].has("after") and not Config.REGIONS.has(Config.CAMP[id].after):
+			out.append("Camp item '%s' waits for region '%s', which is not in Config.REGIONS. Fix: name a region there, or take its after out." % [id, Config.CAMP[id].after])
 	return out + Sprites.missing(wanted)
 
 

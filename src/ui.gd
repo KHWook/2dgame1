@@ -260,6 +260,12 @@ const TO_MAP := "◀ 지도"
 const CAMP_LOCKED_TAB := "·잠김"
 const CAMP_LOCKED_ROW := "잠김: %s%s 열린 뒤에 살 수 있다"
 const CAMP_LOCKED_NOTE := "아직 열리지 않은 캐릭터"
+const CAMP_AFTER_ROW := "잠김: %s%s 먼저 완료하라" # an item whose row names a region to clear first (Config.CAMP's after)
+const CAMP_AFTER_NOTE := "아직 잠긴 물건"
+const CAMP_PAGE := "%d/%d"
+const CAMP_UP := "▲"
+const CAMP_DOWN := "▼"
+const CAMP_PAGE_OFF := 0.35 # a page button with no page that way
 
 static var _fonts := {} # size -> its pixel font, loaded the first time it is asked for
 
@@ -329,6 +335,9 @@ var camp_note_age := -1.0
 var camp_rows: Array = [] # per row of the tab in front: { frame, style, icon, name, pips, text, cost, shard, focus }
 var camp_tabs: Array = [] # per tab (Camp.tabs()): its button
 var camp_leave: PanelContainer
+var camp_up: PanelContainer # the page buttons (Camp.PAGE_UP, Camp.PAGE_DOWN) and the page shown between them
+var camp_down: PanelContainer
+var camp_page: Label
 var camp_leave_style: StyleBoxFlat
 var shards_line: Label
 
@@ -1160,6 +1169,8 @@ static func shards_text(award: Dictionary) -> String:
 		parts.append("여정 완료 %d" % award.clear)
 	if award.get("mastery", 0) > 0:
 		parts.append("숙련 %d" % award.mastery)
+	if award.get("camp", 0) > 0:
+		parts.append("%s %d" % [Config.CAMP.gleaning.name, award.camp])
 	return "%s +%d  (%s)" % [SHARD_WORD, award.total, " · ".join(parts)]
 
 
@@ -1979,7 +1990,7 @@ func _camp_build() -> void:
 	camp_title.position = Vector2(Camp.row_rect(0).position.x, 5.0)
 	camp_shards = _label(self, BIG, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 	camp_shards.size = Vector2(200.0, 14.0)
-	camp_shards.position = Vector2(Camp.row_rect(0).end.x - 200.0, 7.0)
+	camp_shards.position = Vector2(Camp.RIGHT - 200.0, 7.0)
 	for i in Camp.tabs().size():
 		var t: String = Camp.tabs()[i]
 		var b := _guide_button()
@@ -1993,7 +2004,7 @@ func _camp_build() -> void:
 	var most := 0
 	var most_levels := 0
 	for t in Camp.tabs():
-		most = maxi(most, Camp.items_of(t).size())
+		most = maxi(most, mini(Camp.items_of(t).size(), Camp.PER_PAGE))
 		for key in Camp.items_of(t):
 			most_levels = maxi(most_levels, Meta.row(key).levels.size())
 	for i in most:
@@ -2048,6 +2059,17 @@ func _camp_build() -> void:
 	camp_leave.get_child(0).text = CAMP_BACK
 	camp_leave.position = Camp.BACK.position
 	camp_leave.size = Camp.BACK.size
+	camp_up = _guide_button()
+	camp_up.get_child(0).text = CAMP_UP
+	camp_up.position = Camp.PAGE_UP.position
+	camp_up.size = Camp.PAGE_UP.size
+	camp_down = _guide_button()
+	camp_down.get_child(0).text = CAMP_DOWN
+	camp_down.position = Camp.PAGE_DOWN.position
+	camp_down.size = Camp.PAGE_DOWN.size
+	camp_page = _label(self, SMALL, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+	camp_page.size = Vector2(Camp.PAGE_UP.size.x, 12.0)
+	camp_page.position = Vector2(Camp.PAGE_UP.position.x, (Camp.PAGE_UP.end.y + Camp.PAGE_DOWN.position.y) / 2.0 - 7.0)
 	camp_hint = _label(self, SMALL, MUTED)
 	camp_hint.size = Vector2(Camp.BACK.position.x - Camp.row_rect(0).position.x - 4.0, 12.0)
 	camp_hint.position = Vector2(Camp.row_rect(0).position.x, Camp.BACK.position.y + 6.0)
@@ -2058,7 +2080,7 @@ func _camp_build() -> void:
 
 
 func _camp_show(on: bool) -> void:
-	for n in [camp_box, camp_title, camp_shards, camp_leave, camp_hint, camp_note] + camp_tabs:
+	for n in [camp_box, camp_title, camp_shards, camp_leave, camp_hint, camp_note, camp_up, camp_down, camp_page] + camp_tabs:
 		n.visible = on
 	for r in camp_rows:
 		r.frame.visible = on
@@ -2071,6 +2093,9 @@ func bought(key: String, ok: bool, locked := false) -> void:
 	camp_note_age = 0.0
 	if locked:
 		camp_note.text = CAMP_LOCKED_NOTE
+		camp_note.add_theme_color_override("font_color", RED)
+	elif not ok and meta.waits_for(key) != "":
+		camp_note.text = CAMP_AFTER_NOTE
 		camp_note.add_theme_color_override("font_color", RED)
 	elif ok:
 		camp_note.text = "%s %d단계!" % [Meta.row(key).name, meta.level(key)]
@@ -2103,7 +2128,16 @@ func _camp_frame(delta: float) -> void:
 		style.border_color = GOLD if front else CARD_EDGE
 		style.set_border_width_all(2 if front else 1)
 		camp_tabs[i].get_child(0).add_theme_color_override("font_color", GOLD if front else MUTED)
-	var keys: Array = camp.items()
+	var paged: bool = camp.pages() > 1
+	camp_up.visible = paged
+	camp_down.visible = paged
+	camp_page.visible = paged
+	camp_page.text = CAMP_PAGE % [camp.page + 1, camp.pages()]
+	var waiting: float = 1.0 if camp.listening() else GUIDE_WAITING
+	camp_up.modulate.a = waiting * (1.0 if camp.page > 0 else CAMP_PAGE_OFF)
+	camp_down.modulate.a = waiting * (1.0 if camp.page < camp.pages() - 1 else CAMP_PAGE_OFF)
+	var keys: Array = camp.shown()
+	var first: int = camp.page * Camp.PER_PAGE # the item the page's first row shows
 	for i in camp_rows.size():
 		var r: Dictionary = camp_rows[i]
 		r.frame.visible = i < keys.size()
@@ -2114,7 +2148,7 @@ func _camp_frame(delta: float) -> void:
 		r.icon.texture = Sprites.alone(Looks.camp_icon(key))
 		r.icon.custom_minimum_size = r.icon.texture.get_size() * 2.0
 		r.name.text = row_.name
-		r.focus = move_toward(r.focus, 1.0 if camp.focus == i else 0.0, delta * FOCUS_RATE)
+		r.focus = move_toward(r.focus, 1.0 if camp.focus == first + i else 0.0, delta * FOCUS_RATE)
 		var f: float = r.focus
 		var n: int = meta.level(key)
 		var rows: Array = row_.levels
@@ -2126,19 +2160,24 @@ func _camp_frame(delta: float) -> void:
 		r.cost.text = str(cost) if cost >= 0 else "최대"
 		r.shard.visible = cost >= 0
 		r.cost.add_theme_color_override("font_color", (GOLD if meta.shards >= cost else RED) if cost >= 0 else FRESH)
-		r.icon.modulate = MAP_LOCKED if shut else Color.WHITE
+		var waits: String = meta.waits_for(key)
+		r.icon.modulate = MAP_LOCKED if shut or waits != "" else Color.WHITE
 		if shut:
 			var who_name: String = Config.CHARACTERS[tab_id].name
 			r.text.text = CAMP_LOCKED_ROW % [who_name, Looks.particle(who_name, "가")]
 			r.cost.text = ""
 			r.shard.visible = false
+		elif waits != "":
+			var place: String = Config.REGIONS[waits].name
+			r.text.text = CAMP_AFTER_ROW % [place, Looks.particle(place, "를")]
+			r.cost.add_theme_color_override("font_color", MUTED)
 		var style: StyleBoxFlat = r.style
 		style.border_color = CARD_EDGE.lerp(GOLD, f)
 		style.set_border_width_all(2 if f > 0.5 else 1)
 		style.shadow_color = Color(GOLD, 0.45 * f)
 		style.shadow_size = int(round(4.0 * f))
 		r.frame.modulate = Color.WHITE if f > 0.5 else Color(0.85, 0.85, 0.85, 1.0)
-	var back_on: bool = camp.focus == keys.size()
+	var back_on: bool = camp.focus == camp.items().size()
 	camp_leave_style.border_color = GOLD if back_on else CARD_EDGE
 	camp_leave_style.set_border_width_all(2 if back_on else 1)
 	camp_leave.modulate.a = 1.0 if camp.listening() else GUIDE_WAITING

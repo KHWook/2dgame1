@@ -107,6 +107,8 @@ static func run() -> Array:
 	out.append_array(_endless_clean())
 	out.append_array(_mastery())
 	out.append_array(_char_camp())
+	out.append_array(_camp_more())
+	out.append_array(_char_camp_more())
 	out.append_array(_rubble())
 	out.append_array(_archer())
 	out.append_array(_shieldman())
@@ -4849,7 +4851,7 @@ static func _shards() -> Array:
 	w.score = 1234
 	w.bosses_killed = 1
 	w.phase = "dead"
-	_expect(out, "an endless run that fell on night 4 with 1234 points and a boss", w.shards(), { "nights": 3 * S.night, "score": 1234 / S.score_per, "bosses": S.boss, "clear": 0, "mastery": 0, "total": 3 * S.night + 1234 / S.score_per + S.boss })
+	_expect(out, "an endless run that fell on night 4 with 1234 points and a boss", w.shards(), { "nights": 3 * S.night, "score": 1234 / S.score_per, "bosses": S.boss, "clear": 0, "mastery": 0, "camp": 0, "total": 3 * S.night + 1234 / S.score_per + S.boss })
 	for id in Config.REGIONS:
 		var reg: Dictionary = Config.REGIONS[id]
 		var c = World.new(1, "knight", id)
@@ -5059,6 +5061,262 @@ static func _char_camp() -> Array:
 	_expect(out, "first pierce: dawn gives it back", m.first_shot, true)
 	return out
 
+
+## A night under way as _night() makes it, but from these camp levels (World's meta): the keeper at at from the torch,
+## facing right, nothing else on the field.
+static func _camp_night(at: Vector2, levels: Dictionary, who := "knight"):
+	var w = World.new(1, who, "", levels)
+	w.picks = []
+	w.offer = []
+	w.phase = "night"
+	w.next_spawn = NEVER
+	w.next_wood = NEVER
+	w.next_berry = NEVER
+	w.player.pos = Config.TORCH.pos + at
+	w.player.face = Vector2.RIGHT
+	return w
+
+
+## The camp's later shared items (Config.CAMP), each doing what its row says at every level. stride: the keeper walks
+## value times as fast with empty hands, and carries as before. sweet_berry: a berry heals value more, and berries
+## come every times as often. near_wood: a log that falls by itself lands value times as far from the torch along
+## the same line, never nearer than WOOD.keep_away. banked: the first value seconds of a night burn mult as much
+## fuel. gleaning: the run's shards (mastery's share and all) value more. room: the slots each side has, and a fifth
+## keeper upgrade offered once it has one. second_wind: a fall gets the keeper up once a run with value hearts, said
+## and shown, unhurtable and with room round it; the next fall ends the run.
+static func _camp_more() -> Array:
+	var out := []
+	var C: Dictionary = Config.CAMP
+	# stride
+	var plain = _camp_night(Vector2(-60.0, 40.0), {})
+	_play(plain, 30, "", "right")
+	var walked: float = plain.player.pos.x - (Config.TORCH.pos.x - 60.0)
+	for n in range(1, C.stride.levels.size() + 1):
+		var w = _camp_night(Vector2(-60.0, 40.0), { "stride": n })
+		_play(w, 30, "", "right")
+		_expect(out, "stride %d: walks %s as far with empty hands" % [n, C.stride.levels[n - 1].value], snappedf(w.player.pos.x - (Config.TORCH.pos.x - 60.0), 0.01), snappedf(walked * C.stride.levels[n - 1].value, 0.01))
+		_expect(out, "stride %d: carries as fast as before" % n, w.player.carry_speed(), plain.player.carry_speed())
+	# sweet berry
+	for n in range(0, C.sweet_berry.levels.size() + 1):
+		var levels: Dictionary = { "sweet_berry": n } if n > 0 else {}
+		var w = _camp_night(Vector2(0.0, 40.0), levels)
+		w.player.hp = 1
+		w.berries = [w.player.pos]
+		var told := _play(w, 1)
+		var more: int = C.sweet_berry.levels[n - 1].value if n > 0 else 0
+		_expect(out, "sweet berry %d: a berry heals %d" % [n, Config.BERRY.heal + more], [w.player.hp, told.has("healed")], [1 + Config.BERRY.heal + more, true])
+		var every: float = C.sweet_berry.levels[n - 1].every if n > 0 else 1.0
+		var fresh = World.new(1, "knight", "", levels)
+		_expect(out, "sweet berry %d: the first berry of the night comes at %.1f s" % [n, Config.BERRY.first * every], snappedf(fresh.next_berry, 0.001), snappedf(Config.BERRY.first * every, 0.001))
+		w.time = 10.0
+		w.next_berry = w.time
+		w.berries = []
+		w._spawns()
+		_expect(out, "sweet berry %d: the next berry %.1f s later" % [n, Config.BERRY.every * every], snappedf(w.next_berry - w.time, 0.001), snappedf(Config.BERRY.every * every, 0.001))
+	# near wood: the same spots as without it (no draw more), pulled toward the torch
+	for n in range(1, C.near_wood.levels.size() + 1):
+		var a = _camp_night(Vector2(0.0, 40.0), {})
+		var b = _camp_night(Vector2(0.0, 40.0), { "near_wood": n })
+		var k: float = C.near_wood.levels[n - 1].value
+		var bad := 0
+		var nearer := 0
+		for i in 30:
+			for w in [a, b]:
+				w.logs = []
+				w.next_wood = 0.0
+				w._spawns()
+			if a.logs.size() != 1 or b.logs.size() != 1:
+				bad += 1
+				continue
+			var away: Vector2 = a.logs[0] - Config.TORCH.pos
+			var want: Vector2 = Config.TORCH.pos + away.normalized() * maxf(Config.WOOD.keep_away, away.length() * k)
+			if b.logs[0].distance_to(want) > 0.001 or b.logs[0].distance_to(Config.TORCH.pos) < Config.WOOD.keep_away - 0.001:
+				bad += 1
+			if b.logs[0].distance_to(Config.TORCH.pos) < a.logs[0].distance_to(Config.TORCH.pos) - 0.5:
+				nearer += 1
+		_expect(out, "near wood %d: every log lands %s as far along the same line, never inside keep_away" % [n, k], bad, 0)
+		_expect(out, "near wood %d: most logs land nearer than they would have" % n, nearer > 20, true)
+	# banked
+	for n in range(1, C.banked.levels.size() + 1):
+		var row: Dictionary = C.banked.levels[n - 1]
+		var w = _camp_night(Vector2(0.0, 40.0), { "banked": n })
+		var p = _camp_night(Vector2(0.0, 40.0), {})
+		var got := []
+		var want := []
+		for t in [0.5, row.value - 0.1, row.value + 0.1, 40.0]:
+			w.time = t
+			p.time = t
+			got.append(snappedf(w.burn_rate(), 0.0001))
+			want.append(snappedf(p.burn_rate() * (row.mult if t < row.value else 1.0), 0.0001))
+		_expect(out, "banked %d: the first %s s of the night burn %s as much" % [n, row.value, row.mult], got, want)
+		var fuel_was: float = w.fuel
+		w.time = 0.0
+		_play(w, 60)
+		_expect(out, "banked %d: a second of dusk burns half the fuel" % n, snappedf(fuel_was - w.fuel, 0.01), snappedf(p.burn() * row.mult, 0.01))
+	# gleaning
+	for n in range(0, C.gleaning.levels.size() + 1):
+		var w = World.new(1, "knight", "forest", { "gleaning": n } if n > 0 else {}, 1)
+		w.night = 5
+		w.score = 2000
+		w.bosses_killed = 2
+		w.phase = "clear"
+		var base: int = 5 * Config.SHARDS.night + 2000 / Config.SHARDS.score_per + 2 * Config.SHARDS.boss + Config.REGIONS.forest.clear_shards
+		var mastery: int = roundi(base * Config.MASTERY.shards)
+		var more: int = roundi((base + mastery) * (C.gleaning.levels[n - 1].value if n > 0 else 0.0))
+		_expect(out, "gleaning %d: a forest clear at mastery 1 earns %d more" % [n, more], [w.shards().camp, w.shards().total], [more, base + mastery + more])
+	# room
+	var keepers := ["long_blade", "sturdy", "thorns", "wide_swing"]
+	for n in range(0, C.room.levels.size() + 1):
+		var w = World.new(1, "knight", "", { "room": n } if n > 0 else {})
+		var row: Dictionary = C.room.levels[n - 1] if n > 0 else { "keeper": 0, "torch": 0 }
+		_expect(out, "room %d: slots" % n, [w.slots("keeper"), w.slots("torch")], [Config.BUILD.slots.keeper + row.keeper, Config.BUILD.slots.torch + row.torch])
+		w.picks = keepers.slice(0, Config.BUILD.slots.keeper)
+		_expect(out, "room %d: a fifth keeper upgrade offered" % n, w.can_offer("fire_blade"), row.keeper > 0)
+	# second wind
+	for n in range(1, C.second_wind.levels.size() + 1):
+		var row: Dictionary = C.second_wind.levels[n - 1]
+		var w = _camp_night(DARK, { "second_wind": n })
+		w.player.hp = 1
+		var bat = _add(w, "bat", Vector2(Config.PLAYER.radius + e_radius("bat") - 1.0, 0.0))
+		var told := _play(w, 1)
+		_expect(out, "second wind %d: a fall gets the keeper up with %d hearts, says so, unhurtable a while, and throws back what is near" % [n, row.value],
+			[w.phase, w.player.dead, w.player.hp, told.has("revived"), told.has("wave"), w.player.invuln >= row.invuln - Config.STEP, bat.knock.length() > 0.0, w.second_winds],
+			["night", false, row.value, true, true, true, true, 0])
+		w.enemies.clear()
+		w.player.invuln = 0.0
+		w.player.hp = 1
+		_add(w, "bat", Vector2(Config.PLAYER.radius + e_radius("bat") - 1.0, 0.0))
+		_play(w, 1)
+		_expect(out, "second wind %d: only once a run" % n, w.phase, "dead")
+		w.step(_pressing("restart"))
+		_expect(out, "second wind %d: a new run has it again" % n, w.second_winds, 1)
+	var none = _camp_night(DARK, {})
+	none.player.hp = 1
+	_add(none, "bat", Vector2(Config.PLAYER.radius + e_radius("bat") - 1.0, 0.0))
+	_play(none, 1)
+	_expect(out, "without the second wind a fall ends the run", none.phase, "dead")
+	return out
+
+
+## The characters' later camp items (Config.CAMP_CHARACTERS), each only for its character. Knight: vigil heals value
+## more at dawn; bane cuts a boss one deeper every value-th blow that lands (not a blow the dark lets through, not a
+## blow on an enemy that is no boss). Woodcutter: quick_chop shortens its chop's times, leaving its table as it was;
+## log_guard lets a carried log take the first value hits of a night (lost, said, no heart), not with empty hands,
+## and dawn gives them back. Mage: hand_lamp lets its embers strike an enemy whose body is within value of it as one in
+## the light (the dark shields it no more, the light's damage), not one further; flare bursts round it when a hit
+## costs a heart: value damage within reach, none past it.
+static func _char_camp_more() -> Array:
+	var out := []
+	var C: Dictionary = Config.CAMP_CHARACTERS
+	var others := { "knight": { "vigil": 2, "bane": 2 }, "woodcutter": { "quick_chop": 2, "log_guard": 2 }, "mage": { "hand_lamp": 2, "flare": 2 } }
+	for who in others:
+		for other in others:
+			if other != who:
+				_expect(out, "%s's later items do nothing for the %s" % [other, who], World.run_stats(who, { other: others[other] }), World.character_stats(who))
+	# knight: vigil
+	for n in range(0, C.knight.vigil.levels.size() + 1):
+		var w = _camp_night(DARK, { "knight": { "vigil": n } } if n > 0 else {})
+		w.player.hp = 1
+		w.time = Config.NIGHT.length
+		w.step(InputFrame.new())
+		var more: int = C.knight.vigil.levels[n - 1].value if n > 0 else 0
+		_expect(out, "vigil %d: dawn heals %d" % [n, Config.DAWN.heal + more], w.player.hp, 1 + Config.DAWN.heal + more)
+	# knight: bane
+	for n in range(0, C.knight.bane.levels.size() + 1):
+		var w = _camp_night(Vector2(0.0, 30.0), { "knight": { "bane": n } } if n > 0 else {})
+		var king = _planted(w, "slime_king", NEAR)
+		king.hp = 100
+		var slime = _planted(w, "slime", NEAR + Vector2(0.0, 6.0))
+		slime.hp = 100
+		for i in 4:
+			w.player.struck = []
+			w.melee(w.player)
+		var every: int = C.knight.bane.levels[n - 1].value if n > 0 else 0
+		_expect(out, "bane %d: four blows on a boss do %d, on a slime 4" % [n, 4 + (4 / every if every > 0 else 0)], [100 - king.hp, 100 - slime.hp], [4 + (4 / every if every > 0 else 0), 4])
+	var dark = _camp_night(DARK, { "knight": { "bane": 2 } })
+	var lord = _planted(dark, "shade_lord", NEAR)
+	lord.hp = 100
+	for i in 2:
+		dark.player.struck = []
+		dark.melee(dark.player)
+	_expect(out, "bane: a blow the dark lets through a boss does not count", [lord.hp, dark.boss_blows], [100, 0])
+	# woodcutter: quick chop
+	var W: Dictionary = Config.CHARACTERS.woodcutter.stats
+	for n in range(1, C.woodcutter.quick_chop.levels.size() + 1):
+		var k: float = C.woodcutter.quick_chop.levels[n - 1].value
+		var w = World.new(1, "woodcutter", "", { "woodcutter": { "quick_chop": n } })
+		_expect(out, "quick chop %d: the chop's times %s as long" % [n, k], Config.ATTACK_TIMES.map(func(t): return snappedf(w.stat(t), 0.0001)), Config.ATTACK_TIMES.map(func(t): return snappedf(W[t] * k, 0.0001)))
+		var c = _camp_night(DARK, { "woodcutter": { "quick_chop": n } }, "woodcutter")
+		var steps := 0
+		c.step(_pressing("attack"))
+		while c.player.attack_t >= 0.0 and steps < 600:
+			c.step(InputFrame.new())
+			steps += 1
+		_expect(out, "quick chop %d: a chop is over sooner" % n, steps + 1, ceili(W.attack_time * k / Config.STEP - 0.0001))
+	_expect(out, "quick chop leaves the woodcutter's table as it was", W.attack_time, 0.38)
+	# woodcutter: log guard
+	for n in range(1, C.woodcutter.log_guard.levels.size() + 1):
+		var w = _camp_night(DARK, { "woodcutter": { "log_guard": n } }, "woodcutter")
+		w.player.take_log(w.carry())
+		w.player.take_log(w.carry())
+		w.player.take_log(w.carry())
+		var hp: int = w.player.hp
+		var held: int = w.player.held
+		for i in n:
+			w.enemies.clear()
+			w.player.invuln = 0.0
+			_add(w, "bat", Vector2(Config.PLAYER.radius + e_radius("bat") - 1.0, 0.0))
+			var told := _play(w, 1)
+			_expect(out, "log guard %d: hit %d with logs costs a log, says so, and no heart" % [n, i + 1], [w.player.hp, w.player.held, told.has("warded"), w.player.invuln > 0.0], [hp, held - i - 1, true, true])
+		w.enemies.clear()
+		w.player.invuln = 0.0
+		_add(w, "bat", Vector2(Config.PLAYER.radius + e_radius("bat") - 1.0, 0.0))
+		_play(w, 1)
+		_expect(out, "log guard %d: the next hit tonight costs a heart" % n, [w.player.hp, w.player.held], [hp - 1, held - n])
+		w.enemies.clear()
+		w.time = Config.NIGHT.length
+		w.step(InputFrame.new())
+		_expect(out, "log guard %d: dawn gives it back" % n, w.player.log_guards, n)
+	var bare = _camp_night(DARK, { "woodcutter": { "log_guard": 1 } }, "woodcutter")
+	var bare_hp: int = bare.player.hp
+	_add(bare, "bat", Vector2(Config.PLAYER.radius + e_radius("bat") - 1.0, 0.0))
+	_play(bare, 1)
+	_expect(out, "log guard: with empty hands a hit costs a heart and keeps the guard", [bare.player.hp, bare.player.log_guards], [bare_hp - 1, 1])
+	# mage: hand lamp
+	var B: Dictionary = Config.CHARACTERS.mage.stats.bolt
+	for n in range(1, C.mage.hand_lamp.levels.size() + 1):
+		var lamp: float = C.mage.hand_lamp.levels[n - 1].value
+		var got := []
+		for gap in [lamp + e_radius("shade") - 2.0, lamp + e_radius("shade") + 2.0]:
+			var w = _camp_night(DARK, { "mage": { "hand_lamp": n } }, "mage")
+			var shade = _planted(w, "shade", Vector2(gap, 0.0))
+			shade.hp = 100
+			w.step(_pressing("attack"))
+			_play(w, 60)
+			got.append(100 - shade.hp)
+		_expect(out, "hand lamp %d: a shade in the dark just inside %s takes the light's ember, one just outside is shielded" % [n, lamp], got, [B.damage + B.lit_bonus, 0])
+	var unlit = _camp_night(DARK, {}, "mage")
+	var far_shade = _planted(unlit, "shade", Vector2(e_radius("shade") + 10.0, 0.0))
+	far_shade.hp = 100
+	unlit.step(_pressing("attack"))
+	_play(unlit, 60)
+	_expect(out, "hand lamp: without it the dark shields a shade right beside the mage", far_shade.hp, 100)
+	# mage: flare
+	for n in range(1, C.mage.flare.levels.size() + 1):
+		var row: Dictionary = C.mage.flare.levels[n - 1]
+		var w = _camp_night(DARK, { "mage": { "flare": n } }, "mage")
+		var hp: int = w.player.hp
+		var near = _planted(w, "slime", Vector2(0.0, row.reach + e_radius("slime") - 2.0))
+		near.hp = 100
+		var far = _planted(w, "slime", Vector2(0.0, -(row.reach + e_radius("slime") + 2.0)))
+		far.hp = 100
+		_add(w, "bat", Vector2(Config.PLAYER.radius + e_radius("bat") - 1.0, 0.0))
+		var told := _play(w, 1)
+		_expect(out, "flare %d: a hit that costs a heart burns %d within %s, none past it, and shows it" % [n, row.value, row.reach], [w.player.hp, 100 - near.hp, 100 - far.hp, told.has("wave"), near.knock.length() > 0.0], [hp - 1, row.value, 0, true, true])
+		near.hp = 100
+		var guarded = _play(w, 1)
+		_expect(out, "flare %d: no burst while no heart is lost" % n, [100 - near.hp, guarded.has("wave")], [0, false])
+	return out
 
 ## A finale night (the heart's last) under way with the night lord already past its intro: the torch swallowed, the
 ## braziers unlit, the lord at at from the torch, walking, its next pattern far off. Nothing else comes.
