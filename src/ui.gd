@@ -36,6 +36,10 @@ signal rerolled # the reroll button was clicked: main.gd presses "reroll" for th
 const INK := Color("#1a1423") # outlines
 const CREAM := Color("#f3ead2") # plain words
 const MUTED := Color("#b4a993") # what labels a number: "점수", "새벽까지", how to press
+## The clock's words on the heart's climb at dawn, while the torch is carried up the road (src/sim/climb.gd).
+const CLIMB_WORD := "새벽"
+const CLIMB_TO := "횃불을 들고 위쪽 초소로 ▲"
+const CLIMB_LAST := "성문 너머 왕좌의 방으로 ▲"
 const GOLD := Color("#ffd84a") # the score, keys, the clock's last seconds, a new record
 const WARM := Color("#ffe6a8") # names: upgrades, enemies, headings
 const RED := Color("#ff5a4a") # danger: low fuel, a boss
@@ -769,7 +773,11 @@ func _top(w, delta: float) -> void:
 	clock.visible = night
 	clock_word.visible = night
 	clock.text = _clock(left)
-	if w.dawn_waits() and left <= 0.0: # the journey's last night waits for its boss
+	clock_word.text = CLIMB_WORD if w.travel else "새벽까지"
+	if w.travel: # the heart's climb at dawn: no clock runs on the road, it goes on at the next outpost
+		clock.text = CLIMB_TO if w.climb.leg < w.climb.stands.size() - 2 else CLIMB_LAST
+		left = Config.NIGHT.length
+	elif w.dawn_waits() and left <= 0.0: # the journey's last night waits for its boss
 		clock.text = "보스를 쓰러뜨려라"
 	var soon := left < DAWN_SOON_SECONDS
 	var second := int(ceilf(left))

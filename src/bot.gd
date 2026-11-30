@@ -159,6 +159,8 @@ static func _kite(w, p, foe, f: InputFrame) -> Vector2:
 	var d := away.length()
 	f.pressed["attack"] = true # pressed while a shot is under way, it does nothing
 	if d >= KITE:
+		if d > w.bolt_range(): # out of its embers' reach: closer first, or it would stand and shoot at nothing
+			return foe.pos
 		return p.pos if not p.carrying else w.torch
 	var home: Vector2 = (w.torch - p.pos).normalized() * KITE_HOME
 	return p.pos + ((away / maxf(d, 0.01)) + home).normalized() * (KITE - d + CLEAR_OF)

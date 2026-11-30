@@ -22,7 +22,7 @@ const PROCEDURAL := ["rubble", "ridge", "water", "fissure", "rampart"]
 ## Their colours, PALETTE keys: a ridge of rocks (top, body, foot, speck), deep water (bank, fill, ripple, glint),
 ## a fissure (lip, wall, glow, core), the castle's rampart (top, stone, mortar).
 const RIDGE := { "top": "t", "body": "T", "foot": "z", "speck": "t" }
-const WATER := { "bank": "J", "fill": "9", "ripple": "-", "glint": "~" }
+const WATER := { "bank": "J", "fill": "E", "ripple": "9", "glint": "~" }
 const FISSURE := { "lip": ">", "wall": "9", "glow": "6", "core": "X" }
 const RAMPART := { "top": "t", "stone": "T", "mortar": "z" }
 const RIM := 0.25 # how solid an obstacle's outline is out in the dark
@@ -132,9 +132,11 @@ func _build(w) -> void:
 		if look == "":
 			continue # a part of a kind drawn once, at its first part
 		var r: Rect2 = w.walls[i]
+		var kind: Dictionary = Config.TERRAIN.kinds.get(look, {})
+		if kind.has("parts"): # one of several walls (an arch's pillars): the whole kind, from where its first part lies
+			r = Rect2(r.position - kind.parts[0].position, kind.size)
 		var img := piece(look, r)
 		var at: Vector2 = r.position
-		var kind: Dictionary = Config.TERRAIN.kinds.get(look, {})
 		var whole := Rect2(at, Vector2(img.get_size()))
 		_pieces.append([ImageTexture.create_from_image(img), at, ImageTexture.create_from_image(rim(img)), whole])
 
@@ -216,7 +218,7 @@ static func water_image(r: Rect2) -> Image:
 				k = WATER.bank
 			elif h % 61 == 0:
 				k = WATER.glint
-			elif h % 7 == 0:
+			elif h % 4 == 0:
 				k = WATER.ripple
 			img.set_pixel(x, y, Sprites.PALETTE[k])
 	return img
@@ -236,9 +238,9 @@ static func fissure_image(r: Rect2) -> Image:
 			var k: String = FISSURE.wall
 			if j == 0 or j == across - 1:
 				k = FISSURE.lip if _hash(g, j) % 3 != 0 else FISSURE.wall
-			elif d < 0.8:
+			elif d < 1.2:
 				k = FISSURE.core
-			elif d < 2.0:
+			elif d < 3.0:
 				k = FISSURE.glow
 			img.set_pixel(j if long else i, i if long else j, Sprites.PALETTE[k])
 	return img

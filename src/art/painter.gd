@@ -530,8 +530,8 @@ func flare() -> float:
 
 ## How far the night has turned to day, 0 to 1. main.gd tints the sky and dims the lights with it.
 func daylight(w) -> float:
-	if w.phase == "pick" and w.time == 0.0:
-		return 1.0 # dusk: it is still day while the torch makes its offer for the night
+	if (w.phase == "pick" and w.time == 0.0) or w.travel:
+		return 1.0 # dusk: it is still day while the torch makes its offer for the night; and the climb's walk at dawn
 	return maxf(1.0 - smoothstep(0.0, DUSK_TIME, w.time), smoothstep(DAWN_FROM, 1.0, w.time / Config.NIGHT.length))
 
 
@@ -870,7 +870,7 @@ static func fuel_low(w) -> bool:
 
 
 func _night_bar(c: CanvasItem, w) -> void:
-	if w.phase != "night":
+	if w.phase != "night" or w.travel: # on the climb's road no clock runs
 		return
 	var share := clampf(w.time / Config.NIGHT.length, 0.0, 1.0)
 	c.draw_rect(NIGHT_BAR.grow(1.0), Sprites.PALETTE["k"])

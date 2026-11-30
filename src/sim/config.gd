@@ -686,7 +686,7 @@ const RUBBLE := { "around": 4.0, "there": 3.0, "skin": 0.5 }
 ## scatter (kind -> count, each placed keep_away from the torch, apart from the rest, edge in from the field),
 ## grove_scatter (the same, inside the grove).
 const TERRAIN := {
-	"grove_share": 0.75, "keep_away": 46.0, "apart": 26.0, "edge": 14.0, "tries": 30, "start": Vector2(0.0, 30.0),
+	"grove_share": 0.6, "keep_away": 46.0, "apart": 26.0, "edge": 14.0, "tries": 30, "start": Vector2(0.0, 30.0),
 	"kinds": {
 		"log": { "size": Vector2(38.0, 8.0), "turn": true },
 		"bush": { "size": Vector2(16.0, 10.0) },
@@ -702,7 +702,7 @@ const TERRAIN := {
 		"forest": [
 			{ "id": "glade", "torch": Vector2(240.0, 135.0), "jitter": Vector2(16.0, 10.0),
 				"scatter": { "log": 3, "bush": 4, "rock": 2 } },
-			{ "id": "edge", "torch": Vector2(185.0, 138.0), "jitter": Vector2(14.0, 10.0), "grove": Rect2(362.0, 8.0, 110.0, 254.0),
+			{ "id": "edge", "torch": Vector2(245.0, 138.0), "jitter": Vector2(12.0, 10.0), "grove": Rect2(352.0, 8.0, 120.0, 254.0),
 				"grove_scatter": { "bush": 5, "rock": 1 }, "scatter": { "log": 2, "bush": 2, "rock": 1 } },
 			{ "id": "ridge", "torch": Vector2(175.0, 135.0), "jitter": Vector2(12.0, 12.0),
 				"line": { "x": 335.0, "kind": "ridge", "width": 14.0, "gaps": 3, "gap": 34.0, "sway": 12.0 },
