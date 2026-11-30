@@ -94,6 +94,7 @@ static func run() -> Array:
 	for path in _files("res://src") + _files("res://tools"):
 		out.append_array(scan(path, FileAccess.get_file_as_string(path)))
 		out.append_array(broken(path))
+	out.append_array(art())
 	return out
 
 
@@ -122,4 +123,173 @@ static func selftest() -> Array:
 			fails.append("[%s] accepted a check-ok without a reason" % rule.id)
 	if scan("res://src/sim/x.gd", "extends Object").filter(func(v): return v.contains("[S1]")).is_empty():
 		fails.append("[S1] missed a sim file that is not RefCounted")
+	fails.append_array(art_selftest())
+	return fails
+
+
+## Art rules over the sprite grids (A5, A6, A7; docs/PRINCIPLES.md). Top-down, the ground is what the eye should slide
+## over and the things that act are what it should land on, so the two get opposite budgets of value (luma, the
+## brightness Color.get_luminance() reads): a thing on the ground stays within DECOR_BUDGET of its ground, and an
+## actor's body stands at least ACTOR_SEPARATION away from every ground colour, so no decoration is ever as far from
+## the ground as an actor must be. Each rule has a planted bad grid and a clean one that art_selftest() runs (G4).
+const Sprites := preload("res://src/art/sprites.gd")
+const Looks := preload("res://src/art/looks.gd")
+const Painter := preload("res://src/art/painter.gd")
+const Config := preload("res://src/sim/config.gd")
+const OUTLINE := "k" # the one outline colour, one pixel thick, that every actor wears
+const OUTLINE_EDGE := 0.7 # A5: at least this share of an actor's silhouette edge is OUTLINE
+const DECOR_BUDGET := 0.10 # A6: no pixel of a thing on the ground is further from its ground's luma than this
+const ACTOR_SEPARATION := 0.14 # A7: an actor's body colour is at least this far from every ground colour's luma
+const PICKUPS := ["log", "berry"] # things on the ground that matter: they are drawn as actors
+const ART_RULES := {
+	"A5": { "msg": "An actor's silhouette is not outlined in the shared outline colour.",
+		"fix": "Draw its edge pixels with 'k' (PALETTE's outline), one pixel thick, like every other actor.",
+		"bad": ["KKK", "KgK", "KKK"], "good": ["kkk", "kgk", "kkk"] },
+	"A6": { "msg": "A thing lying on walkable ground stands out from it.",
+		"fix": "Use no outline ('k') and colours close to the ground in value (keys like '2', '3', '4', '[', '{'), or make it an actor.",
+		"bad": [["k4k"], ["2W2"]], "good": ["242", ".3."] },
+	"A7": { "msg": "An actor's body is about as bright as a ground it stands on, so it sinks into it.",
+		"fix": "Make its most used colour (outline aside) clearly lighter or darker, or give it a key of its own; do not darken the ground's walkable colours toward it.",
+		"bad": ["kkkk", "k22k", "kkkk"], "good": ["kkkk", "kggk", "kkkk"] },
+}
+
+
+static func luma(c: Color) -> float:
+	return c.get_luminance()
+
+
+## The colours the selftest paints its planted grids with, and their ground: fixed here, so retuning PALETTE never
+## turns a planted case good or bad.
+const TEST_GROUND := Color("#253f2d")
+const TEST_PALETTE := { "k": Color("#1a1423"), "K": Color("#3a3350"), "g": Color("#9fdc55"), "W": Color("#ffffff"),
+	"2": Color("#2a4431"), "3": Color("#1c3024"), "4": Color("#2f4e37") }
+
+
+## The colour each character of a grid is painted with: the palette, or a tier's map over it ({} for none).
+static func _colour(key: String, tier: Dictionary, palette: Dictionary = Sprites.PALETTE) -> Color:
+	return Color(tier[key]) if tier.has(key) else palette[key]
+
+
+## Every sprite that acts or matters on the field: each character's frames, each enemy kind's (bosses and decoys
+## included) at every tier, and the pickups.
+static func actors() -> Array:
+	var out := []
+	for id in Looks.CHARACTERS:
+		for f in Looks.CHARACTER_FRAMES:
+			out.append(f % Looks.CHARACTERS[id].sprite)
+	for kind in Config.ENEMY_TYPES.keys() + Looks.DECOYS.values():
+		for f in Looks.FRAMES:
+			out.append(f % kind)
+	return out + Sprites.tier_names() + PICKUPS
+
+
+## The walkable ground of each place (Painter.LOOKS): its colour, its clearing's earth, its bogs' mud.
+static func grounds() -> Dictionary:
+	var out := {}
+	for id in Painter.LOOKS:
+		var look: Dictionary = Painter.LOOKS[id]
+		out["%s ground" % id] = look.ground
+		out["%s clearing" % id] = Sprites.PALETTE[look.dirt[2]]
+		if look.has("bog"):
+			out["%s bog" % id] = Sprites.PALETTE[look.bog.fill]
+	return out
+
+
+## A5: how much of the silhouette's edge (a drawn pixel next to an empty one or the grid's border) is the outline.
+static func outline_problems(sprite: String, grid: Array) -> Array:
+	var edge := 0
+	var outlined := 0
+	for y in grid.size():
+		for x in grid[y].length():
+			if grid[y][x] == "." or grid[y][x] == "_":
+				continue
+			for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var at: Vector2i = Vector2i(x, y) + d
+				if at.y < 0 or at.y >= grid.size() or at.x < 0 or at.x >= grid[at.y].length() or grid[at.y][at.x] in [".", "_"]:
+					edge += 1
+					if grid[y][x] == OUTLINE:
+						outlined += 1
+					break
+	if edge > 0 and float(outlined) / edge >= OUTLINE_EDGE:
+		return []
+	return ["%s [A5] %s %d%% of its edge is '%s', at least %d%% must be. Fix: %s" % [sprite, ART_RULES.A5.msg,
+		roundi(100.0 * outlined / maxi(edge, 1)), OUTLINE, roundi(100.0 * OUTLINE_EDGE), ART_RULES.A5.fix]]
+
+
+## A6: a thing on the ground uses no outline and no colour further than DECOR_BUDGET from its ground's luma.
+static func decor_problems(sprite: String, grid: Array, ground: Color, where: String, palette: Dictionary = Sprites.PALETTE) -> Array:
+	var worst := ""
+	var worst_by := 0.0
+	for row in grid:
+		for key in row:
+			if key == "." or key == "_":
+				continue
+			var by: float = 1.0 if key == OUTLINE else absf(luma(palette[key]) - luma(ground))
+			if by > worst_by:
+				worst = key
+				worst_by = by
+	if worst_by <= DECOR_BUDGET:
+		return []
+	var why := "it uses the outline '%s'" % OUTLINE if worst == OUTLINE else "'%s' is %.2f from the %s in luma, at most %.2f may be" % [worst, worst_by, where, DECOR_BUDGET]
+	return ["%s [A6] %s %s. Fix: %s" % [sprite, ART_RULES.A6.msg, why, ART_RULES.A6.fix]]
+
+
+## A7: the most used colour of an actor, outline aside, against each ground colour.
+static func body_problems(sprite: String, grid: Array, tier: Dictionary, ground_colours: Dictionary, palette: Dictionary = Sprites.PALETTE) -> Array:
+	var count := {}
+	for row in grid:
+		for key in row:
+			if not key in [".", "_", OUTLINE]:
+				count[key] = count.get(key, 0) + 1
+	var body := ""
+	for key in count:
+		if body == "" or count[key] > count[body]:
+			body = key
+	if body == "":
+		return []
+	var out := []
+	for where in ground_colours:
+		var by := absf(luma(_colour(body, tier, palette)) - luma(ground_colours[where]))
+		if by < ACTOR_SEPARATION:
+			out.append("%s [A7] %s Its body '%s' is %.2f from the %s in luma, at least %.2f must be. Fix: %s" % [sprite,
+				ART_RULES.A7.msg, body, by, where, ACTOR_SEPARATION, ART_RULES.A7.fix])
+	return out
+
+
+## A5, A6 and A7 over the game's sprites.
+static func art() -> Array:
+	var out := []
+	var ground_colours := grounds()
+	for sprite in actors():
+		if not Sprites.names().has(sprite.get_slice("~", 0)):
+			continue # not drawn: A2 says so
+		var grid := Sprites.rows(sprite)
+		out.append_array(outline_problems(sprite, grid))
+		out.append_array(body_problems(sprite, grid, Sprites.tier_colours(sprite), ground_colours))
+	for id in Painter.LOOKS:
+		var look: Dictionary = Painter.LOOKS[id]
+		for s in look.scenery:
+			out.append_array(decor_problems(s[0], Sprites.rows(s[0]), look.ground, "%s ground" % id))
+		out.append_array(decor_problems("%s clearing" % id, [look.dirt], look.ground, "%s ground" % id))
+	return out
+
+
+## The art rules check themselves (G4) on their planted grids, in TEST_PALETTE on TEST_GROUND.
+static func art_selftest() -> Array:
+	var fails := []
+	var ground := TEST_GROUND
+	var ground_colours := { "test ground": ground }
+	if outline_problems("bad", ART_RULES.A5.bad).is_empty():
+		fails.append("[A5] missed an actor outlined in another colour")
+	if not outline_problems("good", ART_RULES.A5.good).is_empty():
+		fails.append("[A5] flagged an outlined actor")
+	for bad in ART_RULES.A6.bad:
+		if decor_problems("bad", bad, ground, "test ground", TEST_PALETTE).is_empty():
+			fails.append("[A6] missed a loud thing on the ground: %s" % [bad])
+	if not decor_problems("good", ART_RULES.A6.good, ground, "test ground", TEST_PALETTE).is_empty():
+		fails.append("[A6] flagged a quiet thing on the ground")
+	if body_problems("bad", ART_RULES.A7.bad, {}, ground_colours, TEST_PALETTE).is_empty():
+		fails.append("[A7] missed an actor as bright as its ground")
+	if not body_problems("good", ART_RULES.A7.good, {}, ground_colours, TEST_PALETTE).is_empty():
+		fails.append("[A7] flagged an actor that stands out from its ground")
 	return fails
