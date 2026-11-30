@@ -22,6 +22,8 @@ const Camp := preload("res://src/camp.gd")
 const Ui := preload("res://src/ui.gd")
 const Painter := preload("res://src/art/painter.gd")
 const Touch := preload("res://src/touch.gd")
+const Frame := preload("res://src/frame.gd")
+const LayoutTest := preload("res://tools/layout_test.gd")
 
 const FILE := "user://online_test.json"
 const META := "user://online_test_meta.json"
@@ -475,15 +477,15 @@ static func _ways_in() -> Array:
 	_expect(out, "the map's button", [_tap(j, Journey.BOARD.get_center()), j.open], [Journey.TO_BOARD, false])
 	j.show("forest", {})
 	j.frame(Journey.WAIT)
-	j.key(KEY_LEFT)
-	j.key(KEY_LEFT)
-	j.key(KEY_LEFT)
-	_expect(out, "← past the camp, then Enter", [j.on_board, j.key(KEY_ENTER)], [true, Journey.TO_BOARD])
-	j.show("camp", {})
+	for i in Journey.ids().size():
+		j.key(KEY_RIGHT)
+	_expect(out, "→ past the endless night, then Enter", [j.on_board, j.key(KEY_ENTER)], [true, Journey.TO_BOARD])
+	j.show("endless", {})
 	j.frame(Journey.WAIT)
-	j.key(KEY_LEFT)
 	j.key(KEY_RIGHT)
-	_expect(out, "→ comes off it", [j.on_board, j.focus], [false, 0])
+	j.key(KEY_LEFT)
+	_expect(out, "← comes off it", [j.on_board, j.focus], [false, Journey.ids().size() - 1])
+	_expect(out, "the leaderboard's button is in the same place on the map and in the camp, the last of the line of buttons", [Journey.BOARD, Camp.BOARD], [Frame.right_button(0), Frame.right_button(0)])
 	var view := Rect2(Vector2.ZERO, Touch.VIEW)
 	var spots := { "board": Journey.BOARD, "go": Journey.GO, "less": Journey.LESS, "more": Journey.MORE }
 	for i in Journey.ids().size():
@@ -496,9 +498,11 @@ static func _ways_in() -> Array:
 	for i in c.items().size() + 1:
 		c.key(KEY_DOWN)
 	c.key(KEY_RIGHT)
-	_expect(out, "→ from the camp's back button, then Enter", [c.on_board, c.key(KEY_ENTER)], [true, Camp.TO_BOARD])
+	c.key(KEY_RIGHT)
+	_expect(out, "→ → from the camp's back button (past the equipment's), then Enter", [c.on_board, c.key(KEY_ENTER)], [true, Camp.TO_BOARD])
 	c.key(KEY_LEFT)
-	_expect(out, "← back to the back button", [c.on_board, c.key(KEY_ENTER)], [false, Camp.LEAVE])
+	c.key(KEY_LEFT)
+	_expect(out, "← ← back to the back button", [c.on_board, c.on_gear, c.key(KEY_ENTER)], [false, false, Camp.LEAVE])
 	var camp_spots := { "board": Camp.BOARD, "gear": Camp.GEAR, "back": Camp.BACK, "up": Camp.PAGE_UP, "down": Camp.PAGE_DOWN }
 	for i in Camp.tabs().size():
 		camp_spots["tab %d" % i] = Camp.tab_rect(i)
@@ -522,7 +526,7 @@ static func _spots(where: String, spots: Dictionary, pad: float, inside: Rect2) 
 	return out
 
 
-## The real view: every row holds a name of 12 wide characters, the biggest score and "클리어"; the tabs, the buttons
+## The real view: every row holds a name of 12 wide characters, the biggest score and BoardView.CLEARED; the tabs, the buttons
 ## (both words of the setting) and each box hold their words; names the font lacks show "?"; what is typed is kept
 ## to the font (a name) or to a code's letters.
 static func _words() -> Array:
@@ -577,11 +581,16 @@ static func _words() -> Array:
 			var need: Vector2 = v.buttons[id].get_combined_minimum_size()
 			if need.x > BoardScreen.button_rect(id).size.x or need.y > BoardScreen.button_rect(id).size.y:
 				out.append("online: the %s button needs %s" % [id, need])
-	var top_line: float = v.hint.get_combined_minimum_size().x + v.hint.position.x
 	s.status = Online.SWITCHED_OFF
 	ui.frame(w, 0.1)
-	if top_line > v.status.position.x + v.status.size.x - v.status.get_combined_minimum_size().x or v.title.position.x + v.title.get_combined_minimum_size().x > v.hint.position.x:
-		out.append("online: the title, the keys and the status overlap on the top line")
+	if v.title.position.x + v.title.get_combined_minimum_size().x > v.status.position.x + v.status.size.x - v.status.get_combined_minimum_size().x:
+		out.append("online: the title and the status overlap on the top line")
+	for touching in [false, true]:
+		ui.touch = touching
+		ui.frame(w, 0.1)
+		if v.hint.position != Frame.HINT.position or v.hint.get_combined_minimum_size().x > Frame.HINT.size.x:
+			out.append("online: the line of keys is not on the frame's last line, or is wider than it: %s" % v.hint.text)
+	ui.touch = false
 	for state in ["loading", "offline"]:
 		s.boards[BoardScreen.ENDLESS].state = state
 		ui.frame(w, 0.1)
@@ -604,6 +613,9 @@ static func _words() -> Array:
 			var room: float = (BoardScreen.FIELD.position.y if which == "name" or which == "code" else BoardScreen.YES.position.y - 16.0) - BoardScreen.BOX.position.y
 			if need.x > BoardScreen.BOX.size.x or need.y > room:
 				out.append("online: the %s box needs %s, %s high above its field or buttons" % [which, need, room])
+			var keys := LayoutTest.text_rect(v.box_hint)
+			if v.box_hint.visible == touching or v.box_hint.text == "" or (not touching and (not BoardScreen.BOX.encloses(keys) or keys.position.y < BoardScreen.YES.end.y)):
+				out.append("online: the %s box's line of keys is not under its buttons inside the box (hidden on a phone): \"%s\" %s" % [which, v.box_hint.text, keys])
 			if v.box_note.get_combined_minimum_size().x > BoardScreen.BOX.size.x:
 				out.append("online: the %s box's note is wider than the box" % which)
 			for id in BoardScreen.box_buttons(which):

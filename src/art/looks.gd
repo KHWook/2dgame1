@@ -55,24 +55,24 @@ const DECOYS := { "shade_lord": "shade_decoy" }
 ## {who} in a line is the keeper being played (say()), never a name written out.
 const HINTS := {
 	"slime": "슬라임: 횃불에 붙어 불을 덮는다",
-	"bat": "박쥐: {who}를 쫓아온다, 빛 밖에서는 더 빠르다",
+	"bat": "박쥐: {who}를 쫓는다. 빛 밖에서 더 빠르다",
 	"thief": "도둑 비버: 장작을 물고 달아난다",
-	"shade": "그림자: 횃불 빛 안에서만 벨 수 있다",
+	"shade": "그림자: 빛 안에서만 벨 수 있다",
 	"big_slime": "큰 슬라임: 죽으면 둘로 갈라진다",
-	"boar": "멧돼지: 멈춰 붉은 띠가 깔리면 곧장 돌진한다, 띠 밖으로 비켜라. 돌진 뒤 어지러울 때 베라",
-	"moth": "불나방: 불꽃에 뛰어들어 연료를 태워 없앤다. 횃불에 닿기 전에 베어라",
-	"spitter": "독 두꺼비: 멀찍이 서서 몸을 부풀리고 점선을 따라 독을 뱉는다. 옆으로 비키거나 다가가 베어라",
-	"drummer": "북 도깨비: 빛 가장자리에서 북을 쳐 둘레의 적을 빠르게 한다. 불을 떠나 먼저 베어라",
-	"boar_chief": "멧돼지 대장: 긴 띠를 깔고 세 번 내리 돌진한다, 띠 밖으로 비켜라. 숨을 몰아쉴 때 베라",
-	"poison_slime": "독 슬라임: {who}를 쫓는다. 맞거나 죽은 자리의 독 웅덩이를 밟으면 느려진다",
-	"slime_king": "슬라임 왕: 가까이 가면 뛰어올라 덮친다, 빨간 원 밖으로 피하라",
-	"shade_lord": "그림자 군주: 어둠 속을 돌다 횃불로 달려든다, 빛 안에 있을 때 베라. 왕관이 없고 눈이 흐린 분신은 가짜다",
-	"archer": "해골 궁수: 물러나며 점선을 따라 화살을 쏜다. 멀면 횃불을 쏜다. 벽 뒤에 숨어라",
-	"shieldman": "방패병: 앞의 칼과 도끼를 막는다(불씨는 넘는다). 옆·뒤로 돌거나 밀친 뒤 베라",
-	"gargoyle": "돌 석상: {who}가 바라보면 멈추고, 등을 돌리면 횃불로 기어간다",
-	"leech": "어둠 거머리: {who}에게 달라붙어 발을 무겁게 하고 곧 문다. 베어서 떼어 내라",
-	"night_lord": "밤의 군주: 바닥에 표시된 곳을 피하라. 화로에 장작을 넣어 불을 밝히면 휘청인다",
-	"berry": "열매: 다쳤을 때 밟으면 체력이 회복된다",
+	"boar": "멧돼지: 붉은 띠를 따라 돌진한다. 띠를 비키고, 어지러울 때 베어라",
+	"moth": "불나방: 횃불에 뛰어들어 연료를 태운다. 닿기 전에 베어라",
+	"spitter": "독 두꺼비: 점선을 따라 독을 뱉는다. 비키거나 다가가 베어라",
+	"drummer": "북 도깨비: 북을 쳐 둘레의 적을 빠르게 한다. 먼저 베어라",
+	"boar_chief": "멧돼지 대장: 세 번 내리 돌진한다. 띠를 비키고, 숨을 몰아쉴 때 베어라",
+	"poison_slime": "독 슬라임: {who}를 쫓는다. 남긴 독 웅덩이를 밟으면 느려진다",
+	"slime_king": "슬라임 왕: 뛰어올라 덮친다. 빨간 원 밖으로 피하라",
+	"shade_lord": "그림자 군주: 빛 안에 들어올 때 베어라. 왕관 없는 분신은 가짜다",
+	"archer": "해골 궁수: 점선을 따라 화살을 쏜다. 멀면 횃불을 쏜다. 벽 뒤에 숨어라",
+	"shieldman": "방패병: 앞의 칼과 도끼를 막는다(불씨는 넘는다). 옆·뒤에서 베어라",
+	"gargoyle": "돌 석상: {who}가 보면 멈추고, 등을 돌리면 횃불로 간다",
+	"leech": "어둠 거머리: 달라붙어 느리게 하고 곧 문다. 베어서 떼어 내라",
+	"night_lord": "밤의 군주: 바닥의 표시를 피하라. 화로에 장작을 넣으면 휘청인다",
+	"berry": "열매: 다쳤을 때 밟으면 체력을 회복한다",
 }
 
 ## The stronger tiers of each regular kind (Config.TIERS, coloured by TIERS in src/art/sprites.gd): their names,
@@ -98,7 +98,7 @@ const TIER_HINTS := ["더 튼튼하고 빠르다", "훨씬 튼튼하고 빠르�
 ## The two sides an upgrade can be on (its row's side in Config.UPGRADES), in the order the HUD, the pause screen
 ## and the end screen group them: the torch and its fire, then the keeper. Order within a group is the order taken.
 const SIDES := ["torch", "keeper"]
-const SIDE_NAMES := { "torch": "횃불의 힘", "keeper": "{who}의 힘" }
+const SIDE_NAMES := { "torch": "횃불의 힘", "keeper": "{who}의 힘" } # one word for what a run picks up: 힘 (docs/DECISIONS.md)
 
 ## How each character (Config.CHARACTERS) looks. sprite: the prefix of its pictures, each drawn as <sprite>_<down,
 ## up, side>_<a,b> walking, _lift_<a,b> with logs overhead, _atk while it attacks, and <sprite>_dead (CHARACTER_FRAMES).

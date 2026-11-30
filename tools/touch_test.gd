@@ -9,6 +9,7 @@ extends RefCounted
 
 const GearTest := preload("res://tools/gear_test.gd")
 const LayoutTest := preload("res://tools/layout_test.gd")
+const Frame := preload("res://src/frame.gd")
 const Touch := preload("res://src/touch.gd")
 const Config := preload("res://src/sim/config.gd")
 const World := preload("res://src/sim/world.gd")
@@ -113,8 +114,8 @@ static func _locked_cards() -> Array:
 	var r: Rect2 = Chooser.LONG
 	if not Rect2(Vector2.ZERO, Touch.VIEW).encloses(r.grow(Chooser.PAD)) or r.size.x < 40.0 or r.size.y < 16.0:
 		out.append("the long night's button is off the screen or smaller than a thumb: %s" % r)
-	if r.position.y < Chooser.TOP + Chooser.CARD.y + 18.0 or range(ids.size()).any(func(i): return Chooser.rect(i).grow(Chooser.PAD).intersects(r.grow(Chooser.PAD))):
-		out.append("the long night's button lies over the cards or the line of keys under them: %s" % r)
+	if r != Frame.right_button(0) or r.intersects(Frame.HINT) or range(ids.size()).any(func(i): return Chooser.rect(i).grow(Chooser.PAD).intersects(r.grow(Chooser.PAD))):
+		out.append("the long night's button is not the last of the frame's line of buttons, clear of the cards and the line of keys: %s" % r)
 	if Chooser.PICK_KEYS.has(Chooser.LONG_KEY) or Chooser.START_KEYS.has(Chooser.LONG_KEY) or Chooser.NEXT_KEYS.has(Chooser.LONG_KEY) or Chooser.BACK_KEYS.has(Chooser.LONG_KEY):
 		out.append("the long night's key is also one of the choosing screen's other keys")
 	return out
@@ -268,9 +269,13 @@ static func _end_boxes() -> Array:
 					out.append("a tap in the middle of %s's %s button gives %s" % [what, action, got])
 			t.free()
 			var said := [ui.first_words.text, ui.second_words.text]
-			var words := [Ui.GO_ON_TOUCH if touching else Ui.GO_ON_KEYS, Ui.NEW_TOUCH if touching else Ui.NEW_KEYS] if win else [Ui.AGAIN_TOUCH if touching else Ui.AGAIN_KEYS, Ui.RETRY_TOUCH if touching else Ui.RETRY_KEYS]
+			var words := [Ui.GO_ON, Ui.NEW] if win else [Ui.AGAIN, Ui.RETRY]
 			if said != words:
 				out.append("%s's buttons say %s, not %s" % [what, said, words])
+			# no button names its key: the keys are on the line under the buttons, which a phone does not show
+			var keys: String = Ui.WIN_KEYS if win else Ui.END_KEYS
+			if ui.end_keys.visible == touching or ui.end_keys.text != keys or (not touching and not inside.encloses(LayoutTest.text_rect(ui.end_keys))):
+				out.append("%s's line of keys is not \"%s\" under its buttons (hidden on a phone): \"%s\", shown %s" % [what, keys, ui.end_keys.text, ui.end_keys.visible])
 			var looks := [] # over a second of frames: how solid each button and its words are
 			for i in 10:
 				ui.frame(w, 0.1)
@@ -322,8 +327,9 @@ static func _end_boxes() -> Array:
 	return out
 
 
-## Every row of the camp holds its words, on every tab and page, at every level an item can be at (what its next
-## level does, "다음:" before it; its last, " · 최대" after it), and locked (a character not open, a region not cleared).
+## Every row of the camp holds its words, on every tab and page, at every level an item can be at (Ui.camp_words:
+## what its next level does after "다음:", with what it does now before that where there is room; its last after
+## "최대:"), and locked (a character not open, a region not cleared). Every level's line says which it is.
 static func _camp_words(ui, w, records) -> Array:
 	var out := []
 	var file := "user://meta_touch_test.json"
@@ -360,6 +366,9 @@ static func _camp_words(ui, w, records) -> Array:
 						var need: Vector2 = r.frame.get_combined_minimum_size()
 						if r.frame.visible and (need.x > Camp.ROW.x or need.y > Camp.ROW.y):
 							out.append("the camp's row for %s (level %d) does not hold its words: it needs %s of %s (%s)" % [ui.camp.shown()[i], n, need, Camp.ROW, r.text.text])
+						var open_row: bool = r.frame.visible and not r.text.text.begins_with(Ui.CAMP_LOCKED_ROW.left(3))
+						if open_row and not (r.text.text.begins_with(Ui.CAMP_NEXT.left(3)) or r.text.text.begins_with(Ui.CAMP_NOW_NEXT.left(3)) or r.text.text.begins_with(Ui.CAMP_MOST.left(3))):
+							out.append("the camp's row for %s (level %d) does not say whether its line is now, next or the most: %s" % [ui.camp.shown()[i], n, r.text.text])
 	ui.camping = false
 	ui.frame(w, 0.1)
 	DirAccess.remove_absolute(file)
@@ -1084,12 +1093,16 @@ static func _journey() -> Array:
 	j.show("camp", {})
 	j.frame(Journey.WAIT)
 	j.key(KEY_LEFT)
-	if j.focus != 0:
+	if j.focus != 0 or j.on_board:
 		out.append("← past the first node moves the focus")
-	for i in ids.size() + 2:
+	for i in ids.size() - 1:
 		j.key(KEY_RIGHT)
-	if j.focus != ids.size() - 1 or j.key(KEY_SPACE) != ids[-1]:
-		out.append("→ does not walk to the last node, or Space does not take it")
+	if j.focus != ids.size() - 1 or j.on_board:
+		out.append("→ does not walk to the last node")
+	j.key(KEY_RIGHT) # past it: the leaderboard's button, at the right end of the line of buttons
+	j.key(KEY_LEFT)
+	if j.on_board or j.focus != ids.size() - 1 or j.key(KEY_SPACE) != ids[-1]:
+		out.append("← does not come back from the leaderboard's button to the last node, or Space does not take it")
 	var screen := Rect2(Vector2.ZERO, Touch.VIEW)
 	for i in ids.size():
 		var r: Rect2 = Journey.node_rect(i)

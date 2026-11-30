@@ -51,7 +51,7 @@ const REST := 0.8 # seconds after the end before a tap restarts, so a thumb stil
 ## Integer scaling keeps every pixel the same size, but on some phones it leaves the field small inside wide borders
 ## (1280x720: 2x of 2.67x fits). Below this share of the size that would fit, scale by a fraction instead.
 const WHOLE_ENOUGH := 0.85
-const ROTATE := "가로로 돌려 주세요"
+const ROTATE := "가로로 돌려라"
 ## The start screen's controls page (src/guide.gd) shows the stick and the buttons where they really are, named.
 const DEMO_STICK := Vector2(46.0, 230.0) # the stick appears wherever the thumb lands; the page draws it here
 const DEMO_PUSH := Vector2(9.0, -5.0) # its knob, pushed a little

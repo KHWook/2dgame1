@@ -40,6 +40,44 @@ const RULES := [
 		"msg": "A comment that excuses a shortcut.", "fix": "Fix the cause, or record the tradeoff in docs/DECISIONS.md and add a check.",
 		"bad": "x += 1 # workaround for the jitter", "good": "x += 1",
 	},
+	# T1-T5: the words on screen (docs/PRINCIPLES.md, T; the table of old and new words is in docs/DECISIONS.md). The
+	# same thing was written three ways on one screen ("Lv.2", "2단계", "+3"), so the losing forms are banned here.
+	# They are looked for in every line of src/, comments too: a comment that quotes the game quotes it as it is.
+	{
+		"id": "T1", "where": "^res://src/", "except": "",
+		"re": "Lv\\.",
+		"msg": "A level written \"Lv.N\".",
+		"fix": "An upgrade's or a camp item's level is \"N단계\" (Ui.LEVEL, Ui.TAG_LEVEL); only equipment is \"+N\" (GearView.LEVEL).",
+		"bad": "name.text = u.name + \" Lv.%d\" % level", "good": "name.text = u.name + Ui.LEVEL % level",
+	},
+	{
+		"id": "T2", "where": "^res://src/", "except": "",
+		"re": "(세요|[습합입됩줍옵겁]니다|[어아해에예네]요)[\\s.!?,)\"]",
+		"msg": "Words to the player in another speech level than the rest.",
+		"fix": "해라체 everywhere: \"골라라\", \"적어라\", \"돌려라\", \"…한다\".",
+		"bad": "const ROTATE := \"가로로 돌려 주세요\"", "good": "const ROTATE := \"가로로 돌려라\"",
+	},
+	{
+		"id": "T3", "where": "^res://src/", "except": "",
+		"re": "클리어|켜짐|꺼짐|입음|입기|입지 않|같은 것|같은 장비|캐릭터|덮는 힘|숙련%d|숙련\\d|조각 %d개|◀ 지도|닫기|베라[\\s.,\"]|[A-Za-z] / [A-Za-z]+ [가-힣]",
+		"msg": "A word the game says another way: one meaning, one word.",
+		"fix": "완료 (not 클리어); a setting is 켬/끔, the torch's time \"남은 불\"; equipment is 착용; a second one is 여분; who keeps the torch is 지기; \"불 덮기\"; \"숙련 N\" and \"불씨 조각 N\" (Ui.MASTERY, Ui.SHARDS); every way back is 돌아가기 (Ui.BACK_WORD); 베어라; a line of keys joins one act's keys with a space and the pairs with \" · \" (Ui.HINT_GAP).",
+		"bad": "const CLEARED := \"클리어\"", "good": "const CLEARED := \"완료\"",
+	},
+	{
+		"id": "T4", "where": "^res://src/", "except": "^res://src/gear_(view|screen)\\.gd$",
+		"re": "강화",
+		"msg": "\"강화\" outside the equipment screen: it means raising an item (+N) and nothing else.",
+		"fix": "What a run picks up is 힘 (\"새 힘\", \"횃불의 힘\", \"지기의 힘\"); what the camp sells is 단련.",
+		"bad": "held_head.text = \"고른 강화\"", "good": "held_head.text = \"고른 힘\"",
+	},
+	{
+		"id": "T5", "where": "^res://src/", "except": "",
+		"re": "단단한 몸|마른 불쏘시개|먼 불꽃|큰 불꽃|바싹 마른 나무|가벼운 장작|수호의 불씨|불씨 줍기|첫 불씨|불씨 도끼|불씨 옮기기|마른 장작 하나|빨리 걷|걷는 빠르기|간격이 \\d+% 짧|천천히 탄다|밀쳐 내|체력을? \\d+을? (더 )?채",
+		"msg": "A name that was renamed because it read as another's twin, or a number said the long way.",
+		"fix": "The names are in docs/DECISIONS.md's table (밥심, 미리 지핀 불, 멀리 쏘기, 번지는 불, ...). Numbers are a noun and a signed amount: \"걷기 +N%\", \"베기 간격 -N%\", \"연료 소모 -N%\", \"체력 N 회복\", \"밀친다\".",
+		"bad": "\"text\": \"빈손으로 걷는 빠르기 +2%\"", "good": "\"text\": \"빈손 걷기 +2%\"",
+	},
 ]
 
 ## File rule S1: every simulation file declares itself pure data.
