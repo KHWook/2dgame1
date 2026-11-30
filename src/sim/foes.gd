@@ -5,7 +5,7 @@
 ## for warn seconds along a line fixed at the keeper, or at the torch while the keeper is further than torch_from, and
 ## looses an arrow (World.arrows) that flies speed pixels a second for reach: it hurts the keeper it touches, knocks
 ## fuel out of the torch it reaches, breaks on a wall and under a blow.
-## shieldman (shield): its shield faces where it turns to, turn radians a second toward the keeper at most, so the
+## shieldman (shield): it hurts only with its bash (its row is harmless to touch). Its shield faces where it turns to, turn radians a second toward the keeper at most, so the
 ## keeper can circle round it. A blow (or an ember, a spark) that comes from within its front, where the cosine to the
 ## shield's facing is above arc, is blocked ("blocked" event). Every every seconds with the keeper within range it
 ## braces for warn seconds, then bashes dist pixels along its line at speed, and stands open for open seconds after:
@@ -92,8 +92,10 @@ static func shield(e, w) -> void:
 			if e.move_t <= 0.0:
 				e.move = "bash"
 				e.move_t = S.dist / S.speed
-		"bash":
+		"bash": # only its bash hurts: pressing against its shield does not
 			e.move_t -= Config.STEP
+			if e.touches(p):
+				p.hurt(e.pos)
 			if e.move_t <= 0.0:
 				e.move = "open"
 				e.move_t = S.open

@@ -1581,7 +1581,7 @@ func _free_spot(keep_away: float):
 	var f := Config.FIELD.grow(-8.0)
 	for i in Config.SPOT_TRIES:
 		var p := Vector2(rng.range_f(f.position.x, f.end.x), rng.range_f(f.position.y, f.end.y))
-		if p.distance_to(T.pos) >= keep_away and (walls.is_empty() or not Realm.in_wall(walls, p, Config.RUBBLE.around)) and braziers.all(func(b): return p.distance_to(b.pos) >= Config.FINALE.brazier.reach * 2.0):
+		if p.distance_to(T.pos) >= keep_away and (walls.is_empty() or not Realm.in_wall(walls, p, Config.PLAYER.radius + Config.RUBBLE.around)) and braziers.all(func(b): return p.distance_to(b.pos) >= Config.FINALE.brazier.reach * 2.0): # where the keeper can reach it from any side
 			return p
 	return null
 

@@ -4,7 +4,8 @@
 ## the ground for its warn seconds before it lands, and the marks are the very shapes that hurt (slam_hits,
 ## sweep_hits, band_hits: src/art/boss_painter.gd draws them, the bot steps out of them). Below each share of its
 ## hp in REIGN.phases a new phase begins with a roar. After a charge, and whenever a brazier is lit
-## (Realm.feed_brazier), it stands staggered and blows do FINALE.stagger_mult.
+## (Realm.feed_brazier), it stands staggered and blows do FINALE.stagger_mult. Its body hurts nothing to touch (its
+## row is harmless) except while it charges: only what it marks hurts.
 ## e.move: "intro", "roar", "" (walking), "slam", "sweep", "slam_sweep", "charge_warn", "charge", "stagger",
 ## "summon", "drain" (the wave gathering), "wave" (it rolls out), "snuff". e.act is the pattern drawn last.
 extends RefCounted
@@ -61,6 +62,8 @@ static func step(e, w) -> void:
 					stagger(e, w, R.charge.stagger)
 			else:
 				e.vel = e.aim * R.charge.speed
+			if e.touches(p): # only its marks hurt: its body only while it charges along its band
+				p.hurt(e.pos)
 		"drain":
 			e.move_t -= Config.STEP
 			if e.move_t <= 0.0:

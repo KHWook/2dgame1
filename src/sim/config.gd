@@ -278,16 +278,16 @@ const ENEMY_TYPES := {
 		"drum": { "gap": 10.0, "beat": 0.5, "radius": 64.0, "speed_mult": 1.3 } },
 	"poison_slime": { "hp": 2, "speed": 14.0, "radius": 7.0, "target": "player", "poison": true },
 	"archer": { "hp": 2, "speed": 22.0, "radius": 6.0, "target": "player",
-		"bow": { "near": 62.0, "far": 104.0, "flee": 1.2, "every": 2.4, "warn": 0.7, "speed": 92.0, "reach": 180.0, "radius": 2.0,
-			"torch_from": 140.0, "fuel": 4.0 } },
-	"shieldman": { "hp": 3, "speed": 17.0, "radius": 7.0, "target": "player", "heavy": 0.5,
-		"shield": { "arc": 0.3, "turn": 2.0, "every": 3.6, "range": 42.0, "warn": 0.6, "speed": 150.0, "dist": 36.0, "open": 1.5 } },
-	"gargoyle": { "hp": 3, "speed": 34.0, "radius": 7.0, "target": "torch", "smother": 1.5,
+		"bow": { "near": 56.0, "far": 100.0, "flee": 1.2, "every": 3.2, "warn": 0.8, "speed": 92.0, "reach": 180.0, "radius": 2.0,
+			"torch_from": 160.0, "fuel": 3.0 } },
+	"shieldman": { "hp": 3, "speed": 17.0, "radius": 7.0, "target": "player", "heavy": 0.5, "harmless": true,
+		"shield": { "arc": 0.3, "turn": 1.6, "every": 4.5, "range": 34.0, "warn": 0.7, "speed": 130.0, "dist": 28.0, "open": 1.8 } },
+	"gargoyle": { "hp": 2, "speed": 34.0, "radius": 7.0, "target": "torch",
 		"statue": { "look": 0.5, "range": 180.0 } },
 	"leech": { "hp": 1, "speed": 36.0, "radius": 4.0, "target": "player", "harmless": true, "flies": true,
 		"cling": { "slow": 0.8, "least": 0.55, "bite": 3.0 } },
 	"night_lord": {
-		"hp": 64, "speed": 26.0, "radius": 20.0, "target": "player", "heavy": 0.0,
+		"hp": 170, "speed": 26.0, "radius": 20.0, "target": "player", "heavy": 0.0, "harmless": true,
 		"boss": true, "final": true, "name": "밤의 군주", "score": 500, "reign": true,
 	},
 	"slime_king": {
@@ -475,18 +475,18 @@ const SWAMP_NIGHTS := [
 ## The ruins' and the heart's own nights (REGIONS' nights_table), as SWAMP_NIGHTS. The heart's last row is its boss
 ## night: only what hunts the keeper comes then, for the torch is gone (FINALE).
 const RUINS_NIGHTS := [
-	{ "burn": 2.7, "spawn": [2.7, 1.85], "who": { "slime": 0.45, "bat": 0.15, "archer": 0.2, "shieldman": 0.2 } },
-	{ "burn": 3.1, "spawn": [2.3, 1.55], "who": { "slime": 0.35, "bat": 0.15, "thief": 0.1, "archer": 0.2, "shieldman": 0.2 } },
-	{ "burn": 3.5, "spawn": [1.75, 1.15], "who": { "slime": 0.3, "bat": 0.1, "thief": 0.1, "archer": 0.18, "shieldman": 0.17, "gargoyle": 0.15 } },
-	{ "burn": 3.9, "spawn": [1.45, 0.95], "who": { "slime": 0.28, "bat": 0.1, "thief": 0.08, "shade": 0.08, "archer": 0.17, "shieldman": 0.15, "gargoyle": 0.14 } },
-	{ "burn": 4.2, "spawn": [1.3, 0.85], "who": { "slime": 0.26, "bat": 0.1, "thief": 0.08, "shade": 0.08, "archer": 0.18, "shieldman": 0.16, "gargoyle": 0.14 } },
-	{ "burn": 4.5, "spawn": [1.2, 0.8], "who": { "slime": 0.24, "bat": 0.1, "thief": 0.08, "shade": 0.08, "archer": 0.18, "shieldman": 0.18, "gargoyle": 0.14 } },
+	{ "burn": 2.5, "spawn": [3.3, 2.3], "who": { "slime": 0.6, "bat": 0.15, "archer": 0.1, "shieldman": 0.15 } },
+	{ "burn": 3.0, "spawn": [2.6, 1.8], "who": { "slime": 0.5, "bat": 0.15, "thief": 0.1, "archer": 0.12, "shieldman": 0.13 } },
+	{ "burn": 3.3, "spawn": [2.2, 1.5], "who": { "slime": 0.42, "bat": 0.1, "thief": 0.1, "archer": 0.13, "shieldman": 0.13, "gargoyle": 0.12 } },
+	{ "burn": 3.8, "spawn": [1.55, 1.02], "who": { "slime": 0.38, "bat": 0.1, "thief": 0.08, "shade": 0.08, "archer": 0.13, "shieldman": 0.12, "gargoyle": 0.11 } },
+	{ "burn": 4.1, "spawn": [1.5, 1.0], "who": { "slime": 0.36, "bat": 0.1, "thief": 0.08, "shade": 0.08, "archer": 0.14, "shieldman": 0.13, "gargoyle": 0.11 } },
+	{ "burn": 4.3, "spawn": [1.45, 0.97], "who": { "slime": 0.34, "bat": 0.1, "thief": 0.08, "shade": 0.08, "archer": 0.14, "shieldman": 0.14, "gargoyle": 0.12 } },
 ]
 const HEART_NIGHTS := [
-	{ "burn": 3.0, "spawn": [2.4, 1.6], "who": { "slime": 0.35, "archer": 0.2, "shieldman": 0.2, "leech": 0.25 } },
-	{ "burn": 3.4, "spawn": [1.9, 1.3], "who": { "slime": 0.3, "archer": 0.18, "shieldman": 0.17, "gargoyle": 0.1, "leech": 0.25 } },
-	{ "burn": 3.8, "spawn": [1.6, 1.05], "who": { "slime": 0.28, "bat": 0.08, "archer": 0.16, "shieldman": 0.15, "gargoyle": 0.13, "leech": 0.2 } },
-	{ "burn": 4.1, "spawn": [1.4, 0.95], "who": { "slime": 0.26, "bat": 0.08, "archer": 0.17, "shieldman": 0.16, "gargoyle": 0.13, "leech": 0.2 } },
+	{ "burn": 2.8, "spawn": [2.8, 1.9], "who": { "slime": 0.5, "archer": 0.12, "shieldman": 0.13, "leech": 0.25 } },
+	{ "burn": 3.2, "spawn": [2.3, 1.55], "who": { "slime": 0.42, "archer": 0.13, "shieldman": 0.13, "gargoyle": 0.1, "leech": 0.22 } },
+	{ "burn": 3.6, "spawn": [1.9, 1.25], "who": { "slime": 0.38, "bat": 0.08, "archer": 0.13, "shieldman": 0.12, "gargoyle": 0.11, "leech": 0.18 } },
+	{ "burn": 3.9, "spawn": [1.6, 1.08], "who": { "slime": 0.38, "bat": 0.08, "archer": 0.13, "shieldman": 0.12, "gargoyle": 0.11, "leech": 0.18 } },
 	{ "burn": 3.0, "spawn": [4.5, 3.5], "who": { "bat": 0.3, "archer": 0.25, "shieldman": 0.2, "leech": 0.25 } },
 ]
 const REGIONS := {
@@ -504,7 +504,7 @@ const REGIONS := {
 	},
 	"ruins": {
 		"name": "무너진 성터", "nights": 6, "text": "무너진 벽이 길을 막는다. 해골 궁수, 방패병, 돌 석상이 산다", "after": "swamp",
-		"bosses": { 3: { "kinds": ["boar_chief"], "strength": 0.6 }, 6: { "kinds": ["shade_lord"], "strength": 1.6 } },
+		"bosses": { 3: { "kinds": ["boar_chief"], "strength": 0.6 }, 6: { "kinds": ["shade_lord"], "strength": 1.8 } },
 		"clear_shards": 140, "nights_table": RUINS_NIGHTS, "look": "ruins",
 		"summon": { "shade_lord": "shieldman", "boar_chief": "archer" },
 		"rubble": { "count": 6, "sizes": [Vector2(34.0, 9.0), Vector2(9.0, 30.0), Vector2(20.0, 14.0)], "keep_away": 52.0,
@@ -643,7 +643,7 @@ const FINALE := {
 ## charge, then circles round its end. roar: at each new phase it stands roaring for time, throws back what is within
 ## reach (push of a blow's knockback) and summons.
 const REIGN := {
-	"phases": [0.66, 0.33], "rest": [1.6, 1.15, 0.8], "keep": 22.0,
+	"phases": [0.66, 0.33], "rest": [1.4, 1.0, 0.7], "keep": 22.0,
 	"pools": [["slam", "sweep", "charge", "summon", "drain"], ["slam", "sweep", "charge", "summon", "drain", "snuff"],
 		["slam_sweep", "charge_slam", "sweep", "summon", "drain", "snuff"]],
 	"slam": { "warn": [1.1, 0.95, 0.85], "radius": 22.0, "count": [1, 3, 4], "spread": 44.0 },

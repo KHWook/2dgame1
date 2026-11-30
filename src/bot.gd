@@ -60,7 +60,7 @@ func frame(w) -> InputFrame:
 	var chopper: bool = w.stats.attack == "chop"
 	var lord = _lord(w)
 	var arrow = _arrow(w, p.pos)
-	var flank = foe if foe != null and foe.pattern == "shield" and not foe.move in ["bash", "open"] and p.pos.distance_to(foe.pos) < FIGHT_RANGE * 1.5 else null
+	var flank = foe if foe != null and not p.carrying and foe.pattern == "shield" and not foe.move in ["bash", "open"] and p.pos.distance_to(foe.pos) < FIGHT_RANGE else null
 	if lord != null and Boss.marked(lord, p.pos):
 		goal = _escape(w, p.pos, lord) # the night lord's mark is under it: the nearest ground out of every mark
 	elif lord != null and lord.move in ["drain", "wave"] and w.braziers.any(func(b): return b.lit > 0.0):
@@ -84,9 +84,7 @@ func frame(w) -> InputFrame:
 		if side.dot(p.pos - flank.pos) < flank.guard.rotated(-FLANK).dot(p.pos - flank.pos):
 			side = flank.guard.rotated(-FLANK)
 		goal = flank.pos + side * (flank.T.radius + Config.PLAYER.radius + KEEP)
-		if p.carrying:
-			f.pressed["attack"] = true
-		elif w.steps % maxi(1, roundi(SWING_EVERY * w.mod("attack_mult", 1.0))) == 0 and not shooter:
+		if w.steps % maxi(1, roundi(SWING_EVERY * w.mod("attack_mult", 1.0))) == 0 and not shooter:
 			f.pressed["attack"] = true
 	elif landing != null:
 		# a leap is marked on it: step out of the shock sideways to the leap, on the torch's side (not into a fence)
