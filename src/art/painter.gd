@@ -410,7 +410,7 @@ var danger := 0.0 # set by main.gd: how solid the red edge is (Juice.danger)
 var white := 0.0 # set by main.gd: how white the field is after a boss's fall (Juice.white)
 static var _danger_tex: Texture2D = null # the red edge's picture, made the first time it shows
 static var _glow_tex: Texture2D = null
-static var _arrows := {} # "sprite,way" -> an arrow's sprite turned that way (_arrow)
+static var _arrows := {} # an arrow's sprite -> for each of the eight ways, [it turned that way, its tip in it] (_arrow)
 var scrim := 0.0 # set by main.gd's ui: how dark the dim over the field is, 0 to 1
 var hidden_pick := "" # set by the ui: an upgrade whose icon is still flying to its tile, drawn empty until it lands
 var flash_pick := "" # set by the ui: the tile that just got its upgrade, ringed while flash runs from 1 to 0
@@ -1288,8 +1288,9 @@ func _charge_mark(c: CanvasItem, w, e, blink: bool) -> void:
 		Pixels.area(c, charge_band(e), Color(LANE, LANE_FILL), edge)
 		Pixels.area(c, charge_band(e, floorf(k * length / LANE_STEP) * LANE_STEP / length), Color(LANE, LANE_FILL), Color(LANE, 0.0), 1)
 	var side: Vector2 = e.aim.orthogonal()
+	var mark: Array = Pixels.chevron_picture(e.aim, CHEVRON_SIZE)
 	for tip in chevrons(e):
-		Pixels.chevron(c, tip, e.aim, CHEVRON_SIZE, Color(LANE, CHEVRON))
+		c.draw_texture(mark[0], tip.round() - mark[1], Color(LANE, CHEVRON))
 	var seed_ := _hash(int(e.move_to.x), int(e.move_to.y))
 	if e.move == "warn":
 		for i in PAW_DUST:
@@ -1374,24 +1375,25 @@ func _edge_arrows(c: CanvasItem, w) -> void:
 ## the shared outline, its tip on the triangle's tip: the one drawn pointing up (name) or up and to the right
 ## (name + "_d"), turned to the nearest of the eight ways. The sprites are white inside, tinted here.
 static func _arrow(c: CanvasItem, name: String, arrow: PackedVector2Array, colour: Color) -> void:
-	var out: Vector2 = arrow[0] - (arrow[1] + arrow[2]) / 2.0
-	var way := posmod(roundi(out.angle() / (PI / 4.0)), 8) # 0 right, 2 down, 4 left, 6 up
-	var key := "%s,%d" % [name, way]
-	if not _arrows.has(key):
-		var img: Image = Sprites.image(name + "_d" if way % 2 == 1 else name)
-		if way % 2 == 1:
-			if way == 1 or way == 3:
+	if not _arrows.has(name):
+		var ways := []
+		for way in 8: # 0 right, 2 down, 4 left, 6 up
+			var img: Image = Sprites.image(name + "_d" if way % 2 == 1 else name)
+			if way % 2 == 1:
+				if way == 1 or way == 3:
+					img.flip_y()
+				if way == 3 or way == 5:
+					img.flip_x()
+			elif way == 2:
 				img.flip_y()
-			if way == 3 or way == 5:
-				img.flip_x()
-		elif way == 2:
-			img.flip_y()
-		elif way != 6:
-			img.rotate_90(CLOCKWISE if way == 0 else COUNTERCLOCKWISE)
-		_arrows[key] = ImageTexture.create_from_image(img)
-	var tex: Texture2D = _arrows[key]
-	var to := Vector2.from_angle(way * PI / 4.0).round()
-	c.draw_texture(tex, arrow[0] - ((to + Vector2.ONE) / 2.0 * (tex.get_size() - Vector2.ONE)).floor(), colour)
+			elif way != 6:
+				img.rotate_90(CLOCKWISE if way == 0 else COUNTERCLOCKWISE)
+			var to := Vector2.from_angle(way * PI / 4.0).round()
+			ways.append([ImageTexture.create_from_image(img), ((to + Vector2.ONE) / 2.0 * (Vector2(img.get_size()) - Vector2.ONE)).floor()])
+		_arrows[name] = ways
+	var out: Vector2 = arrow[0] - (arrow[1] + arrow[2]) / 2.0
+	var kept: Array = _arrows[name][posmod(roundi(out.angle() / (PI / 4.0)), 8)]
+	c.draw_texture(kept[0], arrow[0] - kept[1], colour)
 
 
 ## The arrows on the view's edge, in screen pixels, for the enemies out of sight: past the field's edge on one

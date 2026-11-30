@@ -12,7 +12,7 @@ static var _discs := {} # radius * 2 (+ 1 on a checkerboard) -> a disc of white 
 static var _dashed := {} # "radius,width,dashes,turn" -> a ring of dashes
 static var _quarters := {} # "radius,width,checker" -> a quarter of a big ring: only the last QUARTERS
 static var _areas := {} # a polygon's hash -> [its border, its inside, where its pictures go] (area)
-static var _chevrons := {} # "way,size" -> a chevron of white pixels pointing that way (chevron)
+static var _chevrons := {} # (way, size) -> [a chevron of white pixels pointing that way, its tip in it] (chevron_picture)
 static var _checker: Image # a row of every other pixel, which _run copies runs from
 const SWEEP_SAMPLES := 8 # points along each band's sweep that bound the pixels sweep() looks at
 const BIG := 96 # a ring wider than this is drawn as a quarter mirrored, and only the last few are kept
@@ -319,21 +319,22 @@ static func dashes(c: CanvasItem, a: Vector2, b: Vector2, colour: Color, on := 4
 	var from := a.round()
 	var to := b.round()
 	var n := int(maxf(absf(to.x - from.x), absf(to.y - from.y)))
-	var first := Vector2.ZERO # the run being gathered: its first and last pixel
-	var last := Vector2.ZERO
-	var open := false
-	for i in n + 1:
-		var lit := posmod(i + phase, on + off) < on
-		var p := from.lerp(to, float(i) / maxi(1, n)).round()
-		if open and lit and ((p.y == first.y and last.y == first.y) or (p.x == first.x and last.x == first.x)):
-			last = p
+	var step := (to - from) / maxi(1, n) # from one pixel of the line to the next
+	var period := on + off
+	for start in range(-posmod(phase, period), n + 1, period): # dash by dash: each is its first to its last pixel
+		var i := maxi(0, start)
+		var end := mini(n, start + on - 1)
+		if end < i:
 			continue
-		if open:
-			c.draw_rect(Rect2(first.min(last), (first - last).abs() + Vector2.ONE), colour)
-		open = lit
-		first = p
-		last = p
-	if open:
+		var first := (from + step * i).round()
+		var last := (from + step * end).round()
+		if first.x != last.x and first.y != last.y: # it steps aside on the way: a rectangle for each straight piece
+			for j in range(i + 1, end + 1):
+				var p := (from + step * j).round()
+				var before := (from + step * (j - 1)).round()
+				if p.x != before.x and p.y != before.y:
+					c.draw_rect(Rect2(first.min(before), (first - before).abs() + Vector2.ONE), colour)
+					first = p
 		c.draw_rect(Rect2(first.min(last), (first - last).abs() + Vector2.ONE), colour)
 
 
@@ -341,11 +342,17 @@ static func dashes(c: CanvasItem, a: Vector2, b: Vector2, colour: Color, on := 4
 ## side. One picture per way it points (to a hundredth) and size, so the dozen sliding along a band are a dozen
 ## draws of one picture.
 static func chevron(c: CanvasItem, tip: Vector2, way: Vector2, size: float, colour: Color) -> void:
-	var key := "%d,%d,%d" % [roundi(way.x * 100.0), roundi(way.y * 100.0), roundi(size * 4.0)]
-	var half := int(ceilf(size * 1.5)) + 1
+	var kept := chevron_picture(way, size)
+	c.draw_texture(kept[0], tip.round() - kept[1], colour)
+
+
+## A chevron's picture and how far its tip is in from its top left: [texture, offset]. For drawing many of one.
+static func chevron_picture(way: Vector2, size: float) -> Array:
+	var key := Vector3i(roundi(way.x * 100.0), roundi(way.y * 100.0), roundi(size * 4.0))
 	if not _chevrons.has(key):
 		if _chevrons.size() >= KEPT:
 			_chevrons.clear()
+		var half := int(ceilf(size * 1.5)) + 1
 		var img := Image.create_empty(2 * half + 1, 2 * half + 1, false, Image.FORMAT_RGBA8)
 		for arm in [1.0, -1.0]:
 			var to: Vector2 = (-way * size + way.orthogonal() * size * arm).round()
@@ -353,8 +360,8 @@ static func chevron(c: CanvasItem, tip: Vector2, way: Vector2, size: float, colo
 			for i in n + 1:
 				var p := (to * (float(i) / maxi(1, n))).round()
 				img.set_pixel(int(p.x) + half, int(p.y) + half, Color.WHITE)
-		_chevrons[key] = ImageTexture.create_from_image(img)
-	c.draw_texture(_chevrons[key], tip.round() - Vector2(half, half), colour)
+		_chevrons[key] = [ImageTexture.create_from_image(img), Vector2(half, half)]
+	return _chevrons[key]
 
 
 ## A line of whole pixels in one colour, its pixels that share a row or a column drawn as one rectangle.
