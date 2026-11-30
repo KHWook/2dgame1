@@ -64,6 +64,7 @@ var camping := false # the camp is up (src/camp.gd), opened from the map
 var meta # src/meta.gd: the ember shards, the camp's levels and the journey's progress on disk
 var region := "" # where the runs go: a region of Config.REGIONS, or "" for endless
 var region_by_flag := false # --region=ID (or --region=endless) picked it: the map is skipped
+var mastery_flag := -1 # --mastery=N: the journey is played at that mastery level (dev and bot runs); -1: the chosen one
 var meta_flag := "" # --meta=max or --meta=none: a person's runs start with every camp level, or none, whatever is saved
 var start_night := 0 # --night=N: each run (whoever keeps the torch) starts at the dusk of night N
 var start_slot := 1
@@ -104,6 +105,8 @@ func _ready() -> void:
 			region_by_flag = true
 		if a.begins_with("--meta="):
 			meta_flag = a.substr(7)
+		if a.begins_with("--mastery="):
+			mastery_flag = int(a.substr(10))
 	perf = OS.get_cmdline_user_args().has("--perf")
 	if OS.get_cmdline_user_args().has("--bot"):
 		bot = Bot.new(slot)
@@ -122,7 +125,7 @@ func _ready() -> void:
 		character = "knight"
 	chosen_by_flag = character != ""
 	region_by_flag = region_by_flag or chosen_by_flag # --char=ID alone plays endless, as it always has: no map either
-	world = World.new(seed_value, character if chosen_by_flag else records.last_character(), region, _levels())
+	world = World.new(seed_value, character if chosen_by_flag else records.last_character(), region, _levels(), _mastery(region))
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--night="):
 			start_night = int(a.substr(8))
@@ -202,6 +205,13 @@ func _levels() -> Dictionary:
 	return run_levels(bot != null, meta_flag, meta.levels)
 
 
+## The mastery level a run of a region is played at: --mastery=N, else none for the bot, else the one chosen.
+func _mastery(id: String) -> int:
+	if mastery_flag >= 0:
+		return mastery_flag
+	return 0 if bot != null or id == "" else meta.mastery(id)
+
+
 ## On the web and on phones, the field keeps whole-pixel scaling unless that leaves it small (Touch.stretch_for).
 func _fit() -> void:
 	if OS.has_feature("web") or OS.has_feature("mobile"):
@@ -226,10 +236,14 @@ func _set_mapping(on: bool) -> void:
 	ui.mapping = on
 	if on:
 		var closed := {}
+		var chosen := {}
+		var most := {}
 		for id in Config.REGIONS:
 			if not meta.unlocked(id):
 				closed[id] = true
-		ui.journey.show(region if region != "" else (Journey.ENDLESS if world.steps > 0 else Config.REGIONS.keys()[0]), closed)
+			chosen[id] = meta.mastery(id)
+			most[id] = meta.mastery_most(id)
+		ui.journey.show(region if region != "" else (Journey.ENDLESS if world.steps > 0 else Config.REGIONS.keys()[0]), closed, chosen, most)
 
 
 func _set_camping(on: bool) -> void:
@@ -247,7 +261,9 @@ func _take_place(id: String) -> void:
 		_set_camping(true)
 		return
 	region = "" if id == Journey.ENDLESS else id
-	world.set_run(region, _levels())
+	if region != "":
+		meta.choose_mastery(region, ui.journey.mastery.get(region, 0))
+	world.set_run(region, _levels(), _mastery(region))
 	painter.set_look(world)
 	if chosen_by_flag:
 		if start_night > 0:

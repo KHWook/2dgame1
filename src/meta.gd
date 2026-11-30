@@ -18,7 +18,7 @@ const MOST_SHARDS := 1000000 # a count past this in a file is not one this game 
 var path: String
 var shards := 0
 var levels := {} # Config.CAMP id -> level bought, from 1 (an item not bought is not here)
-var regions := {} # region id -> { "cleared": bool, "night": best nights kept, "score": best score }
+var regions := {} # region id -> { "cleared", "night" (best nights kept), "score" (best), "clears" (how many), "mastery" (the level chosen for the next run) }
 var last_award := {} # what the run that just ended earned (World.shards()), {} until one has
 var _over := false # whether the world was already in an ending on the last step
 
@@ -70,11 +70,29 @@ func unlocked(region: String) -> bool:
 	return after == "" or cleared(after)
 
 
-## The best a region went: { cleared, night (nights kept), score }, all zero before it was played.
+## The best a region went: { cleared, night (nights kept), score, clears, mastery }, all zero before it was played.
 func best(region: String) -> Dictionary:
-	var b: Dictionary = { "cleared": false, "night": 0, "score": 0 }
+	var b: Dictionary = { "cleared": false, "night": 0, "score": 0, "clears": 0, "mastery": 0 }
 	b.merge(regions.get(region, {}), true)
 	return b
+
+
+## The highest mastery level a region can be played at (Config.MASTERY): one for each time it was cleared, up to most.
+func mastery_most(region: String) -> int:
+	return mini(best(region).clears, Config.MASTERY.most)
+
+
+## The mastery level the next run of a region is played at: the one chosen, never past mastery_most.
+func mastery(region: String) -> int:
+	return clampi(best(region).mastery, 0, mastery_most(region))
+
+
+## Chooses the mastery level for a region's next runs (kept within 0 and mastery_most); saves.
+func choose_mastery(region: String, level: int) -> void:
+	var b := best(region)
+	b.mastery = clampi(level, 0, mastery_most(region))
+	regions[region] = b
+	write()
 
 
 ## Call after every world step. The step a run's ending begins, its shards are added and a journey's best kept.
@@ -94,6 +112,9 @@ func add_run(w) -> Dictionary:
 		b.cleared = b.cleared or w.phase == "clear"
 		b.night = maxi(b.night, w.nights_kept())
 		b.score = maxi(b.score, w.score)
+		if w.phase == "clear": # a clear raises the level the next runs are played at, one above this one's
+			b.clears = mini(b.clears + 1, MOST_SHARDS)
+			b.mastery = mini(w.mastery + 1, mini(b.clears, Config.MASTERY.most))
 		regions[w.region] = b
 	write()
 	return last_award
@@ -142,5 +163,7 @@ static func read(file: String) -> Dictionary:
 				"cleared": is_same(r.get("cleared"), true),
 				"night": _count(r.get("night"), Config.REGIONS[id].nights),
 				"score": _count(r.get("score"), MOST_SHARDS * 100),
+				"clears": _count(r.get("clears"), MOST_SHARDS),
+				"mastery": _count(r.get("mastery"), Config.MASTERY.most),
 			}
 	return out

@@ -24,7 +24,7 @@ const CHARACTER_FILE := "user://character.json"
 var path: String
 var guide_path: String
 var character_path: String
-var runs: Array = [] # best first: { "score", "night", "seed", "picks", "date", "char", "region" ("" endless), "meta" (the camp's levels it started with) }
+var runs: Array = [] # best first: { "score", "night", "seed", "picks", "date", "char", "region" ("" endless), "meta" (the camp's levels it started with), "mastery" }
 var place := 0 # where the run that just ended landed, from 1; 0 if it missed the list or none has ended
 var latest = null # that run, so the list can mark it
 var _over := false # whether the world was already in an ending on the last step
@@ -64,6 +64,13 @@ static func region_id(value) -> String:
 	return value if typeof(value) == TYPE_STRING and Config.REGIONS.has(value) else ""
 
 
+## A mastery level from a file: a whole number within Config.MASTERY's levels, else 0.
+static func mastery_level(value) -> int:
+	if typeof(value) != TYPE_FLOAT or value != floorf(value) or value < 0 or value > Config.MASTERY.most:
+		return 0
+	return int(value)
+
+
 ## Camp levels from a file: each Config.CAMP item's level, if a whole number in its range; the rest left out.
 static func camp_levels(value) -> Dictionary:
 	var out := {}
@@ -100,7 +107,7 @@ func step(w, seed_value: int, date: String) -> void:
 	var over: bool = ENDINGS.has(w.phase)
 	if over and not _over:
 		add({ "score": w.score, "night": w.night, "seed": seed_value, "picks": w.picks.duplicate(), "date": date, "char": w.character,
-			"region": w.region, "meta": w.meta.duplicate() })
+			"region": w.region, "meta": w.meta.duplicate(), "mastery": w.mastery })
 	_over = over
 
 
@@ -154,6 +161,7 @@ static func read(file: String) -> Array:
 			"char": character_id(r.get("char", "knight")),
 			"region": region_id(r.get("region", "")),
 			"meta": camp_levels(r.get("meta", {})),
+			"mastery": mastery_level(r.get("mastery", 0)),
 		})
 	out.sort_custom(_better)
 	out.resize(mini(out.size(), KEEP))

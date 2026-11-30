@@ -306,12 +306,12 @@ const ATTACK_TIMES := ["attack_time", "attack_hit_at", "attack_hit_until"]
 ## keeper walks slow times as fast
 ## inside one, and enemies that walk (not those that fly) enemy_slow times as fast.
 const SWAMP_NIGHTS := [
-	{ "burn": 2.2, "spawn": [2.8, 1.9], "who": { "slime": 0.55, "bat": 0.2, "poison_slime": 0.25 } },
-	{ "burn": 2.6, "spawn": [2.4, 1.6], "who": { "slime": 0.45, "bat": 0.2, "thief": 0.1, "poison_slime": 0.25 } },
-	{ "burn": 3.0, "spawn": [2.2, 1.5], "who": { "slime": 0.35, "bat": 0.15, "thief": 0.1, "shade": 0.15, "poison_slime": 0.25 } },
-	{ "burn": 3.4, "spawn": [1.9, 1.25], "who": { "slime": 0.3, "bat": 0.15, "thief": 0.1, "shade": 0.15, "big_slime": 0.05, "poison_slime": 0.25 } },
-	{ "burn": 3.7, "spawn": [1.7, 1.1], "who": { "slime": 0.3, "bat": 0.15, "thief": 0.1, "shade": 0.15, "big_slime": 0.05, "poison_slime": 0.25 } },
-	{ "burn": 4.0, "spawn": [1.55, 1.0], "who": { "slime": 0.25, "bat": 0.15, "thief": 0.1, "shade": 0.15, "big_slime": 0.05, "poison_slime": 0.3 } },
+	{ "burn": 2.3, "spawn": [2.8, 1.9], "who": { "slime": 0.55, "bat": 0.2, "poison_slime": 0.25 } },
+	{ "burn": 2.7, "spawn": [2.35, 1.6], "who": { "slime": 0.45, "bat": 0.2, "thief": 0.1, "poison_slime": 0.25 } },
+	{ "burn": 3.25, "spawn": [1.9, 1.28], "who": { "slime": 0.35, "bat": 0.15, "thief": 0.1, "shade": 0.15, "poison_slime": 0.25 } },
+	{ "burn": 3.65, "spawn": [1.66, 1.09], "who": { "slime": 0.3, "bat": 0.15, "thief": 0.1, "shade": 0.15, "big_slime": 0.05, "poison_slime": 0.25 } },
+	{ "burn": 3.95, "spawn": [1.47, 0.95], "who": { "slime": 0.3, "bat": 0.15, "thief": 0.1, "shade": 0.15, "big_slime": 0.05, "poison_slime": 0.25 } },
+	{ "burn": 4.25, "spawn": [1.33, 0.87], "who": { "slime": 0.25, "bat": 0.15, "thief": 0.1, "shade": 0.15, "big_slime": 0.05, "poison_slime": 0.3 } },
 ]
 const REGIONS := {
 	"forest": {
@@ -321,11 +321,25 @@ const REGIONS := {
 	},
 	"swamp": {
 		"name": "안개 늪", "nights": 6, "text": "안개에 빛이 좁고 진흙이 발을 잡는다. 독 슬라임이 산다", "after": "forest",
-		"bosses": { 3: { "kinds": ["shade_lord"], "strength": 0.5 }, 6: { "kinds": ["slime_king"], "strength": 1.2 } },
+		"bosses": { 3: { "kinds": ["shade_lord"], "strength": 0.5 }, 6: { "kinds": ["slime_king"], "strength": 1.6 } },
 		"clear_shards": 100, "nights_table": SWAMP_NIGHTS, "light_mult": 0.82, "look": "swamp",
 		"summon": { "slime_king": "poison_slime" },
 		"bog": { "count": 6, "radius": [13.0, 22.0], "keep_away": 34.0, "apart": 6.0, "tries": 20, "slow": 0.6, "enemy_slow": 0.7 },
 	},
+}
+
+## 숙련 (mastery): every clear of a region raises the level its next runs there are played at, up to most (the
+## journey's map lets the player go back down: src/meta.gd keeps both). A level is a run input like the seed. Level
+## n (from 1) uses row n: what comes out of the dark is drawn over tiers' shares (tier 1, 2, 3; Config.TIERS: harder
+## and worth more), the gap between enemies is multiplied by spawn, and the night's bosses are boss_strength more per
+## level as strong; the run's shards are shards more per level (World.shards). Endless has no mastery.
+const MASTERY := {
+	"most": 3, "shards": 0.25, "boss_strength": 0.1,
+	"levels": [
+		{ "spawn": 0.95, "tiers": [0.9, 0.1, 0.0] },
+		{ "spawn": 0.91, "tiers": [0.8, 0.18, 0.02] },
+		{ "spawn": 0.87, "tiers": [0.7, 0.25, 0.05] },
+	],
 }
 
 ## The poison a poison slime (ENEMY_TYPES' poison) leaves on the keeper: for time seconds after it hurts them, or

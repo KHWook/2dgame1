@@ -24,6 +24,7 @@ static func run() -> Array:
 	out.append_array(_characters())
 	out.append_array(_journeys())
 	out.append_array(_meta())
+	out.append_array(_mastery())
 	DirAccess.remove_absolute(FILE)
 	DirAccess.remove_absolute(META_FILE)
 	DirAccess.remove_absolute(GUIDE_FILE)
@@ -32,7 +33,7 @@ static func run() -> Array:
 
 
 static func _run(score: int, night: int, date: String) -> Dictionary:
-	return { "score": score, "night": night, "seed": 1, "picks": [], "date": date, "char": "knight", "region": "", "meta": {} }
+	return { "score": score, "night": night, "seed": 1, "picks": [], "date": date, "char": "knight", "region": "", "meta": {}, "mastery": 0 }
 
 
 static func _fresh():
@@ -85,7 +86,7 @@ static func _once_per_run() -> Array:
 static func _files() -> Array:
 	var out := []
 	var r = _fresh()
-	r.add({ "score": 420, "night": 3, "seed": 9, "picks": ["spark", "dash"], "date": "2026-01-01 10:00:00", "char": "mage", "region": "swamp", "meta": { "vigor": 2, "reroll": 1 } })
+	r.add({ "score": 420, "night": 3, "seed": 9, "picks": ["spark", "dash"], "date": "2026-01-01 10:00:00", "char": "mage", "region": "swamp", "meta": { "vigor": 2, "reroll": 1 }, "mastery": 2 })
 	r.add(_run(90, 1, "2026-01-02"))
 	var back = Records.new(FILE)
 	if str(back.runs) != str(r.runs):
@@ -264,4 +265,55 @@ static func _meta() -> Array:
 		out.append("a count of shards that is not whole is read")
 	if not Meta.run_levels(true, { "vigor": 2 }).is_empty() or Meta.run_levels(false, { "vigor": 2 }) != { "vigor": 2 }:
 		out.append("the bot's runs are not a clean profile, or the player's do not get their levels")
+	return out
+
+
+## Mastery (Config.MASTERY) in the store: each clear raises the most a region can be played at by one, up to most,
+## and the level chosen to one above the cleared run's; a fall raises nothing; the level chosen stays within 0 and the
+## most; all of it is read back as saved; odd values in the file read as 0. A run keeps its level in the records.
+static func _mastery() -> Array:
+	var out := []
+	var m = _fresh_meta()
+	var most: int = Config.MASTERY.most
+	if m.mastery_most("forest") != 0 or m.mastery("forest") != 0:
+		out.append("a fresh profile has mastery in the forest")
+	var w = World.new(1, "knight", "forest")
+	w.night = 5
+	for i in most + 2:
+		w.mastery = m.mastery("forest")
+		for phase in ["night", "clear"]:
+			w.phase = phase
+			m.step(w)
+		var want := mini(i + 1, most)
+		if m.mastery_most("forest") != want or m.mastery("forest") != want:
+			out.append("after %d clears the forest's mastery is %d (most %d), not %d" % [i + 1, m.mastery("forest"), m.mastery_most("forest"), want])
+	m.choose_mastery("forest", 1)
+	if m.mastery("forest") != 1:
+		out.append("a lower mastery level chosen is not kept")
+	m.choose_mastery("forest", 99)
+	if m.mastery("forest") != most:
+		out.append("a mastery level past the most is not held to it")
+	m.choose_mastery("forest", 0)
+	for phase in ["night", "dead"]:
+		w.phase = phase
+		w.mastery = 0
+		m.step(w)
+	if m.mastery("forest") != 0:
+		out.append("a fall raises the level chosen")
+	if Meta.new(META_FILE).best("forest") != m.best("forest"):
+		out.append("mastery is not read back as saved: %s" % [Meta.new(META_FILE).best("forest")])
+	_write(META_FILE, "{\"version\": 1, \"regions\": {\"forest\": {\"clears\": \"3\", \"mastery\": 9}, \"swamp\": {\"clears\": 1.5, \"mastery\": -1}}}")
+	var odd = Meta.new(META_FILE)
+	if odd.mastery_most("forest") != 0 or odd.mastery("forest") != 0 or odd.mastery("swamp") != 0:
+		out.append("odd mastery fields are not read as 0: %s" % [odd.regions])
+	var r = _fresh()
+	var run = World.new(2, "knight", "swamp", {}, 2)
+	run.phase = "dead"
+	r.step(run, 2, "2026-01-01")
+	if Records.new(FILE).runs[0].mastery != 2:
+		out.append("a run's mastery level is not recorded")
+	for odd_level in ["\"2\"", "1.5", "9", "-1"]:
+		_write(FILE, "{\"version\": 3, \"runs\": [{\"score\": 70, \"night\": 2, \"mastery\": %s}]}" % odd_level)
+		if Records.new(FILE).runs[0].mastery != 0:
+			out.append("a run whose mastery is %s does not read as 0" % odd_level)
 	return out

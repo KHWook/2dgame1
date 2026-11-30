@@ -3,7 +3,8 @@
 ## Config.REGIONS in its order, and the endless night. A region not yet open (its after not cleared) is locked: it can
 ## be looked at but not taken.
 ## The focus moves with ← → (A D) or a tap on a node; Enter or Space, a tap on the node already in focus, or a tap on
-## the go button takes it. Like the choosing screen (src/chooser.gd) it hears nothing for WAIT seconds after it opens,
+## the go button takes it. A region's mastery level (Config.MASTERY) for its next run is chosen with ↑ ↓ (W S) or the
+## two small buttons in the info panel, between 0 and the most its clears allow. Like the choosing screen (src/chooser.gd) it hears nothing for WAIT seconds after it opens,
 ## and a tap counts only when it is let go where it landed.
 ## This is the map's state and what its input means; src/ui.gd draws it at node_rect() and GO, src/main.gd feeds it
 ## the clicks (a touch arrives as a click) and keys, and src/meta.gd says what is open and cleared.
@@ -20,6 +21,10 @@ const PAD := 4.0 # a node answers this far past its drawn edge
 const PATH_Y := [88.0, 58.0] # the nodes' middles go up and down the path in turn
 const PATH_X := [62.0, 418.0] # the first node's middle and the last's
 const GO := Rect2(318.0, 214.0, 96.0, 24.0) # the go button, in the info panel's corner
+const LESS := Rect2(318.0, 180.0, 26.0, 24.0) # the mastery buttons, above it: one level down, one up
+const MORE := Rect2(388.0, 180.0, 26.0, 24.0)
+const UP_KEYS := [KEY_UP, KEY_W]
+const DOWN_KEYS := [KEY_DOWN, KEY_S]
 const START_KEYS := Chooser.START_KEYS
 const NEXT_KEYS := Chooser.NEXT_KEYS
 const BACK_KEYS := Chooser.BACK_KEYS
@@ -29,6 +34,8 @@ var focus := 1 # the node in focus, from 0
 var quiet := 0.0 # real seconds until it listens
 var locked := {} # node id -> true for a region not open yet (set by show())
 var refused := 0.0 # real seconds left of the "locked" shake after a locked node was taken
+var mastery := {} # region id -> the mastery level chosen for its next run
+var mastery_most := {} # region id -> the highest it may be (set by show())
 var _down := -1 # the node (or GO: -2) a press that began while it was listening landed on, -1 otherwise
 
 
@@ -51,10 +58,13 @@ static func node_at(pos: Vector2) -> int:
 	return -1
 
 
-## Opens with last (a node id) in focus; closed is the set of locked regions.
-func show(last: String, closed: Dictionary) -> void:
+## Opens with last (a node id) in focus; closed is the set of locked regions; chosen and most the regions' mastery
+## levels chosen and the highest each may be.
+func show(last: String, closed: Dictionary, chosen: Dictionary = {}, most: Dictionary = {}) -> void:
 	open = true
 	locked = closed
+	mastery = chosen.duplicate()
+	mastery_most = most.duplicate()
 	focus = maxi(0, ids().find(last))
 	quiet = WAIT
 	refused = 0.0
@@ -74,7 +84,7 @@ func press(pos: Vector2) -> void:
 	_down = -1
 	if not listening():
 		return
-	_down = -2 if GO.grow(PAD).has_point(pos) else node_at(pos)
+	_down = -2 if GO.grow(PAD).has_point(pos) else -3 if LESS.grow(PAD).has_point(pos) else -4 if MORE.grow(PAD).has_point(pos) else node_at(pos)
 
 
 ## The press let go at pos. Returns the node taken (and closes), or "".
@@ -85,6 +95,12 @@ func release(pos: Vector2) -> String:
 		return ""
 	if was == -2 and GO.grow(PAD).has_point(pos):
 		return _take(focus)
+	if was == -3 and LESS.grow(PAD).has_point(pos):
+		step_mastery(-1)
+		return ""
+	if was == -4 and MORE.grow(PAD).has_point(pos):
+		step_mastery(1)
+		return ""
 	if was < 0 or node_at(pos) != was:
 		return ""
 	if was != focus: # the first tap on a node shows what it is
@@ -103,7 +119,26 @@ func key(keycode: int) -> String:
 		focus = mini(focus + 1, ids().size() - 1)
 	elif BACK_KEYS.has(keycode):
 		focus = maxi(focus - 1, 0)
+	elif UP_KEYS.has(keycode):
+		step_mastery(1)
+	elif DOWN_KEYS.has(keycode):
+		step_mastery(-1)
 	return ""
+
+
+## The focused region's mastery level, by one up or down, within 0 and its most. Whether it changed.
+func step_mastery(by: int) -> bool:
+	var id: String = ids()[focus]
+	if not mastery_most.has(id):
+		return false
+	var was: int = mastery.get(id, 0)
+	mastery[id] = clampi(was + by, 0, mastery_most[id])
+	return mastery[id] != was
+
+
+## The mastery level the focused place would be played at (0 for one that has none).
+func chosen() -> int:
+	return mastery.get(ids()[focus], 0)
 
 
 func _take(i: int) -> String:

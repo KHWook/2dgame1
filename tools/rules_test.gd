@@ -76,6 +76,7 @@ static func run() -> Array:
 	out.append_array(_camp())
 	out.append_array(_shards())
 	out.append_array(_endless_clean())
+	out.append_array(_mastery())
 	return out
 
 
@@ -2812,7 +2813,7 @@ static func _shards() -> Array:
 	w.score = 1234
 	w.bosses_killed = 1
 	w.phase = "dead"
-	_expect(out, "an endless run that fell on night 4 with 1234 points and a boss", w.shards(), { "nights": 3 * S.night, "score": 1234 / S.score_per, "bosses": S.boss, "clear": 0, "total": 3 * S.night + 1234 / S.score_per + S.boss })
+	_expect(out, "an endless run that fell on night 4 with 1234 points and a boss", w.shards(), { "nights": 3 * S.night, "score": 1234 / S.score_per, "bosses": S.boss, "clear": 0, "mastery": 0, "total": 3 * S.night + 1234 / S.score_per + S.boss })
 	for id in Config.REGIONS:
 		var reg: Dictionary = Config.REGIONS[id]
 		var c = World.new(1, "knight", id)
@@ -2850,4 +2851,61 @@ static func _endless_clean() -> Array:
 	_expect(out, "a person plays with what the camp bought", Main.run_levels(false, "", { "vigor": 1 }), { "vigor": 1 })
 	_expect(out, "--meta=max gives a person every level", Main.run_levels(false, "max", {}), saved)
 	_expect(out, "--meta=none gives a person none", Main.run_levels(false, "none", saved), {})
+	return out
+
+
+## Mastery (Config.MASTERY): level 0 is the region as it is, step for step; level n draws what comes out of the dark
+## over row n's tier shares (none of it before), spawns row n's spawn times as far apart, makes the night's bosses
+## boss_strength more per level as strong, and pays shards more per level on top of the rest. It is held within
+## 0 and most, and endless has none, whatever it is given. The same level, the same run.
+static func _mastery() -> Array:
+	var out := []
+	var M: Dictionary = Config.MASTERY
+	var plain = World.new(7, "knight", "swamp")
+	var zero = World.new(7, "knight", "swamp", {}, 0)
+	var bots := [Bot.new(1), Bot.new(1)]
+	var same := true
+	for i in 60 * 40:
+		plain.step(bots[0].frame(plain))
+		zero.step(bots[1].frame(zero))
+		if i % 60 == 0 and Replay.digest(plain) != Replay.digest(zero):
+			same = false
+	_expect(out, "mastery 0 is the region as it is", same, true)
+	_expect(out, "endless has no mastery, whatever it is given", World.new(1, "knight", "", {}, 2).mastery, 0)
+	_expect(out, "mastery is held to its most", World.new(1, "knight", "forest", {}, 9).mastery, M.most)
+	for n in range(0, M.most + 1):
+		var w = _journey_night("forest", 4, {})
+		w.mastery = n
+		var base = _journey_night("forest", 4, {})
+		_expect(out, "mastery %d: tier shares" % n, w.tier_shares(), M.levels[n - 1].tiers if n > 0 else [])
+		_expect(out, "mastery %d: spawn gap" % n, snappedf(w.spawn_gap(), 0.0001), snappedf(base.spawn_gap() * (M.levels[n - 1].spawn if n > 0 else 1.0), 0.0001))
+		var b = _journey_night("forest", 5, {})
+		b.mastery = n
+		var boss = b._boss("shade_lord", Config.TORCH.pos + DARK)
+		_expect(out, "mastery %d: the last night's boss" % n, boss.full_hp, ceili(Config.ENEMY_TYPES.shade_lord.hp * Config.REGIONS.forest.bosses[5].strength * (1.0 + M.boss_strength * n)))
+		b.phase = "clear"
+		b.score = 2000
+		b.bosses_killed = 2
+		var base_shards: int = 5 * Config.SHARDS.night + 20 + 2 * Config.SHARDS.boss + Config.REGIONS.forest.clear_shards
+		_expect(out, "mastery %d: shards" % n, [b.shards().mastery, b.shards().total], [roundi(base_shards * M.shards * n), base_shards + roundi(base_shards * M.shards * n)])
+	# with mastery, tiers above the first come out of the dark on the first night already
+	var t = _journey_night("forest", 1, {})
+	t.mastery = M.most
+	t.next_spawn = 0.0
+	var tiers := {}
+	for i in 200:
+		t.next_spawn = 0.0
+		t.time = 1.0
+		t._spawns()
+	for e in t.enemies:
+		tiers[e.tier] = true
+	_expect(out, "at the top mastery every tier comes on the first night", tiers.keys().size(), 3)
+	var runs := []
+	for k in 3:
+		var w = World.new(4, "knight", "swamp", {}, 2 if k < 2 else 1)
+		var bot = Bot.new(1)
+		for i in 60 * 60:
+			w.step(bot.frame(w))
+		runs.append(Replay.digest(w))
+	_expect(out, "the same mastery, the same run; another, another", [runs[0] == runs[1], runs[0] != runs[2]], [true, true])
 	return out

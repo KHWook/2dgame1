@@ -227,8 +227,12 @@ var map_info_name: Label
 var map_info_facts: Label
 var map_info_text: Label
 var map_info_best: Label
+var map_info_note: Label # what the chosen mastery level does
 var map_go: PanelContainer
 var map_go_label: Label
+var map_less: PanelContainer # the mastery buttons and the level between them (Journey.LESS, Journey.MORE)
+var map_more: PanelContainer
+var map_mastery: Label
 var camp_box: PanelContainer
 var camp_title: Label
 var camp_shards: Label
@@ -523,7 +527,7 @@ func frame(w, delta: float) -> void:
 ## The night, the score (popping as it rises), the clock until dawn, how long the torch lasts, the boss's name.
 func _top(w, delta: float) -> void:
 	var night: bool = w.phase == "night"
-	night_label.text = ("%s · 밤 %d/%d" % [w.R.name, w.night, w.R.nights]) if w.region != "" else "%d번째 밤" % w.night
+	night_label.text = ("%s%s · 밤 %d/%d" % [w.R.name, " 숙련%d" % w.mastery if w.mastery > 0 else "", w.night, w.R.nights]) if w.region != "" else "%d번째 밤" % w.night
 	score_label.text = str(w.score)
 	pop = maxf(0.0, pop - delta / POP_TIME)
 	var right := Painter.VIEW.x - 4.0
@@ -821,7 +825,7 @@ func _fill_end(w) -> void:
 	heading.text = ENDINGS[w.phase]
 	heading.add_theme_font_size_override("font_size", HUGE)
 	heading.add_theme_color_override("font_color", GOLD if w.phase == "clear" else RED if w.phase == "dead" else Color("#ff9a3c"))
-	var where: String = (w.R.name + " · ") if w.region != "" else ""
+	var where: String = (w.R.name + (" 숙련%d" % w.mastery if w.mastery > 0 else "") + " · ") if w.region != "" else ""
 	foot.text = where + "%s · %d번째 밤 · 점수 %d" % [Config.CHARACTERS[w.character].name, w.night, w.score] + (" · 새 기록!" if records.place == 1 else (" · %d위" % records.place if records.place > 1 else ""))
 	shards_line.text = shards_text(w.shards())
 	foot.add_theme_color_override("font_color", GOLD if records.place == 1 else CREAM)
@@ -849,6 +853,8 @@ static func shards_text(award: Dictionary) -> String:
 		parts.append("보스 %d" % award.bosses)
 	if award.clear > 0:
 		parts.append("여정 완료 %d" % award.clear)
+	if award.get("mastery", 0) > 0:
+		parts.append("숙련 %d" % award.mastery)
 	return "%s +%d  (%s)" % [SHARD_WORD, award.total, " · ".join(parts)]
 
 
@@ -1456,10 +1462,22 @@ func _map_build() -> void:
 	map_info_facts = _label(info, SMALL, MUTED)
 	map_info_text = _label(info, SMALL, CREAM)
 	map_info_best = _label(info, SMALL, GOLD)
+	map_info_note = _label(info, SMALL, MUTED)
 	map_go = _guide_button()
 	map_go_label = map_go.get_child(0)
 	map_go.position = Journey.GO.position
 	map_go.size = Journey.GO.size
+	map_less = _guide_button()
+	map_less.get_child(0).text = "◀"
+	map_less.position = Journey.LESS.position
+	map_less.size = Journey.LESS.size
+	map_more = _guide_button()
+	map_more.get_child(0).text = "▶"
+	map_more.position = Journey.MORE.position
+	map_more.size = Journey.MORE.size
+	map_mastery = _label(self, SMALL, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	map_mastery.size = Vector2(Journey.MORE.position.x - Journey.LESS.end.x, 12.0)
+	map_mastery.position = Vector2(Journey.LESS.end.x, Journey.LESS.get_center().y - 7.0)
 	map_hint = _label(self, SMALL, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	map_hint.size = Vector2(Painter.VIEW.x, 12.0)
 	map_hint.position = Vector2(0.0, Painter.VIEW.y - 20.0)
@@ -1472,7 +1490,7 @@ static func place_name(id: String) -> String:
 
 
 func _map_show(on: bool) -> void:
-	for n in [map_box, map_title, map_shards, map_info, map_go, map_hint] + map_dots:
+	for n in [map_box, map_title, map_shards, map_info, map_go, map_hint, map_less, map_more, map_mastery] + map_dots:
 		n.visible = on
 	for node in map_nodes:
 		for key in ["frame", "icon", "lock", "flag", "name"]:
@@ -1521,6 +1539,21 @@ func _map_frame(w, delta: float) -> void:
 	var locked: bool = journey.locked.has(id)
 	map_info_best.add_theme_color_override("font_color", RED if locked else GOLD)
 	map_go_label.text = MAP_GO_LOCKED if locked else MAP_GO
+	map_info_note.text = ""
+	var most: int = journey.mastery_most.get(id, -1)
+	for n in [map_less, map_more, map_mastery]:
+		n.visible = most >= 0 and not locked
+	if most >= 0 and not locked:
+		var level: int = journey.chosen()
+		map_mastery.text = "숙련 %d" % level if most > 0 else "숙련 0"
+		map_less.modulate.a = 1.0 if level > 0 else GUIDE_WAITING
+		map_more.modulate.a = 1.0 if level < most else GUIDE_WAITING
+		if level > 0:
+			map_info_note.text = "숙련 %d: 적이 세고 많다 · 조각 +%d%%" % [level, roundi(Config.MASTERY.shards * level * 100.0)]
+		elif most == 0:
+			map_info_note.text = "완료할 때마다 숙련이 오른다 (최대 %d)" % Config.MASTERY.most
+		else:
+			map_info_note.text = "숙련 0: 처음 그대로 (↑ ↓ 또는 ◀ ▶로 바꾸기)"
 	map_go.modulate.a = GUIDE_WAITING if locked or not journey.listening() else 0.75 + 0.25 * sin(clock_time * INTRO_BLINK)
 
 

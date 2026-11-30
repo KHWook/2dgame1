@@ -39,12 +39,15 @@ func _initialize() -> void:
 	if args.has("--balance"):
 		var character := "knight"
 		var region := ""
+		var mastery := 0
 		for a in args:
+			if a.begins_with("--mastery="):
+				mastery = int(a.substr(10))
 			if a.begins_with("--char="):
 				character = a.substr(7)
 			if a.begins_with("--region="):
 				region = a.substr(9)
-		print(Balance.run(args.has("--late"), character, region, Balance.meta_flag(args), args.has("--long")))
+		print(Balance.run(args.has("--late"), character, region, Balance.meta_flag(args), args.has("--long"), mastery))
 		print("verify: PASS")
 		quit(0)
 		return

@@ -590,6 +590,31 @@ static func _journey() -> Array:
 			out.append("node %s overlaps the go button" % ids[i])
 	if not screen.encloses(Journey.GO) or Journey.GO.size.y < 24.0:
 		out.append("the go button is off the screen or too small")
+	# a region's mastery: ↑ ↓ and the two buttons, within 0 and its most; no mastery for the camp or endless
+	j.show("forest", {}, { "forest": 1 }, { "forest": 2 })
+	j.frame(Journey.WAIT)
+	_tap(j, Journey.MORE.get_center())
+	_tap(j, Journey.MORE.get_center())
+	if j.chosen() != 2 or not j.open:
+		out.append("the mastery button goes past the most, or takes the region: %d" % j.chosen())
+	j.key(KEY_DOWN)
+	j.key(KEY_DOWN)
+	j.key(KEY_DOWN)
+	if j.chosen() != 0:
+		out.append("↓ goes below mastery 0: %d" % j.chosen())
+	j.key(KEY_UP)
+	_tap(j, Journey.LESS.get_center())
+	if j.chosen() != 0:
+		out.append("↑ and the lower button do not move the level")
+	j.focus = 0
+	if j.step_mastery(1) or j.chosen() != 0:
+		out.append("the camp has a mastery level")
+	for b in [Journey.LESS, Journey.MORE]:
+		if b.grow(Journey.PAD).intersects(Journey.GO.grow(Journey.PAD)) or b.size.x < 24.0:
+			out.append("a mastery button overlaps the go button or is too small for a thumb")
+		for i in ids.size():
+			if b.grow(Journey.PAD).intersects(Journey.node_rect(i).grow(Journey.PAD)):
+				out.append("a mastery button overlaps node %s" % ids[i])
 	return out
 
 

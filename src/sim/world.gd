@@ -6,8 +6,9 @@
 ## region's last night kept, its bosses dead). Reaching dawn starts the next night. R restarts from an ending.
 ##
 ## A run is endless (region "", the game as it always was) or a journey through one of Config.REGIONS, and starts
-## from the camp's levels it is given (meta: Config.CAMP id -> level; {} for none). Both are inputs like the seed:
-## the same seed, keeper, region and meta give the same run. With neither, nothing here differs from before them.
+## from the camp's levels it is given (meta: Config.CAMP id -> level; {} for none), and a journey at a mastery level
+## (Config.MASTERY, 0 for none; endless never has one). All are inputs like the seed: the same seed, keeper, region,
+## meta and mastery give the same run. With neither, nothing here differs from before them.
 ##
 ## events is how the world tells whoever shows it what happened in the last step. The rules only add to it and
 ## never read it. Kinds: "hit" and "kill" { pos, dir (away from the blow), enemy (its kind), tier }; "passed", the same
@@ -34,6 +35,7 @@ var character := "knight" # who keeps the torch this run (Config.CHARACTERS); ch
 var region := "" # the journey's region (Config.REGIONS), "" for endless
 var meta := {} # the camp's levels this run starts with (Config.CAMP id -> level), {} for none
 var R := {} # the region's row, {} for endless
+var mastery := 0 # the journey's mastery level (Config.MASTERY), 0 for none and always 0 endless
 var stats: Dictionary # Config.PLAYER with the character's stats over it: the player's numbers
 var rng
 var phase := "pick"
@@ -74,13 +76,18 @@ var _light := 0.0 # light_radius() at _light_fuel
 var _light_fuel := NAN
 
 
-func _init(seed_value_: int = 1, character_: String = "knight", region_: String = "", meta_: Dictionary = {}) -> void:
+func _init(seed_value_: int = 1, character_: String = "knight", region_: String = "", meta_: Dictionary = {}, mastery_: int = 0) -> void:
 	seed_value = seed_value_
 	character = character_
+	_run_inputs(region_, meta_, mastery_)
+	reset()
+
+
+func _run_inputs(region_: String, meta_: Dictionary, mastery_: int) -> void:
 	region = region_
 	R = Config.REGIONS.get(region, {})
 	meta = meta_.duplicate()
-	reset()
+	mastery = clampi(mastery_, 0, Config.MASTERY.most) if not R.is_empty() else 0
 
 
 ## Start the run again with another keeper (Config.CHARACTERS): the same seed, so the same night, but the offers
@@ -92,10 +99,8 @@ func choose(id: String) -> void:
 
 ## Start a new run of another region ("" for endless) from other camp levels: the same seed and keeper. Only before
 ## the run's first step, or from an ending (the journey's map, src/journey.gd, picks where the next run goes).
-func set_run(region_: String, meta_: Dictionary) -> void:
-	region = region_
-	R = Config.REGIONS.get(region, {})
-	meta = meta_.duplicate()
+func set_run(region_: String, meta_: Dictionary, mastery_: int = 0) -> void:
+	_run_inputs(region_, meta_, mastery_)
 	reset()
 
 
@@ -551,12 +556,15 @@ func nights_kept() -> int:
 	return night if phase == "clear" else night - 1
 
 
-## The ember shards this run has earned so far (Config.SHARDS): { nights, score, bosses, clear, total }.
+## The ember shards this run has earned so far (Config.SHARDS): { nights, score, bosses, clear, mastery, total };
+## mastery is what the journey's level adds on top of the rest (Config.MASTERY.shards a level, rounded).
 func shards() -> Dictionary:
 	var S: Dictionary = Config.SHARDS
 	var out := { "nights": nights_kept() * S.night, "score": score / S.score_per, "bosses": bosses_killed * S.boss,
 		"clear": R.clear_shards if phase == "clear" else 0 }
-	out.total = out.nights + out.score + out.bosses + out.clear
+	var base: int = out.nights + out.score + out.bosses + out.clear
+	out.mastery = roundi(base * Config.MASTERY.shards * mastery)
+	out.total = base + out.mastery
 	return out
 
 
@@ -878,7 +886,8 @@ func _spawns() -> void:
 func spawn_gap() -> float:
 	var row := _night_row()
 	var apart: float = lerpf(row.spawn[0], row.spawn[1], clampf(time / N.length, 0.0, 1.0)) * pow(Config.LATER_NIGHTS.spawn, _nights_past())
-	return maxf(apart, Config.LATER_NIGHTS.min_gap) * (Config.BOSS.spawn_mult if _boss_night() else 1.0)
+	apart = maxf(apart, Config.LATER_NIGHTS.min_gap) * (Config.BOSS.spawn_mult if _boss_night() else 1.0)
+	return apart * Config.MASTERY.levels[mastery - 1].spawn if mastery > 0 else apart
 
 
 ## Whether bosses come tonight.
@@ -924,7 +933,7 @@ func bosses_coming() -> Array:
 ## stronger on each one after it, up to most.
 func boss_strength() -> float:
 	if not R.is_empty():
-		return R.bosses[night].strength if R.bosses.has(night) else 1.0
+		return (R.bosses[night].strength if R.bosses.has(night) else 1.0) * (1.0 + Config.MASTERY.boss_strength * mastery)
 	var S: Dictionary = Config.BOSS.strength
 	return minf(S.most, S.first + S.grow * (night / Config.BOSS.every - 1))
 
@@ -960,8 +969,11 @@ func burn() -> float:
 	return _night_row().burn + Config.LATER_NIGHTS.burn * _nights_past()
 
 
-## Tonight's shares of each tier (Config.TIER_NIGHTS), or [] before the first row: then every enemy is tier 1.
+## Tonight's shares of each tier (Config.TIER_NIGHTS; a journey's mastery level's, Config.MASTERY), or [] before the
+## first row: then every enemy is tier 1.
 func tier_shares() -> Array:
+	if mastery > 0:
+		return Config.MASTERY.levels[mastery - 1].tiers
 	var shares := []
 	for r in Config.TIER_NIGHTS:
 		if night >= r.from:

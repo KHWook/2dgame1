@@ -7,6 +7,8 @@
 ##                             bot clears it, and the night it falls on when it does not
 ## --long                      for at most LONG_STEPS (about the twentieth night) instead of STEPS, so a strong run
 ##                             is not counted where the shorter run leaves it standing (with --meta=max: the camp's gain)
+## --mastery=N                 a journey at that mastery level (Config.MASTERY)
+## --meta=typical              with what a player has bought after clearing the forest once or twice (TYPICAL)
 ## --meta=max                  with every camp item at its last level (Config.CAMP); --meta=vigor:2,haul:1 with those;
 ##                             without it, none: the bot never reads the player's saved camp (src/meta.gd), so a
 ##                             balance run is a clean profile
@@ -19,6 +21,9 @@ const Config := preload("res://src/sim/config.gd")
 const SEEDS := 20
 const STEPS := 60 * 600 # a bot still standing after this long is counted where it stands
 const LONG_STEPS := 60 * 60 * 20
+## About 110 shards spent with sense after one or two forest clears (a clear pays some 125): a heart and a small
+## upgrade to start with (the two items that do the most for their price). What the swamp is tuned for.
+const TYPICAL := { "vigor": 1, "head_start": 1 }
 const LATE_FROM := 10
 const LATE_STEPS := 60 * 60 * 12 # twelve nights: past the twentieth
 
@@ -28,6 +33,8 @@ static func meta_flag(args: Array) -> Dictionary:
 	for a in args:
 		if a == "--meta=max":
 			return max_meta()
+		if a == "--meta=typical":
+			return TYPICAL.duplicate()
 		if a.begins_with("--meta="):
 			var out := {}
 			for pair in a.substr(7).split(","):
@@ -45,19 +52,19 @@ static func max_meta() -> Dictionary:
 	return out
 
 
-static func run(late := false, character := "knight", region := "", meta := {}, long := false) -> String:
+static func run(late := false, character := "knight", region := "", meta := {}, long := false, mastery := 0) -> String:
 	if character == "all":
 		var each := []
 		for id in Config.CHARACTERS:
-			each.append(run(late, id, region, meta, long))
+			each.append(run(late, id, region, meta, long, mastery))
 		return "\n".join(each)
 	if region == "all":
 		var each := []
 		for id in Config.REGIONS:
-			each.append(run(late, character, id, meta, long))
+			each.append(run(late, character, id, meta, long, mastery))
 		return "\n".join(each)
 	if region != "":
-		return _journey(character, region, meta)
+		return _journey(character, region, meta, mastery)
 	var lines := []
 	var tag := "%s%s%s%s" % [" (late)" if late else "", " (long)" if long else "", "" if character == "knight" else " " + character, _meta_tag(meta)]
 	var all_fell := {}
@@ -90,10 +97,10 @@ static func run(late := false, character := "knight", region := "", meta := {}, 
 
 
 ## A region's journey over the seeds and slots: how many cleared it, and on which night the others fell.
-static func _journey(character: String, region: String, meta: Dictionary) -> String:
+static func _journey(character: String, region: String, meta: Dictionary, mastery := 0) -> String:
 	var reg: Dictionary = Config.REGIONS[region]
 	var steps: int = roundi(reg.nights * (Config.NIGHT.length + 30.0) * 60.0) # every night, and time for its last boss
-	var tag := "%s %s%s" % [region, character, _meta_tag(meta)]
+	var tag := "%s%s %s%s" % [region, " mastery %d" % mastery if mastery > 0 else "", character, _meta_tag(meta)]
 	var lines := []
 	var cleared_all := 0
 	var fell_all := {}
@@ -101,7 +108,7 @@ static func _journey(character: String, region: String, meta: Dictionary) -> Str
 		var cleared := 0
 		var fell := {}
 		for seed_value in range(1, SEEDS + 1):
-			var m: Dictionary = Replay.play(seed_value, slot, steps, character, region, meta).summary
+			var m: Dictionary = Replay.play(seed_value, slot, steps, character, region, meta, mastery).summary
 			if m.phase == "clear":
 				cleared += 1
 			else:
@@ -135,4 +142,6 @@ static func _late(seed_value: int, slot: int, character: String, meta := {}) -> 
 static func _meta_tag(meta: Dictionary) -> String:
 	if meta.is_empty():
 		return ""
+	if meta == TYPICAL:
+		return " meta=typical"
 	return " meta=max" if meta == max_meta() else " meta=" + ",".join(meta.keys().map(func(k): return "%s:%d" % [k, meta[k]]))
