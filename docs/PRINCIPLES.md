@@ -25,7 +25,7 @@
 - `src/meta.gd`: 불씨 조각, 야영지에서 산 단계(공용과 캐릭터마다), 지역마다 깬 기록과 숙련(`user://meta.json`, 쓰기는 records처럼 옆에 쓰고 이름을 바꿔 덮는다). 파일을 다루므로 시뮬레이션 밖에 있다. 판은 시작할 때 단계를 입력으로 받는다(`World.new`의 `meta`, `mastery`). 봇·리플레이·밸런스는 이 파일을 읽지 않는다.
 - `src/journey.gd`: 여정 지도(야영지, 지역들, 끝없는 밤)의 상태와 입력(초점, 첫 누르기는 보기·두 번째는 가기, 잠긴 지역, 숙련 ◀ ▶). `src/camp.gd`: 야영지의 탭·줄·돌아가기의 상태와 입력. 그리기는 둘 다 `ui.gd`가 한다.
 - `src/winbox.gd`: 이긴 새벽에 뜨는 상자의 상태와 입력(뜬 뒤 잠깐 받지 않기, Enter·Space는 계속, R은 새 판). 그리기는 `ui.gd`가 한다. 월드는 이겼다는 것을 `won` 사건으로 한 번 알릴 뿐이고(`World.won`), 상자가 떠 있는 동안 `main.gd`가 스텝을 멈춘다.
-- `src/audio/`: 코드로 굽는 소리. `sfx.gd`는 효과음, `music.gd`는 음악(음표 표를 샘플로 굽는 `Maker`, 월드를 읽어 어느 곡인지 정하는 `state`·`urgency`, 곡 사이를 넘기는 `frame`). 그리기처럼 월드를 읽기만 한다. 재생기는 `main.gd`가 갖는다.
+- `src/audio/`: 소리. `sfx.gd`는 효과음(`assets/sfx/`의 Ogg 파일을 읽고, 소리마다 겹 수와 음높이 흔들림을 정한다), `music.gd`는 코드로 굽는 음악(음표 표를 샘플로 굽는 `Maker`, 월드를 읽어 어느 곡인지 정하는 `state`·`urgency`, 곡 사이를 넘기는 `frame`). 그리기처럼 월드를 읽기만 한다. 재생기는 `main.gd`가 갖는다.
 - `tools/`: 검사, 규칙 장면 테스트, 리플레이. `./verify`가 입구다.
 
 ## 2. 게임 결정론 (D)
@@ -51,6 +51,7 @@ Godot 내장 물리(`CharacterBody2D`, `move_and_slide`)는 게임 규칙에 쓰
 | A1 | 스프라이트 격자는 줄 너비가 같고 모든 글자가 `PALETTE`에 있다 | `Sprites.problems()` (`./verify`) |
 | A2 | 규칙 데이터가 이름으로 찾는 스프라이트(적 종류마다 `<종류>_a`·`<종류>_b`, 강화와 덤마다 `icon_<id>`)는 전부 그려져 있고, 강화마다 화면이 아는 쪽(`side`)이 있고, 적 종류마다 첫 등장 안내(`Looks.HINTS`)가 있고, 빛 밖에서 보일 것(`glow`, `dark_glow`, `in_dark`)이 있다 | `Looks.problems()` (`./verify`) |
 | A3 | 화면에 쓰는 글자(`src/`의 문자열에서 ASCII가 아닌 것)는 전부 픽셀 폰트(`assets/fonts/`, 한글에 필요한 만큼 잘라 넣음)에 있다. 다른 폰트로 대신 그려지는 글자가 없게 | `ui.gd`의 `font_problems()` (`./verify`의 fonts 줄, 자체 bad/good 포함) |
+| A4 | 코드가 울리는 효과음(`_sound("…")`의 이름과 `Juice`의 소리 표)은 전부 `Sfx.SOUNDS`에 있고 `assets/sfx/<이름>.ogg` 파일이 있다. 표의 줄과 파일은 전부 어딘가에서 울린다(안 쓰는 파일이 웹 내보내기를 키우지 않게) | `sfx.gd`의 `problems()` (`./verify`의 sounds 줄, 자체 bad/good 포함) |
 | R1 | 적 종류·강화·줍는 것을 더하면 그 규칙을 보여 주는 장면을 `tools/rules_test.gd`에 더한다 | 장면 테스트(`./verify`) + 글 |
 | B1 | `src/`와 `tools/`의 스크립트는 전부 컴파일된다. 리플레이가 부르지 않는 화면 쪽 스크립트도 포함 | check B1 |
 

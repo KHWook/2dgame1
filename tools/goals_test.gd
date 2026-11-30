@@ -314,7 +314,7 @@ static func _music_state() -> Array:
 	won.step(InputFrame.new())
 	juice.step(won)
 	_expect(out, "and the step after that no sting", juice.stings, [])
-	for kind in ["hit", "kill", "fed", "boss", "dawn", "won", "warn", "landed", "boss_coming", "pack_coming", "burned", "spat", "splat", "beat"]:
+	for kind in ["hit", "kill", "fed", "boss", "dawn", "won", "warn", "landed", "boss_coming", "pack_coming", "burned", "spat", "splat", "beat", "cast", "burst", "faded", "passed", "healed", "took"]:
 		var told = World.new(1)
 		var hears = Juice.new(1)
 		hears.seen(told)
@@ -322,6 +322,24 @@ static func _music_state() -> Array:
 		hears.step(told)
 		_expect(out, "what Juice names for the event %s is all there to play: effects in Sfx.SOUNDS, stings in Music.STINGS" % kind,
 			[hears.sounds.filter(func(n): return not Sfx.SOUNDS.has(n)), hears.stings.filter(func(n): return not Music.STINGS.has(n))], [[], []])
+	# Which take an event picks: a slime dies with a squelch and a bat with a puff; a boar paws before its charge and
+	# a boss's warning is the plain one; the knight's own blow is a slash, the woodcutter's a chop, and a blow while no
+	# swing is under way (the torch's sparks, the rings) the plain hit.
+	var cases := [
+		["knight", { "kind": "kill", "enemy": "slime" }, "squelch"], ["knight", { "kind": "kill", "enemy": "bat" }, "kill"],
+		["knight", { "kind": "warn", "enemy": "boar" }, "windup"], ["knight", { "kind": "warn", "enemy": "slime_king" }, "warn"],
+		["knight", { "kind": "hit", "enemy": "bat", "swing": true }, "slash"], ["woodcutter", { "kind": "hit", "enemy": "bat", "swing": true }, "chop"],
+		["knight", { "kind": "hit", "enemy": "bat" }, "hit"],
+	]
+	for c in cases:
+		var scene = World.new(1, c[0])
+		var ear = Juice.new(1)
+		ear.seen(scene)
+		scene.player.attack_t = 0.05 if c[1].get("swing", false) else -1.0
+		ear.swinging = scene.player.attack_t >= 0.0
+		scene.events = [{ "kind": c[1].kind, "enemy": c[1].enemy, "pos": Vector2.ZERO, "tier": 1, "hurt": false }]
+		ear.step(scene)
+		_expect(out, "%s's %s of a %s sounds %s (heard %s)" % [c[0], c[1].kind, c[1].enemy, c[2], ear.sounds], ear.sounds.has(c[2]), true)
 	return out
 
 
@@ -398,7 +416,11 @@ static func _floats(stream: AudioStreamWAV) -> PackedFloat32Array:
 ## How loud a sample is: its root mean square in dB under full scale, and its peak; its first and last samples, and
 ## the biggest step between two samples next to each other inside it.
 static func level(stream: AudioStreamWAV) -> Dictionary:
-	var s := _floats(stream)
+	return level_of(_floats(stream))
+
+
+## The same for samples in hand (a sound effect's file, decoded: Sfx.samples).
+static func level_of(s: PackedFloat32Array) -> Dictionary:
 	var sum := 0.0
 	var peak := 0.0
 	var biggest_step := 0.0
@@ -452,7 +474,7 @@ static func _music_samples() -> Array:
 		most = maxf(most, linear_to_db(sqrt(db_to_linear(loud[state]) ** 2 + db_to_linear(loud["tight"]) ** 2)))
 	most = maxf(most, loud["calm"]) + Main.MUSIC_DB
 	for sound in Music.DUCKS:
-		var warning: float = level(Sfx.make(sound)).rms_db + Main.SFX_DB
+		var warning: float = level_of(Sfx.samples(sound)).rms_db + Main.SFX_DB
 		_expect(out, "the warning %s (%.1f dB) is over the loudest the music gets (%.1f dB), and %.0f dB over it while it steps back" % [sound, warning, most, DUCKED_UNDER],
 			[warning > most, warning - (most + linear_to_db(Music.DUCK)) >= DUCKED_UNDER], [true, true])
 	return out
