@@ -656,8 +656,25 @@ static func store() -> Array:
 	var first: String = c.last_chests[0].items[1]
 	c.take_chest(first)
 	_expect(out, "a chest taken", [c.owns(first), c.last_chests.size()], [true, 1])
+	var waiting = Meta.new(FILE) # closed before choosing: the chest still waiting is read back
+	_expect(out, "a chest not chosen is saved and read back", [waiting.last_chests.size(), waiting.last_chests[0].items, waiting.last_chests[0].region], [1, c.last_chests[0].items, "swamp"])
 	c.add_run(w)
-	_expect(out, "a second clear's chests are not first", c.last_chests.any(func(o): return o.first), false)
+	_expect(out, "a second clear's chests come after the one still waiting, and are not first", [c.last_chests.size(), c.last_chests[0].first, c.last_chests.slice(1).any(func(o): return o.first)], [3, true, false])
+	for left in c.last_chests.duplicate():
+		c.take_chest(left.items[0])
+	_expect(out, "every chest taken: none read back", Meta.new(FILE).last_chests, [])
+	for odd_chests in ["[{\"items\": [\"knight_sword\"], \"clear\": true, \"first\": false, \"region\": \"swamp\"}]", "[{\"items\": [\"spear\"], \"clear\": 1, \"first\": false, \"region\": \"swamp\"}]",
+			"[{\"items\": [\"spear\"], \"clear\": true, \"first\": false, \"region\": \"moon\"}]", "{\"items\": [\"spear\"]}", "[{\"items\": [\"spear\", \"spear\"], \"clear\": true, \"first\": false, \"region\": \"swamp\"}]"]:
+		f = FileAccess.open(FILE, FileAccess.WRITE)
+		f.store_string("{\"version\": 1, \"shards\": 7, \"chests\": %s}" % odd_chests)
+		f.close()
+		var odd_store = Meta.new(FILE)
+		_expect(out, "odd chests in a file are none, the rest read (%s)" % odd_chests, [odd_store.last_chests, odd_store.shards], [[], 7])
+	f = FileAccess.open(FILE, FileAccess.WRITE)
+	f.store_string("{\"version\": 1, \"shards\": 7, \"chests\": [{\"items\": [\"spear\", \"hatchet\"], \"clear\": true, \"first\": true, \"region\": \"forest\"}]}")
+	f.close()
+	_expect(out, "a sound chest in a file is read", Meta.new(FILE).last_chests, [{ "items": ["spear", "hatchet"], "clear": true, "first": true, "region": "forest" }])
+	_expect(out, "a waiting chest stays out of the online save", Meta.new(FILE).to_data().has("chests"), false)
 	var file := "user://gear_test_records.json"
 	DirAccess.remove_absolute(file)
 	var recs = Records.new(file)

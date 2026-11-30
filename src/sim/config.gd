@@ -353,13 +353,19 @@ const ENEMY_TYPES := {
 ## hp_bonus: max hp added; thorns: what an enemy that hits the keeper takes, prickle: what one pressed up against it
 ## takes every thorn_every; lit_damage: more a blow does in the light; vamp_heal: hp healed after enough kills.
 ## feed_reach, feed_push: logs put on the fire throw back every enemy within reach of the torch.
+## The heart's finale (FINALE), where the night lord swallows the torch (World.torchless): by_torch (optional): it works
+## only through the burning torch (its ring, its sparks, a log put on it), so the torch does not offer it that night
+## (World.can_offer). dark_text (optional, also in levels): what it does instead that night, said on its card then
+## (World.card_text): the torch's own numbers carried over onto the lantern and the braziers (src/sim/realm.gd).
 const UPGRADES := {
 	"slow_burn": { "side": "torch", "name": "느린 불꽃", "text": "연료가 25% 천천히 탄다", "burn_mult": 0.75,
-		"levels": [{ "text": "연료가 40% 천천히 탄다", "burn_mult": 0.6 }] },
+		"dark_text": "등불이 25% 천천히 닳는다",
+		"levels": [{ "text": "연료가 40% 천천히 탄다", "dark_text": "등불이 40% 천천히 닳는다", "burn_mult": 0.6 }] },
 	"big_logs": { "side": "torch", "name": "마른 장작", "text": "장작 하나에 연료 +12", "log_bonus": 12.0,
-		"levels": [{ "text": "장작 하나에 연료 +20", "log_bonus": 20.0 }] },
+		"dark_text": "화로가 32% 덜 꺼진다",
+		"levels": [{ "text": "장작 하나에 연료 +20", "dark_text": "화로가 44% 덜 꺼진다", "log_bonus": 20.0 }] },
 	"ember_ring": { "side": "torch", "name": "불씨 고리", "text": "횃불 곁의 적을 1.5초마다 그을려 체력 20까지 깎고, 덮는 힘을 25% 줄인다",
-		"ember_damage": 20, "ember_radius": 26.0, "ember_every": 1.5, "smother_mult": 0.75,
+		"ember_damage": 20, "ember_radius": 26.0, "ember_every": 1.5, "smother_mult": 0.75, "by_torch": true,
 		"levels": [{ "text": "고리가 넓어지고 1.2초마다 그을린다, 덮는 힘 40% 줄임", "ember_radius": 32.0, "ember_every": 1.2, "smother_mult": 0.6 },
 			{ "text": "고리가 더 넓어지고 0.9초마다 그을린다, 덮는 힘 절반", "ember_radius": 38.0, "ember_every": 0.9, "smother_mult": 0.5 }] },
 	"warm_glow": { "side": "torch", "name": "따뜻한 빛", "text": "빛 안의 적이 40% 느려진다", "glow_slow": 0.6,
@@ -375,7 +381,8 @@ const UPGRADES := {
 			"mage": { "name": "먼 불씨", "text": "불씨가 날아가는 거리 +30", "reach_bonus": null, "range_bonus": 30.0,
 				"levels": [{ "text": "불씨가 날아가는 거리 +50", "reach_bonus": null, "range_bonus": 50.0 }] } } },
 	"bright": { "side": "torch", "name": "밝은 불", "text": "빛 반경 +30%, 빛 안에서 15% 빨리 걷는다", "light_mult": 1.3, "lit_speed_mult": 1.15,
-		"levels": [{ "text": "빛 반경 +50%, 빛 안에서 25% 빨리 걷는다", "light_mult": 1.5, "lit_speed_mult": 1.25 }] },
+		"dark_text": "등불·화로 빛 +30%, 빛 안에서 15% 빨리 걷는다",
+		"levels": [{ "text": "빛 반경 +50%, 빛 안에서 25% 빨리 걷는다", "dark_text": "등불·화로 빛 +50%, 빛 안에서 25% 빨리 걷는다", "light_mult": 1.5, "lit_speed_mult": 1.25 }] },
 	"sturdy": { "side": "keeper", "name": "튼튼한 몸", "text": "최대 체력 +20, 체력 20 회복", "hp_bonus": 20,
 		"levels": [{ "hp_bonus": 40 }, { "hp_bonus": 60 }] },
 	"thorns": { "side": "keeper", "name": "가시 망토", "text": "나를 때린 적도 피해 20, 바짝 붙은 적은 1초마다 찔린다", "thorns": 20, "prickle": 20,
@@ -398,7 +405,7 @@ const UPGRADES := {
 		"as": { "woodcutter": { "name": "회전 도끼", "text": "세 번째 도끼질마다 한 바퀴를 휘두른다", "levels": [{ "text": "두 번째 도끼질마다 한 바퀴를 휘두른다" }] },
 			"mage": { "name": "세 갈래 불씨", "text": "세 번째 쏠 때마다 불씨 셋을 부채꼴로 쏜다", "spin_every": null, "spread_every": 3,
 			"levels": [{ "text": "두 번째 쏠 때마다 불씨 셋을 쏜다", "spin_every": null, "spread_every": 2 }] } } },
-	"spark": { "side": "torch", "name": "불씨 화살", "text": "횃불이 2.5초마다 빛 안의 적에게 불씨를 쏜다", "spark_every": 2.5,
+	"spark": { "side": "torch", "name": "불씨 화살", "text": "횃불이 2.5초마다 빛 안의 적에게 불씨를 쏜다", "spark_every": 2.5, "by_torch": true,
 		"levels": [{ "text": "횃불이 1.6초마다 불씨를 쏜다", "spark_every": 1.6 },
 			{ "text": "횃불이 1.2초마다 불씨를 쏜다", "spark_every": 1.2 }] },
 	"vampire": { "side": "keeper", "name": "흡혈 칼날", "text": "칼로 8번 처치할 때마다 체력 20, 5번째 밤부터 필요한 처치 수가 밤마다 25%씩 늘어난다",
@@ -409,7 +416,8 @@ const UPGRADES := {
 			"mage": { "name": "흡혈 불씨", "text": "불씨로 8번 처치할 때마다 체력 20, 5번째 밤부터 필요한 처치 수가 밤마다 25%씩 늘어난다",
 				"levels": [{ "text": "불씨로 5번 처치할 때마다 체력 20, 5번째 밤부터 밤마다 25%씩 늘어난다" }] } } },
 	"big_torch": { "side": "torch", "name": "큰 횃불", "text": "연료 최대치 +30, 새벽에 그만큼 더 채워진다", "fuel_bonus": 30.0,
-		"levels": [{ "text": "연료 최대치 +60, 새벽에 그만큼 더 채워진다", "fuel_bonus": 60.0 }] },
+		"dark_text": "등불이 30% 오래 간다",
+		"levels": [{ "text": "연료 최대치 +60, 새벽에 그만큼 더 채워진다", "dark_text": "등불이 60% 오래 간다", "fuel_bonus": 60.0 }] },
 	"guard": { "side": "keeper", "only": "knight", "name": "굳센 방패", "text": "맞으면 무적이 0.6초 길어지고 곁의 적을 밀쳐 내며 피해 20",
 		"guard_invuln": 0.6, "guard_reach": 30.0, "guard_push": 1.5, "guard_damage": 20,
 		"levels": [{ "text": "맞으면 무적이 1초 길어지고 더 멀리까지 밀쳐 내며 피해 40", "guard_invuln": 1.0, "guard_reach": 42.0, "guard_damage": 40 }] },
@@ -423,12 +431,12 @@ const UPGRADES := {
 		"levels": [{ "text": "불씨가 적 둘을 더 꿰뚫고, 꿰뚫는 적마다 터진다", "pierce_bonus": 2 }] },
 	"kindle": { "side": "keeper", "only": "mage", "name": "불씨 옮기기", "text": "불씨로 처치한 적이 가까운 적에게 작은 불씨를 튀긴다", "kindle_reach": 40.0,
 		"levels": [{ "text": "불씨로 처치한 적이 더 먼 적에게도 작은 불씨를 튀긴다", "kindle_reach": 64.0 }] },
-	"scorch": { "side": "torch", "needs": ["ember_ring", "warm_glow"], "name": "화염 고리", "text": "불씨 고리가 4초마다 체력 20인 적을 마저 태운다 (보스는 빼고)", "scorch_every": 4.0 },
-	"beacon": { "side": "torch", "needs": ["spark", "fire_blade"], "name": "불 표적", "text": "빛 안의 적을 베면 횃불이 그 적이나 가까운 적에게 불씨를 쏜다 (1초에 한 번)", "beacon_every": 1.0,
+	"scorch": { "side": "torch", "needs": ["ember_ring", "warm_glow"], "name": "화염 고리", "text": "불씨 고리가 4초마다 체력 20인 적을 마저 태운다 (보스는 빼고)", "scorch_every": 4.0, "by_torch": true },
+	"beacon": { "side": "torch", "needs": ["spark", "fire_blade"], "name": "불 표적", "text": "빛 안의 적을 베면 횃불이 그 적이나 가까운 적에게 불씨를 쏜다 (1초에 한 번)", "beacon_every": 1.0, "by_torch": true,
 		"as": { "woodcutter": { "text": "빛 안의 적을 찍으면 횃불이 그 적이나 가까운 적에게 불씨를 쏜다 (1초에 한 번)" },
 			"mage": { "text": "빛 안의 적을 맞히면 횃불이 그 적이나 가까운 적에게 불씨를 쏜다 (1초에 한 번)" } } },
 	"bramble": { "side": "keeper", "needs": ["dash", "thorns"], "name": "가시 돌진", "text": "돌진으로 스친 적에게 피해 40", "dash_damage": 40 },
-	"blast": { "side": "torch", "needs": ["big_logs", "woodpile"], "name": "장작 폭발", "text": "장작을 넣으면 횃불 곁의 적이 밀려난다", "feed_reach": 40.0, "feed_push": 1.5 },
+	"blast": { "side": "torch", "needs": ["big_logs", "woodpile"], "name": "장작 폭발", "text": "장작을 넣으면 횃불 곁의 적이 밀려난다", "feed_reach": 40.0, "feed_push": 1.5, "by_torch": true },
 	"swift": { "side": "keeper", "name": "빠른 칼놀림", "text": "베기 간격이 30% 짧아진다", "attack_mult": 0.7, "from_night": 10,
 		"levels": [{ "text": "베기 간격이 45% 짧아진다", "attack_mult": 0.55 },
 			{ "text": "베기 간격 60% 짧게, 최대: 닿는 적을 저절로 벤다", "attack_mult": 0.4, "auto_attack": true }],
@@ -451,9 +459,11 @@ const BUILD := { "slots": { "torch": 6, "keeper": 4 }, "rerolls": 2, "rare_weigh
 ## (World.picks). fuel: fuel added; heal: hp healed; logs: logs dropped round the torch, log_at pixels from it
 ## (where logs fall by themselves: WOOD.keep_away); score: points added. Small on purpose: they come when a build is
 ## done. One that only heals is left out while the keeper is unhurt (World.can_fill); the others can always come, and
-## there are NIGHT.offer_size of those, so an offer is never short of a card.
+## there are NIGHT.offer_size of those, so an offer is never short of a card (in the finale's dark there may be only
+## two: World.can_fill). dark_text: as an upgrade's, in the finale.
 const FILLERS := {
-	"kindling": { "name": "불쏘시개", "text": "지금 연료 +30 (가득 차면 거기까지)", "fuel": 30.0 },
+	"kindling": { "name": "불쏘시개", "text": "지금 연료 +30 (가득 차면 거기까지)", "fuel": 30.0,
+		"dark_text": "지금 등불 +30% (가득 차면 거기까지)" },
 	"rest": { "name": "숨 고르기", "text": "지금 체력 20 회복", "heal": 20 },
 	"spare_log": { "name": "마른 장작 하나", "text": "횃불 곁에 장작 하나가 떨어진다", "logs": 1, "log_at": 48.0 },
 	"tale": { "name": "밤의 이야기", "text": "지금 점수 +50", "score": 50 },
@@ -569,6 +579,9 @@ const SHARDS := { "night": 5, "score_per": 100, "boss": 10 }
 ## World applies them on top of the character's stats (World.run_stats) or where they act, from the levels the run
 ## starts with, so the same profile gives the same run. after (optional): a region (REGIONS) that must be cleared
 ## before the item can be bought (src/meta.gd). The order here is the camp's order: the cheap first.
+## On the heart's finale, with the torch swallowed, the items that act through the torch (kindling, banked, near_wood,
+## and CAMP_CHARACTERS' dry_wood, ember_axe, hand_lamp) act on the lantern and the braziers instead: src/sim/realm.gd's
+## stand-ins. Their words stay as they are (docs/DECISIONS.md has the table).
 const CAMP := {
 	"vigor": { "name": "단단한 몸", "levels": [
 		{ "cost": 40, "text": "최대 체력 +20", "value": 20 }, { "cost": 110, "text": "최대 체력 +40", "value": 40 }] },

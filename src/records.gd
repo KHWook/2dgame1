@@ -29,7 +29,9 @@ const SHOWN := 5 # runs listed under an ending
 ## its character. 3: beside the runs, "open" (character ids), "wins" (per character), "music"; a run may say "won"
 ## and its "mode". 4: a run of a journey says its "region" and "mastery", and a run begun with camp levels its "meta"
 ## (src/meta.gd; a run without them was endless with none, as every run of an older version was). Beside "music",
-## "numbers" came later without a bump: a file without it reads as on, and an older version keeps it as it was.
+## "numbers" came later without a bump: a file without it reads as on, and an older version keeps it as it was; so
+## did "told" (the things whose first-sight hint has been shown, Looks.HINTS: each is told once on this device, not
+## once a session): a file without it has told nothing yet, and an entry this version has no hint for is kept.
 const VERSION := 4
 const READS := [1, 2, 3, 4]
 const FILE := "user://records.json"
@@ -51,6 +53,7 @@ var opened: Array = [] # the characters that can be chosen
 var wins := {} # character id -> runs won with it
 var music := true
 var numbers := true # the blows' numbers rise in the field (the N key, the touch button while paused)
+var told: Array = [] # the things (Looks.thing ids, "berry") whose first-sight hint has been shown (src/ui.gd)
 var online := true # whether the runs and the save go up to the online leaderboard (src/online.gd); a setting of this device, like the music
 var mode := "" # set by main.gd when a run starts: "" as usual or "long", kept in its record
 var fresh: Array = [] # what this run opened, for the screen to say so: character ids, and LONG; emptied when the next run starts
@@ -247,6 +250,18 @@ func set_music(on: bool) -> void:
 	save()
 
 
+## Remembers that a thing's first-sight hint has been shown, so that it is not shown again on this device.
+func tell(thing: String) -> void:
+	if not told.has(thing):
+		told.append(thing)
+		save()
+
+
+## Whether a thing's first-sight hint has been shown on this device.
+func was_told(thing: String) -> bool:
+	return told.has(thing)
+
+
 ## Turns the online upload (src/online.gd) on or off, and remembers it.
 func set_online(on: bool) -> void:
 	online = on
@@ -351,6 +366,11 @@ func _load() -> void:
 			if Config.CHARACTERS.has(id) and typeof(data.wins[id]) == TYPE_FLOAT and data.wins[id] >= 1.0:
 				wins[id] = int(data.wins[id])
 	music = not is_same(data.get("music"), false)
+	told = []
+	if typeof(data.get("told")) == TYPE_ARRAY:
+		for thing in data.told:
+			if typeof(thing) == TYPE_STRING and not told.has(thing):
+				told.append(thing)
 	numbers = not is_same(data.get("numbers"), false)
 	online = not is_same(data.get("online"), false)
 
@@ -377,7 +397,7 @@ func write() -> String:
 	var all_wins: Dictionary = _raw.wins.duplicate() if typeof(_raw.get("wins")) == TYPE_DICTIONARY else {}
 	all_wins.merge(wins, true)
 	var data: Dictionary = _raw.duplicate()
-	data.merge({ "version": VERSION, "runs": runs.map(_as_read) + _odd, "open": opened + _odd_open, "wins": all_wins, "music": music, "numbers": numbers, "online": online }, true)
+	data.merge({ "version": VERSION, "runs": runs.map(_as_read) + _odd, "open": opened + _odd_open, "wins": all_wins, "music": music, "numbers": numbers, "online": online, "told": told }, true)
 	var part := PART % path
 	var f := FileAccess.open(part, FileAccess.WRITE)
 	if f == null:

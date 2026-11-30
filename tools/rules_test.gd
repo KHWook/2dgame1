@@ -125,6 +125,8 @@ static func run() -> Array:
 	out.append_array(_lord_marks())
 	out.append_array(_lord_fight())
 	out.append_array(_lantern())
+	out.append_array(_finale_offers())
+	out.append_array(_finale_stand_ins())
 	out.append_array(_hit_stop())
 	out.append_array(_hit_stop_budget())
 	out.append_array(_big_shakes())
@@ -3162,7 +3164,7 @@ static func _build() -> Array:
 ## taken does what its row says once, and is not part of the build.
 static func _fillers() -> Array:
 	var out := []
-	var known := ["name", "text", "fuel", "heal", "logs", "log_at", "score"]
+	var known := ["name", "text", "fuel", "heal", "logs", "log_at", "score", "dark_text"]
 	for id in Config.FILLERS:
 		var row: Dictionary = Config.FILLERS[id]
 		_expect(out, "filler %s has a name and a text, and is not also an upgrade" % id, [row.get("name", "") != "", row.get("text", "") != "", Config.UPGRADES.has(id)], [true, true, false])
@@ -6424,4 +6426,175 @@ static func _hp_cap() -> Array:
 	for i in range(1, many.size()):
 		apart = apart and many[i] - many[i - 1] >= Painter.HP_NOTCH - 1.0
 	_expect(out, "the health bar's notches: one each heart's worth at 100 hp; fewer, never crowded, at 340", [Painter.hp_notches(Config.PLAYER.hp), many.size() < 16, apart], [[27.0, 39.0, 51.0, 63.0], true, true])
+	return out
+
+
+## The heart's finale night for who (with the camp's levels meta and the upgrades picks), the night lord already in,
+## the torch swallowed, the braziers unlit, no omen; nothing else comes.
+static func _finale_for(who: String, meta := {}, picks := []):
+	var w = World.new(1, who, "heart", meta)
+	w.night = Config.REGIONS.heart.nights
+	Climb.settle(w, w.night)
+	w.player.pos = w.torch + Config.TERRAIN.start
+	w.offer = []
+	w.phase = "night"
+	w._plan_night()
+	w.omen = ""
+	w.surges_due = []
+	w.bosses_due = []
+	w.next_spawn = NEVER
+	w.next_wood = NEVER
+	w.next_berry = NEVER
+	w.picks = picks.duplicate()
+	w.player.hp = 1000
+	var lord = w._boss("night_lord", w.torch + Vector2(0.0, -90.0))
+	lord.move = ""
+	lord.move_t = NEVER
+	w.enemies.append(lord)
+	Realm.dusk(w)
+	Realm.swallow(w)
+	return w
+
+
+## What the torch offers on the heart's finale night (World.torchless, from its dusk until the lord falls): never what
+## works only through the torch (by_torch), at dusk nor at midnight, for any keeper; the same cards come on any
+## other night. The kindling filler (fuel) comes there only once the dark has fallen and the lantern is not full. A
+## combined upgrade that needs the torch is not hinted there. A card that has a dark_text says it there, its text
+## elsewhere. The beacon fires nothing in the dark. Every torch-side upgrade and every filler says whether it needs
+## the torch, by a by_torch or a dark_text, or works there as it says (TORCH_FREE), so a new one cannot slip by.
+static func _finale_offers() -> Array:
+	var out := []
+	var TORCH_FREE := ["warm_glow", "woodpile"] # their own words hold in the dark: the lantern's light slows, logs feed braziers
+	for id in Config.UPGRADES:
+		var row: Dictionary = Config.UPGRADES[id]
+		if row.side == "torch":
+			_expect(out, "torch upgrade %s says what it does in the finale (by_torch, dark_text or TORCH_FREE)" % id, row.get("by_torch", false) or row.has("dark_text") or TORCH_FREE.has(id), true)
+		for lv in row.get("levels", []):
+			if row.has("dark_text"):
+				_expect(out, "every level of %s says its dark_text" % id, lv.has("dark_text") or not lv.has("text"), true)
+	for id in Config.FILLERS:
+		var f: Dictionary = Config.FILLERS[id]
+		_expect(out, "filler %s that gives fuel says what it gives in the finale" % id, not f.has("fuel") or f.has("dark_text"), true)
+	var by_torch: Array = Config.UPGRADES.keys().filter(func(id): return Config.UPGRADES[id].get("by_torch", false))
+	var seen := {}
+	for who in Config.CHARACTERS:
+		for s in range(1, 9):
+			var w = World.new(s, who, "heart")
+			w.begin_at(Config.REGIONS.heart.nights, 1 + s % 3)
+			_expect(out, "%s seed %d: the finale's night has no torch" % [who, s], [w.torchless(), w.phase], [true, "pick"])
+			for id in w.offer:
+				seen[id] = true
+				if by_torch.has(id) or id == "kindling":
+					out.append("%s seed %d: the finale's dusk offers %s, which needs the torch" % [who, s, id])
+			w._take(w.offer[0])
+			Realm.swallow(w)
+			w.lantern = 0.5
+			w.offer_now() # its midnight
+			for id in w.offer:
+				if by_torch.has(id):
+					out.append("%s seed %d: the finale's midnight offers %s, which needs the torch" % [who, s, id])
+			_expect(out, "%s seed %d: the finale's midnight offers a full hand" % [who, s], w.offer.size(), Config.NIGHT.offer_size)
+	var n = _journey_night("heart", 4)
+	_expect(out, "a night before the finale has its torch: its cards are offered", [n.torchless(), n.can_offer("ember_ring"), n.can_offer("spark"), n.can_fill("kindling")], [false, true, true, true])
+	var f = _finale_for("knight")
+	_expect(out, "in the finale they are not", [f.can_offer("ember_ring"), f.can_offer("spark")], [false, false])
+	_expect(out, "the slow fire, the big torch, the bright fire still are: they carry over", [f.can_offer("slow_burn"), f.can_offer("big_torch"), f.can_offer("bright"), f.can_offer("big_logs")], [true, true, true, true])
+	f.lantern = 1.0
+	var kindling := [f.can_fill("kindling")]
+	f.lantern = 0.5
+	kindling.append(f.can_fill("kindling"))
+	f.dark = false
+	kindling.append(f.can_fill("kindling"))
+	_expect(out, "kindling in the finale: not with a full lantern, yes with a low one, not before the dark", kindling, [false, true, false])
+	f.dark = true
+	f.picks = ["ember_ring", "warm_glow"]
+	_expect(out, "a combined upgrade that needs the torch is not hinted in the finale", [f.can_combine("scorch"), n.can_combine("scorch")], [false, true])
+	_expect(out, "a card with a dark_text says it in the finale, its text elsewhere", [f.card_text(World.upgrade("slow_burn", 2)), n.card_text(World.upgrade("slow_burn", 2))],
+		[Config.UPGRADES.slow_burn.levels[0].dark_text, Config.UPGRADES.slow_burn.levels[0].text])
+	_expect(out, "a card without one says its text in the finale", f.card_text(World.upgrade("sturdy", 1)), Config.UPGRADES.sturdy.text)
+	var b = _finale_for("knight", {}, ["spark", "fire_blade", "beacon"])
+	var foe = _add(b, "slime", Vector2(12.0, 0.0))
+	b._beacon(foe)
+	_expect(out, "the beacon fires nothing from the swallowed torch", b.sparks.size(), 0)
+	return out
+
+
+## What would sit idle once the torch is swallowed carries over onto the lantern and the braziers (Realm's stand-ins),
+## one rule each: the torch's tank and burn make the lantern last (big_torch, slow_burn, the camp's kindling), the
+## camp's banked embers make it burn at their mult early in the night, the torch's light grows the lantern's and the
+## braziers' (bright) and the mage's hand lamp the lantern's, a log's bonus fuel makes a drain wave dim a brazier
+## less (big_logs, the woodcutter's dry wood), fuel put on the fire fills the lantern (the kindling filler, the ember
+## axe), and the camp's near wood drops logs nearer the braziers.
+static func _finale_stand_ins() -> Array:
+	var out := []
+	var L: Dictionary = Config.FINALE.lantern
+	var T: Dictionary = Config.TORCH
+	var C: Dictionary = Config.CAMP
+	var plain = _finale_for("knight")
+	_expect(out, "a plain lantern lasts its time", Realm.lantern_time(plain), L.time)
+	var cases := [
+		["slow fire 2", _finale_for("knight", {}, ["slow_burn", "slow_burn"]), L.time / Config.UPGRADES.slow_burn.levels[0].burn_mult],
+		["big torch 2", _finale_for("knight", {}, ["big_torch", "big_torch"]), L.time * (T.max_fuel + Config.UPGRADES.big_torch.levels[0].fuel_bonus) / T.max_fuel],
+		["camp kindling 3", _finale_for("knight", { "kindling": 3 }), L.time * (1.0 + C.kindling.levels[2].value)],
+	]
+	for c in cases:
+		_expect(out, "%s: the lantern lasts longer" % c[0], snappedf(Realm.lantern_time(c[1]), 0.001), snappedf(c[2], 0.001))
+		var w = c[1]
+		w.time = 20.0 # past the banked embers' seconds, before midnight
+		w.player.pos = w.torch + Vector2(0.0, 40.0)
+		_play(w, 60)
+		_expect(out, "%s: and burns down that much slower" % c[0], snappedf(1.0 - w.lantern, 0.00001), snappedf(1.0 / c[2], 0.00001))
+	var banked = _finale_for("knight", { "banked": 1 })
+	banked.time = 1.0
+	banked.player.pos = banked.torch + Vector2(0.0, 40.0)
+	_play(banked, 60)
+	_expect(out, "banked embers: early in the night the lantern burns at their mult", snappedf(1.0 - banked.lantern, 0.00001), snappedf(C.banked.levels[0].mult / L.time, 0.00001))
+	banked.time = C.banked.levels[0].value + 1.0
+	banked.lantern = 1.0
+	_play(banked, 60)
+	_expect(out, "banked embers: and at its own pace after", snappedf(1.0 - banked.lantern, 0.00001), snappedf(1.0 / L.time, 0.00001))
+	var bright = _finale_for("knight", {}, ["bright", "bright"])
+	var mult: float = Config.UPGRADES.bright.levels[0].light_mult
+	bright.braziers[0].lit = 1.0
+	_expect(out, "bright fire: the lantern's and the braziers' light grow as the torch's would",
+		[snappedf(Realm.lantern_radius(bright), 0.01), snappedf(Realm.brazier_radius(bright, bright.braziers[0]), 0.01)],
+		[snappedf(L.radius[1] * mult, 0.01), snappedf(Config.FINALE.brazier.ring * mult, 0.01)])
+	_expect(out, "bright fire: a brazier lights as far as its grown ring", bright.in_light(bright.braziers[0].pos + Vector2(Config.FINALE.brazier.ring * mult - 1.0, 0.0)), true)
+	var lamp = _finale_for("mage", { "mage": { "hand_lamp": 2 } })
+	_expect(out, "hand lamp: the lantern lights half its reach further", Realm.lantern_radius(lamp), L.radius[1] + Config.CAMP_CHARACTERS.mage.hand_lamp.levels[1].value / 2.0)
+	var logs = _finale_for("knight", {}, ["big_logs"])
+	_expect(out, "dry logs: a drain wave dims a brazier as much less as a log feeds more", snappedf(Realm.drain_dim(logs), 0.0001), snappedf(Config.REIGN.drain.dim * T.log_fuel / (T.log_fuel + Config.UPGRADES.big_logs.log_bonus), 0.0001))
+	var dry = _finale_for("woodcutter", { "woodcutter": { "dry_wood": 2 } })
+	var bonus: float = Config.CHARACTERS.woodcutter.stats.log_bonus + Config.CAMP_CHARACTERS.woodcutter.dry_wood.levels[1].value
+	_expect(out, "the woodcutter's dry wood too", snappedf(Realm.drain_dim(dry), 0.0001), snappedf(Config.REIGN.drain.dim * T.log_fuel / (T.log_fuel + bonus), 0.0001))
+	var lord = logs.enemies.filter(func(e): return e.kind == "night_lord")[0]
+	var br: Dictionary = logs.braziers[0]
+	br.lit = 1.0
+	logs.player.pos = br.pos + Vector2(Config.FINALE.brazier.ring + 20.0, 0.0)
+	lord.move = "wave"
+	lord.wave_r = 0.0
+	_play(logs, roundi(2.5 / Config.STEP))
+	_expect(out, "dry logs: and a wave that reaches the keeper dims it so", snappedf(br.lit, 0.0001), snappedf(1.0 - Realm.drain_dim(logs), 0.0001))
+	var fill = _finale_for("knight")
+	fill.lantern = 0.4
+	fill._fill(Config.FILLERS.kindling)
+	_expect(out, "kindling in the dark fills the lantern by its share of the torch's tank, the torch left out", [snappedf(fill.lantern, 0.001), fill.fuel], [snappedf(0.4 + Config.FILLERS.kindling.fuel / T.max_fuel, 0.001), 0.0])
+	var axe = _finale_for("woodcutter", { "woodcutter": { "ember_axe": 1 } })
+	axe.lantern = 0.5
+	axe._damage(_add(axe, "slime", Vector2(20.0, 0.0)), 1000, axe.player.pos, true)
+	_expect(out, "ember axe: an axe kill in the dark fills the lantern", [snappedf(axe.lantern, 0.001), axe.fuel], [snappedf(0.5 + Config.CAMP_CHARACTERS.woodcutter.ember_axe.levels[0].value / T.max_fuel, 0.001), 0.0])
+	var near = _finale_for("knight", { "near_wood": 2 })
+	var spot := Vector2(400.0, 60.0)
+	var nearest: Vector2 = near.braziers[0].pos
+	for b in near.braziers:
+		if spot.distance_to(b.pos) < spot.distance_to(nearest):
+			nearest = b.pos
+	_expect(out, "near wood in the finale: toward the brazier nearest the log, the torch elsewhere", [Realm.wood_anchor(near, spot), Realm.wood_anchor(_journey_night("heart", 4), spot)], [nearest, _journey_night("heart", 4).torch])
+	near.next_wood = 0.0
+	_play(near, 1)
+	if near.logs.is_empty():
+		out.append("near wood in the finale: no log fell")
+	else:
+		var at: Vector2 = near.logs[-1]
+		_expect(out, "near wood in the finale: the log keeps its distance from that brazier", at.distance_to(Realm.wood_anchor(near, at)) >= Config.WOOD.keep_away - 0.01, true)
 	return out

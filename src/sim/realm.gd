@@ -175,16 +175,52 @@ static func relight(w) -> void:
 	w.events.append({ "kind": "relit", "pos": w.torch })
 
 
-## How far the lantern lights round the keeper now: its share between radius[0] and radius[1], and grow more for
-## each brazier lit this night.
+## The finale's stand-ins. With the torch swallowed, what the run holds for the torch would sit idle; instead each
+## kind of it carries over onto the lantern or the braziers, one rule each (docs/DECISIONS.md has the table):
+## - the torch's tank and burn (big_torch's fuel_bonus, slow_burn's burn_mult and tonight's omen, the camp's kindling):
+##   the lantern lasts as much longer (lantern_time); the camp's banked embers: for their first seconds of every
+##   night it burns at their mult (step_dark);
+## - the torch's light (light_mult: bright, tonight's omen): the lantern's and the braziers' light grow as much
+##   (lantern_radius, brazier_radius); the mage's hand lamp: the lantern's light grows by half its reach;
+## - a log's fuel (log_bonus: big_logs, the woodcutter's dry wood, gear): a drain wave dims a brazier as much less
+##   as the log would have fed the torch more (drain_dim);
+## - fuel put on the fire (the kindling filler, the woodcutter's ember axe): the lantern fills by the same share of
+##   it as of the torch's tank (World._fill, World._kill);
+## - the camp's near wood: logs fall nearer the brazier nearest them, not the torch (wood_anchor).
+## The torch's ring, its sparks and what a log put on it does (by_torch) have no stand-in: they are not offered.
+
+
+## How many seconds a full lantern lasts outside every ring: FINALE.lantern.time, longer by the torch's tank over its
+## least (max_fuel), the camp's kindling share, and the burn's multiplier (burn_mult) taken off.
+static func lantern_time(w) -> float:
+	return Config.FINALE.lantern.time * w.max_fuel() / T.max_fuel * (1.0 + w.camp_value(w.meta, "kindling")) / w.mod("burn_mult", 1.0)
+
+
+## How far the lantern lights round the keeper now: its share between radius[0] and radius[1] grown by the torch's
+## light (light_mult), grow more for each brazier lit this night, and half the mage's hand lamp.
 static func lantern_radius(w) -> float:
 	var L: Dictionary = Config.FINALE.lantern
-	return lerpf(L.radius[0], L.radius[1], clampf(w.lantern, 0.0, 1.0)) + L.grow * w.lit_ever
+	return lerpf(L.radius[0], L.radius[1], clampf(w.lantern, 0.0, 1.0)) * w.mod("light_mult", 1.0) + L.grow * w.lit_ever + w.stats.get("lamp", 0.0) / 2.0
 
 
-## How far a brazier lights round it: its ring at its strength, nothing unlit.
-static func brazier_radius(b: Dictionary) -> float:
-	return Config.FINALE.brazier.ring * b.lit
+## How far a brazier lights round it: its ring at its strength, grown by the torch's light (light_mult); nothing unlit.
+static func brazier_radius(w, b: Dictionary) -> float:
+	return Config.FINALE.brazier.ring * b.lit * w.mod("light_mult", 1.0)
+
+
+## How much of a lit brazier's strength a drain wave takes (REIGN.drain.dim): less by the share a log's bonus fuel
+## (log_bonus) would have added to it on the torch.
+static func drain_dim(w) -> float:
+	return Config.REIGN.drain.dim * T.log_fuel / (T.log_fuel + w.mod("log_bonus", 0.0) + w.stats.get("log_bonus", 0.0))
+
+
+## Where a log the camp's near wood pulls in falls toward: the torch, or on the finale's night the brazier nearest it.
+static func wood_anchor(w, spot: Vector2) -> Vector2:
+	var best: Vector2 = w.torch
+	for i in w.braziers.size():
+		if i == 0 or spot.distance_to(w.braziers[i].pos) < spot.distance_to(best):
+			best = w.braziers[i].pos
+	return best
 
 
 ## Whether a point is lit in the dark: in the lantern's light, a brazier's, the lord's core or a spilled ember's.
@@ -192,7 +228,7 @@ static func dark_lit(w, p: Vector2) -> bool:
 	if p.distance_to(w.player.pos) <= lantern_radius(w):
 		return true
 	for b in w.braziers:
-		if b.lit > 0.0 and p.distance_to(b.pos) <= brazier_radius(b):
+		if b.lit > 0.0 and p.distance_to(b.pos) <= brazier_radius(w, b):
 			return true
 	for g in w.glows:
 		if p.distance_to(g.pos) <= Config.FINALE.glow.radius:
@@ -206,19 +242,21 @@ static func dark_lit(w, p: Vector2) -> bool:
 ## Whether a point is inside a lit brazier's ring.
 static func in_ring(w, p: Vector2) -> bool:
 	for b in w.braziers:
-		if b.lit > 0.0 and p.distance_to(b.pos) <= brazier_radius(b):
+		if b.lit > 0.0 and p.distance_to(b.pos) <= brazier_radius(w, b):
 			return true
 	return false
 
 
-## The dark's step: the lantern burns down (refilled inside a lit ring), an empty one starves the keeper of starve_hp
-## every starve seconds, spilled embers fade.
+## The dark's step: the lantern burns down over lantern_time (at the camp's banked mult early in the night, as the
+## torch would; refilled inside a lit ring), an empty one starves the keeper of starve_hp every starve seconds,
+## spilled embers fade.
 static func step_dark(w) -> void:
 	var L: Dictionary = Config.FINALE.lantern
 	if in_ring(w, w.player.pos):
 		w.lantern = minf(1.0, w.lantern + L.ring * Config.STEP)
 	else:
-		w.lantern = maxf(0.0, w.lantern - Config.STEP / L.time)
+		var banked: float = w.camp_row(w.meta, "banked").mult if w.camp_level(w.meta, "banked") > 0 and w.time < w.camp_value(w.meta, "banked") else 1.0
+		w.lantern = maxf(0.0, w.lantern - Config.STEP / lantern_time(w) * banked)
 	if w.lantern <= 0.0 and not w.player.dead:
 		w.starve_t += Config.STEP
 		if w.starve_t >= L.starve:

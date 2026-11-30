@@ -211,8 +211,8 @@ const GOAL_PIP := Vector2(4.0, 3.0)
 const GOAL_GAP := 2.0
 const GOAL_TOP := 24.0
 const GOAL_MOST := int(CLOCK_PANEL.size.x / (GOAL_PIP.x + GOAL_GAP)) # as many as lie side by side inside the clock's panel; a goal past it shows none
-const BOSS_BAR := Rect2(140.0, 254.0, 200.0, 5.0) # the first boss's health, along the bottom; the ui writes its name left of it
-const BOSS_BAR_STEP := 10.0 # each next boss's bar is this much higher: they stack up from the bottom
+const BOSS_BAR := Rect2(120.0, 254.0, 180.0, 5.0) # the first boss's health, along the bottom, its hp clear of the touch dash button; the ui writes its name left of it
+const BOSS_BAR_STEP := 12.0 # each next boss's bar is this much higher: they stack up from the bottom, a name's line apart
 const BOSS_BAR_COLOUR := "i"
 
 ## The dash: copies of the keeper trail behind while it dashes, fading, this far apart along the dash.
@@ -413,6 +413,7 @@ var white := 0.0 # set by main.gd: how white the field is after a boss's fall (J
 static var _danger_tex: Texture2D = null # the red edge's picture, made the first time it shows
 static var _glow_tex: Texture2D = null
 var scrim := 0.0 # set by main.gd's ui: how dark the dim over the field is, 0 to 1
+var hud_shown := true # set by the ui: false while a screen is in front (Ui.front), which hides the HUD under it
 var hidden_pick := "" # set by the ui: an upgrade whose icon is still flying to its tile, drawn empty until it lands
 var flash_pick := "" # set by the ui: the tile that just got its upgrade, ringed while flash runs from 1 to 0
 var flash := 0.0
@@ -676,6 +677,22 @@ func paint_overlay(c: CanvasItem, w) -> void:
 		c.draw_texture_rect(danger_texture(), Rect2(Vector2.ZERO, VIEW), false, Color(1.0, 1.0, 1.0, danger))
 	if scrim > 0.0:
 		c.draw_rect(Rect2(Vector2.ZERO, VIEW).grow(Juice.MARGIN), Color(SCRIM, scrim))
+	if hud_shown:
+		_hud(c, w)
+	_sparks(c, w)
+	_bolts(c, w)
+	_blobs(c, w)
+	if not hud_shown:
+		return
+	_coming(c, w)
+	_boss_bar(c, w)
+	BossPainter.bar(c, w)
+	_night_bar(c, w)
+	_edge_arrows(c, w) # over the HUD panels, so one under the top corners still shows
+
+
+## The HUD's panels, the health and fuel bars and the upgrades' tiles.
+func _hud(c: CanvasItem, w) -> void:
 	_hud_panels(c, w)
 	_hp_bar(c, w)
 	var share: float = clampf(w.fuel / w.max_fuel(), 0.0, 1.0) if not w.dark else w.lantern # in the finale's dark: the lantern
@@ -694,14 +711,6 @@ func paint_overlay(c: CanvasItem, w) -> void:
 	var tiles := tiles(w)
 	for id in tiles:
 		_tile(c, w, id, tiles[id])
-	_sparks(c, w)
-	_bolts(c, w)
-	_blobs(c, w)
-	_coming(c, w)
-	_boss_bar(c, w)
-	BossPainter.bar(c, w)
-	_night_bar(c, w)
-	_edge_arrows(c, w) # over the HUD panels, so one under the top corners still shows
 
 
 ## The keeper's health (HUD_HP): the small heart, the bar in its ring of k, the share of max hp left, the notches.
@@ -920,9 +929,10 @@ func _night_bar(c: CanvasItem, w) -> void:
 	if w.phase != "night" or w.travel: # on the climb's road no clock runs
 		return
 	var share := clampf(w.time / Config.NIGHT.length, 0.0, 1.0)
-	c.draw_rect(NIGHT_BAR.grow(1.0), Sprites.PALETTE["k"])
-	c.draw_rect(NIGHT_BAR, Sprites.PALETTE["K"])
-	c.draw_rect(Rect2(NIGHT_BAR.position, Vector2(ceilf(NIGHT_BAR.size.x * share), NIGHT_BAR.size.y)), Sprites.PALETTE["Y"])
+	if not w.torchless(): # the finale's night runs toward no dawn: its panel holds the order and the goal's pips
+		c.draw_rect(NIGHT_BAR.grow(1.0), Sprites.PALETTE["k"])
+		c.draw_rect(NIGHT_BAR, Sprites.PALETTE["K"])
+		c.draw_rect(Rect2(NIGHT_BAR.position, Vector2(ceilf(NIGHT_BAR.size.x * share), NIGHT_BAR.size.y)), Sprites.PALETTE["Y"])
 	var pips := goal_pips(w)
 	for i in pips.size():
 		var pip: Rect2 = pips[i]

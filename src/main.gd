@@ -38,7 +38,9 @@ const KEYS := {
 	KEY_SHIFT: "dash", KEY_K: "dash",
 	KEY_1: "pick_1", KEY_2: "pick_2", KEY_3: "pick_3", KEY_R: "restart",
 	KEY_T: "retry", # from an ending: the same seed and keeper again
+	KEY_C: "to_camp", # from an ending: straight to the camp, to spend what the run earned
 }
+const TO_MAP_KEY := KEY_ESCAPE # from an ending: back to the journey's map (as from the choosing screen); no pause there
 const PAUSE_KEYS := [KEY_P, KEY_ESCAPE]
 const HELP_KEY := KEY_H # brings the first screen back
 const MUSIC_KEY := KEY_M # the music on or off; the effects stay
@@ -89,6 +91,7 @@ var camping := false # the camp is up (src/camp.gd), opened from the map
 var gearing := false # the equipment screen is up (src/gear_screen.gd), opened from the camp
 var chesting := false # a journey run's chests are up (src/chest_screen.gd), over its ending
 var chest_total := 0 # how many offers the run that just ended left (src/meta.gd's last_chests when they came up)
+var chests_first := false # the chests up are ones an earlier session left unchosen: once taken, the run's start goes on
 var boarding := false # the leaderboard is up (src/board_screen.gd), opened from the map or the camp
 var board_from := "" # where it goes back to: "map" or "camp"
 var online # src/online.gd: the online save, the runs that go up, the leaderboard
@@ -332,7 +335,7 @@ func _set_chesting(on: bool) -> void:
 	ui.chesting = on
 	if on:
 		chest_total = meta.last_chests.size()
-		ui.chest_region = world.region
+		ui.chest_region = meta.last_chests[0].get("region", world.region)
 		ui.chests.show(meta.last_chests[0], 1, chest_total)
 
 
@@ -461,13 +464,18 @@ func _gear_act(did: String) -> void:
 		meta.take_chest(did.substr(ChestScreen.TAKEN.length()))
 		if meta.last_chests.is_empty():
 			_set_chesting(false)
+			if chests_first: # an earlier session's chests, offered at the start: now the start goes on
+				chests_first = false
+				_new_run()
 		else:
+			ui.chest_region = meta.last_chests[0].get("region", world.region)
 			ui.chests.show(meta.last_chests[0], chest_total - meta.last_chests.size() + 1, chest_total)
 
 
 ## A place taken on the map: the camp opens, or the next run goes there (from the camp's levels and the mastery as
-## they are now) and the choosing screen opens for it, unless --char=ID already said who keeps the torch.
-func _take_place(id: String) -> void:
+## they are now) and the choosing screen opens for it, unless --char=ID already said who keeps the torch, or this is
+## a new player's first run (straight: first_run), kept by whoever is open (the knight).
+func _take_place(id: String, straight := false) -> void:
 	_set_mapping(false)
 	if id == Journey.CAMP:
 		_set_camping(true)
@@ -481,19 +489,33 @@ func _take_place(id: String) -> void:
 		meta.choose_mastery(region, ui.journey.mastery.get(region, 0))
 	world.set_run(region, _levels(), _mastery(region))
 	_relook()
-	if unasked(bot != null, chosen_by_flag):
-		_take_character(world.character)
+	if unasked(bot != null, chosen_by_flag) or straight:
+		_take_character(world.character if records.is_open(world.character) else Records.starters()[0])
 	else:
 		_set_choosing(true)
 
 
-## Where a person's first run begins, once the guide is closed: the map, or with --region=ID the choosing screen.
-## A run after it begins at the choosing screen as before (_again), which can go back to the map (maps_back).
+## Where a person's first run begins, once the guide is closed: the chests an earlier session left unchosen first
+## (src/meta.gd saves them), then the map, or with --region=ID the choosing screen. The very first run of a new
+## player (first_run) goes straight into the first region with the knight: the map and the choosing screen would
+## offer nothing else yet, so they first show after it ends (its end screen's buttons lead there). A run after it
+## begins at the choosing screen as before (_again), which can go back to the map (maps_back).
 func _new_run() -> void:
-	if not region_by_flag:
+	if not meta.last_chests.is_empty() and bot == null:
+		chests_first = true
+		_set_chesting(true)
+		return
+	if first_run(records.runs.is_empty(), meta.regions.is_empty() and meta.shards == 0, region_by_flag):
+		_take_place(Config.REGIONS.keys()[0], true)
+	elif not region_by_flag:
 		_set_mapping(true)
 	else:
 		_set_choosing(true)
+
+
+## Whether this is a new player's very first run: no run kept, no journey begun, no --region=ID or --char=ID.
+static func first_run(no_runs: bool, no_journey: bool, by_flag: bool) -> bool:
+	return no_runs and no_journey and not by_flag
 
 
 ## Whether the choosing screen offers the way back to the journey's map: not when --region=ID or --char=ID chose.
@@ -680,7 +702,10 @@ static func won_in(events: Array) -> bool:
 static func asks_again(pressed: Dictionary, ended: bool, is_bot: bool) -> String:
 	if not ended or is_bot:
 		return ""
-	return "retry" if pressed.has("retry") else "restart" if pressed.has("restart") else ""
+	for asked in ["retry", "restart", "to_camp", "to_map"]:
+		if pressed.has(asked):
+			return asked
+	return ""
 
 
 ## A run's seed, 1 to SEED_MOST, from two clocks in microseconds: the system's, which tells one launch from another,
@@ -857,6 +882,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		_sound("click")
 		_set_intro(true)
 		return
+	if k != null and k.pressed and not k.echo and k.keycode == TO_MAP_KEY and Ui.ENDINGS.has(world.phase) and maps_back():
+		pending["to_map"] = true # an ending's way back to the map: an ended run has nothing to pause
+		return
 	if k != null and k.pressed and not k.echo and PAUSE_KEYS.has(k.keycode):
 		_toggle_pause()
 		return
@@ -907,9 +935,16 @@ func _physics_process(_delta: float) -> void:
 			_win_answer("go_on" if f.pressed.has("go_on") else "restart")
 		return
 	var again := asks_again(f.pressed, Ui.ENDINGS.has(world.phase), bot != null)
+	if again in ["to_camp", "to_map"] and not maps_back(): # --region=ID or --char=ID: no map, no camp
+		again = ""
 	if again != "":
 		_sound("click")
-		_again(again == "retry")
+		if again == "to_camp":
+			_set_camping(true)
+		elif again == "to_map":
+			_set_mapping(true)
+		else:
+			_again(again == "retry")
 		return
 	# Hit-stop and a boss's slowed fall: the world is not stepped, so it is the same step a moment later, and what was
 	# pressed meanwhile is kept for it (Juice.gate). Nothing is caught up afterwards.

@@ -45,6 +45,8 @@ const MUTED := Color("#b4a993") # what labels a number: "점수", "새벽까지"
 const CLIMB_WORD := "새벽"
 const CLIMB_TO := "횃불을 들고 위쪽 초소로 ▲"
 const CLIMB_LAST := "성문 너머 왕좌의 방으로 ▲"
+const LORD_GOAL := "군주를 쓰러뜨려라" # the clock's place on the finale's night: no dawn comes while the night lord stands
+const BOSS_GOAL := "보스를 쓰러뜨려라" # and on a journey's last night past its end, while its boss stands
 const GOLD := Color("#ffd84a") # the score, keys, the clock's last seconds, a new record
 const WARM := Color("#ffe6a8") # names: upgrades, enemies, headings
 const RED := Color("#ff5a4a") # danger: low fuel, a boss
@@ -70,6 +72,7 @@ const LEVEL := " Lv.%d" # after a name from level 2: Roman numerals read as bars
 const DAWN_SOON_SECONDS := 10.0
 const BOSS_NAME_WIDTH := 70.0 # room for a boss's name left of its bar
 const BOSS_NAME_GAP := 4.0
+const LORD_NAME_ABOVE := 14.0 # from the night lord's name's top to its bar: the name sits between the clock's panel and the bar
 const BOSS_COMING := "다가온다!"
 const PACK := "%s 떼"
 const PACK_COMING := "몰려온다!"
@@ -103,7 +106,9 @@ const FLY_TIME := 0.5
 const FLY_ARC := 24.0 # pixels the flight bows up
 const FLASH_TIME := 0.7 # the tile's ring after the icon lands
 const TOLD_TIME := 3.2 # seconds the line naming what was taken stays
-const TOLD_TOP := 31.0 # under the clock's panel and the goal's pips in it
+const TOLD_GAP := 3.0 # under every panel along the top (the HUD's left one is the lowest), so it covers none of them
+const TOLD_WIDTH := 240.0 # the line under the name wraps here: the box stays clear of the HUD's panels and the touch buttons
+const HINT_WIDTH := 240.0 # the most a hint's box measures across: clear of the touch sword and dash buttons
 const FADE := 0.2
 ## The score: it pops when it rises, and the gain floats up under it.
 const POP_TIME := 0.3
@@ -206,6 +211,10 @@ const AGAIN_KEYS := "R 다시 하기"
 const AGAIN_TOUCH := "다시 하기"
 const RETRY_KEYS := "T 같은 시드로 다시"
 const RETRY_TOUCH := "같은 시드로 다시"
+const END_CAMP_KEYS := "C 야영지" # an ending's way to spend what the run earned (src/main.gd's to_camp)
+const END_CAMP_TOUCH := "야영지"
+const END_MAP_KEYS := "Esc 지도" # and back to the journey's map (to_map)
+const END_MAP_TOUCH := "지도"
 const WIN_TITLE := "새벽을 지켜 냈다!"
 const WIN_LINE := "%s · %d번째 새벽 · 점수 %d"
 const WON_RUN := "%d번째 새벽을 지켜 낸 판"
@@ -243,6 +252,7 @@ const SEED_GAP := 10.0 # pixels kept between the seed and the title it shares a 
 const INTRO_NAME := 34.0 # the width kept for a line's name, so what follows lines up
 const INTRO_BLINK := 3.0 # radians per second the button that goes on breathes
 const INTRO_SCRIM := 0.7
+const SCREEN_SCRIM := INTRO_SCRIM # how dark the field is under every screen (front_screen)
 const COACH_ABOVE := 9.0 # pixels above the thing the coaching arrow's tip stays
 const COACH_BOB := 1.5
 const PAUSE_WIDTH := 456.0 # how wide a line of the pause list is: the box it makes just fits across the view
@@ -254,6 +264,8 @@ const MAP_KEYS := "← → 고르기 · Enter 가기"
 const MAP_TOUCH := "눌러서 보고, 한 번 더 누르거나 가기"
 const MAP_NAMES := { "camp": "야영지", "endless": "끝없는 밤" }
 const MAP_INFO := Rect2(64.0, 136.0, 352.0, 108.0)
+const MAP_INFO_MARGIN := 6.0 # the info panel's inner margin
+const MAP_GAP := 6.0 # between a line of the info panel and the mastery buttons (tools/touch_test.gd holds it)
 const MAP_DOT := 2.0 # the path's dots: this big, this far apart
 const MAP_DOT_STEP := 6.0
 const MAP_LOCKED := Color(0.45, 0.45, 0.5, 1.0) # a locked node's picture
@@ -365,7 +377,7 @@ var hint_box: PanelContainer
 var hint_icon: TextureRect
 var hint_name: Label
 var hint_text: Label
-var hints_told := {} # things already explained; each is explained once, however many nights are played
+var hints_told := {} # things already queued or explained this session; what was shown is kept by records (told), once ever
 var hints_waiting: Array = [] # kinds queued behind the one that is showing
 var hint_steps := 0
 var hint_age := 0.0
@@ -411,6 +423,10 @@ var first_words: Label # "다시 하기" under an ending, "계속 지키기" und
 var first_box: PanelContainer
 var second_words: Label # "같은 시드로 다시" under an ending, "새 판" under a win
 var second_box: PanelContainer
+var camp_end_words: Label # "야영지" and "지도" after those two under an ending, when the map is the root (maps_back)
+var camp_end_box: PanelContainer
+var map_end_words: Label
+var map_end_box: PanelContainer
 var end_seed: Label
 
 var pause_box: PanelContainer
@@ -484,7 +500,7 @@ func setup(the_painter, the_records, overlay: Node2D, slot: int, w) -> void:
 		boss_hps.append(n)
 	lord_name = _label(self, SMALL, RED, HORIZONTAL_ALIGNMENT_CENTER)
 	lord_name.size = Vector2(BossPainter.BAR.size.x, 12.0)
-	lord_name.position = BossPainter.BAR.position - Vector2(0.0, 11.0)
+	lord_name.position = BossPainter.BAR.position - Vector2(0.0, LORD_NAME_ABOVE)
 	lord_hp = _label(self, SMALL, CREAM)
 	lord_hp.position = Vector2(BossPainter.BAR.end.x + BOSS_NAME_GAP, BossPainter.BAR.get_center().y - 7.0)
 
@@ -530,6 +546,10 @@ func setup(the_painter, the_records, overlay: Node2D, slot: int, w) -> void:
 	first_words = first_box.get_child(0)
 	second_box = _end_button(false)
 	second_words = second_box.get_child(0)
+	camp_end_box = _end_button(false)
+	camp_end_words = camp_end_box.get_child(0)
+	map_end_box = _end_button(false)
+	map_end_words = map_end_box.get_child(0)
 	end_seed = _seed_label(box)
 	box.visible = false
 
@@ -730,15 +750,19 @@ func frame(w, delta: float) -> void:
 	else:
 		first_words.text = AGAIN_TOUCH if touch else AGAIN_KEYS
 		second_words.text = RETRY_TOUCH if touch else RETRY_KEYS
+	camp_end_words.text = END_CAMP_TOUCH if touch else END_CAMP_KEYS
+	map_end_words.text = END_MAP_TOUCH if touch else END_MAP_KEYS
+	camp_end_box.visible = maps_back and not winning
+	map_end_box.visible = camp_end_box.visible
 	winbox.frame(delta)
 	pause_keys.text = PAUSE_TOUCH if touch else PAUSE_KEYS
 	_top(w, delta)
-	var covered: bool = intro or choosing or mapping or camping or gearing or chesting or boarding
-	if covered or paused: # covered: the key that uncovers it must not also move or take a card
+	var front := front_screen()
+	if front != "": # the key that uncovers it must not also move or take a card
 		picker.hold()
 	else:
 		picker.frame(delta)
-	if covered: # the offer waits under the first screen and the choosing, and is dealt once they are gone
+	if front != "": # the offer (or the ending) waits under the screen, and is dealt once it is gone
 		box.visible = false
 	else:
 		_offer(w, delta)
@@ -753,15 +777,39 @@ func frame(w, delta: float) -> void:
 	_told(w, delta)
 	_hint_frame(w, delta)
 	_combo_frame(w, delta)
-	pause_box.visible = paused
-	if paused:
+	pause_box.visible = front == "pause"
+	if pause_box.visible:
 		pause_box.reset_size()
 		pause_box.position = ((Painter.VIEW - pause_box.size) / 2.0).round()
 	var end_up: bool = ENDINGS.has(w.phase) or winning
-	var target := INTRO_SCRIM if covered else 0.55 if paused else (0.5 if end_up else (0.45 if w.phase == "pick" else 0.0))
+	for n in [night_label, score_word, score_label, hp_label]: # the HUD's words that are always up but under a screen
+		n.visible = front == ""
+	if front != "": # one rule for every screen: it alone is drawn, over the field dimmed at one strength
+		_hide_hud()
+	painter.hud_shown = front == ""
+	var target := SCREEN_SCRIM if front != "" else (0.5 if end_up else (0.45 if w.phase == "pick" else 0.0))
 	if taken >= 0:
 		target = 0.45 * (1.0 - take_age / TAKE_TIME)
 	painter.scrim = move_toward(painter.scrim, target, delta * 3.0)
+
+
+## The screen in front, or "" when none is: the leaderboard, the equipment, the chests, the camp, the map, the guide
+## (over any of the rest, as H brings it over the pause), the choosing screen, the pause. A screen hides everything
+## under it (the HUD, the offer, an ending, the pause under the guide) and dims the field at SCREEN_SCRIM; the boxes
+## over the field (the offer, an ending, the win) are not screens and leave the HUD showing (docs/DECISIONS.md).
+func front_screen() -> String:
+	for s in [["board", boarding], ["gear", gearing], ["chests", chesting], ["camp", camping], ["map", mapping], ["guide", intro], ["choose", choosing], ["pause", paused]]:
+		if s[1]:
+			return s[0]
+	return ""
+
+
+## Everything of the HUD's that is words, hidden for a frame under a screen (the painter leaves out its pictures:
+## Painter.hud_shown).
+func _hide_hud() -> void:
+	for n in [night_label, omen_label, score_word, score_label, gain_label, combo_label, clock_word, clock, fuel_time, hp_label,
+			coming_label, lord_name, lord_hp, told_box, hint_box, coach_label, coach_arrow] + boss_names + boss_hps:
+		n.visible = false
 
 
 ## The night, the score (popping as it rises), the clock until dawn, how long the torch lasts, each boss's name, and
@@ -811,17 +859,21 @@ func _top(w, delta: float) -> void:
 	if w.travel: # the heart's climb at dawn: no clock runs on the road, it goes on at the next outpost
 		clock.text = CLIMB_TO if w.climb.leg < w.climb.stands.size() - 2 else CLIMB_LAST
 		left = Config.NIGHT.length
+	elif w.torchless(): # the heart's finale: no dawn comes while the lord stands, so no clock counts toward one
+		clock.text = LORD_GOAL
+		left = Config.NIGHT.length
 	elif w.dawn_waits() and left <= 0.0: # the journey's last night waits for its boss
-		clock.text = "보스를 쓰러뜨려라"
+		clock.text = BOSS_GOAL
 	var soon := left < DAWN_SOON_SECONDS
 	var second := int(ceilf(left))
 	if soon and second != last_second:
 		tick = 1.0
 	last_second = second
 	tick = maxf(0.0, tick - delta / POP_TIME)
-	clock.add_theme_color_override("font_color", RED if w.dawn_waits() and left <= 0.0 else GOLD if soon else CREAM)
+	clock.add_theme_color_override("font_color", WARM if w.torchless() else RED if w.dawn_waits() and left <= 0.0 else GOLD if soon else CREAM)
+	clock_word.visible = night and not (clock.text == LORD_GOAL or clock.text == BOSS_GOAL) # the order alone fills the panel
 	var cw := _width(clock)
-	var ww := _width(clock_word)
+	var ww := _width(clock_word) if clock_word.visible else -4.0
 	var x := roundf((Painter.VIEW.x - (cw + 4.0 + ww)) / 2.0)
 	clock_word.size = Vector2(ww + 2.0, 12.0)
 	clock_word.position = Vector2(x, 2.0)
@@ -961,12 +1013,17 @@ static func dusk_words(w) -> String:
 
 
 ## The buttons of the box in the middle, for a tap or a click (src/touch.gd): action -> where it is drawn. Under a
-## win "go_on" and "restart"; under an ending "restart" and the same seed again, "retry".
+## win "go_on" and "restart"; under an ending "restart" and the same seed again, "retry", and where the map is the
+## root (maps_back) the camp, "to_camp", and the map, "to_map".
 func targets(w) -> Dictionary:
 	if winning:
 		return { "go_on": first_box.get_global_rect(), "restart": second_box.get_global_rect() }
 	if ENDINGS.has(w.phase):
-		return { "restart": first_box.get_global_rect(), "retry": second_box.get_global_rect() }
+		var out := { "restart": first_box.get_global_rect(), "retry": second_box.get_global_rect() }
+		if camp_end_box.visible:
+			out["to_camp"] = camp_end_box.get_global_rect()
+			out["to_map"] = map_end_box.get_global_rect()
+		return out
 	return {}
 
 
@@ -1093,7 +1150,7 @@ func _fill_cards(w) -> void:
 			o.tag.add_theme_color_override("font_color", COMBO if combo else RARE if rare else FRESH if next == 1 else GOLD)
 			o.side.text = Looks.side_name(Looks.side(id), w.character) + ("" if World.takes_slot(id) else FREE_SLOT)
 			o.side.add_theme_color_override("font_color", SIDE_COLOUR[Looks.side(id)])
-		o.text.text = _wrap(o.text, u.text, CARD_TEXT_WIDTH)
+		o.text.text = _wrap(o.text, w.card_text(u), CARD_TEXT_WIDTH)
 		o.hint.text = "" if filler else _wrap(o.hint, combo_hint(w, id), CARD_TEXT_WIDTH)
 		o.hint.visible = o.hint.text != ""
 		o.card.custom_minimum_size = CARD
@@ -1318,7 +1375,7 @@ func _pause_item(w, id: String, hints: bool) -> void:
 	var text := _label(item, SMALL, MUTED)
 	text.remove_theme_constant_override("outline_size")
 	var room: float = PAUSE_WIDTH - item.get_child(0).custom_minimum_size.x - _width(name) - 2.0 * PAUSE_GAP
-	text.text = _wrap(text, World.upgrade(id, w.level(id), w.character).text, room)
+	text.text = _wrap(text, w.card_text(World.upgrade(id, w.level(id), w.character)), room)
 	var hint: String = combo_hint(w, id) if hints else ""
 	if hint == "":
 		return
@@ -1374,7 +1431,7 @@ func _fill_told(w, id: String) -> void:
 	told_icon.texture = painter.icon(id, true, w.character)
 	told_icon.custom_minimum_size = told_icon.texture.get_size() * CARD_ICON
 	told_name.text = u.name + (LEVEL % level if level > 1 else "") + ("  받았다!" if filler else "  얻었다!" if level == 1 else "  강해졌다!")
-	told_text.text = u.text
+	told_text.text = _wrap(told_text, w.card_text(u), TOLD_WIDTH)
 
 
 ## The line naming what was just taken, under the clock, for a few seconds.
@@ -1388,32 +1445,58 @@ func _told(w, delta: float) -> void:
 		return
 	told_box.reset_size()
 	var k := minf(told_age / FADE, 1.0) * minf((TOLD_TIME - told_age) / (FADE * 2.0), 1.0)
-	told_box.position = Vector2(roundf((Painter.VIEW.x - told_box.size.x) / 2.0), TOLD_TOP - (1.0 - minf(told_age / FADE, 1.0)) * HINT_RISE)
+	told_box.position = Vector2(roundf((Painter.VIEW.x - told_box.size.x) / 2.0), told_top(w) - (1.0 - minf(told_age / FADE, 1.0)) * HINT_RISE)
 	told_box.modulate.a = k * _behind(w, Rect2(told_box.position, told_box.size))
 
 
-## Notices each kind of thing the first time it turns up and queues a line about it; counts the showing one down.
+## Where the line naming what was taken goes: under the lowest of the panels along the top.
+static func told_top(w) -> float:
+	return Painter.hud_bottom(w) + TOLD_GAP
+
+
+## Notices each kind of thing the first time it turns up (ever, on this device: records.told) and queues a line
+## about it; counts the showing one down. While a boss is on the field only a boss's own line comes up, so nothing
+## else lies over the marks of its patterns: the others wait until it is gone.
 func _hints(w) -> void:
 	var here: Array = w.enemies.map(func(e): return Looks.thing(e.kind, e.tier))
 	if not w.berries.is_empty():
 		here.append("berry")
 	for thing in here:
-		if Looks.hint(thing, w.character) != "" and not hints_told.has(thing):
+		if Looks.hint(thing, w.character) != "" and not hints_told.has(thing) and not records.was_told(thing):
 			hints_told[thing] = true
 			hints_waiting.append(thing)
 	if w.phase == "night":
 		hint_steps = maxi(0, hint_steps - 1)
-		if hint_steps == 0 and not hints_waiting.is_empty():
-			var thing: String = hints_waiting.pop_front()
-			var line: String = Looks.hint(thing, w.character)
-			var cut := line.find(": ")
-			hint_name.text = line.substr(0, cut) if cut > 0 else ""
-			hint_text.text = line.substr(cut + 2) if cut > 0 else line
-			var tex := Sprites.alone("berry" if thing == "berry" else Sprites.tiered(Looks.FRAMES[0] % thing.get_slice("~", 0), int(thing.get_slice("~", 1)) if "~" in thing else 1))
-			hint_icon.texture = tex
-			hint_icon.custom_minimum_size = tex.get_size() / (2.0 if tex.get_height() > 24 else 1.0)
-			hint_steps = HINT_STEPS
-			hint_age = 0.0
+		var next := next_hint(w, hints_waiting)
+		if hint_steps == 0 and next >= 0:
+			var thing: String = hints_waiting.pop_at(next)
+			records.tell(thing)
+			show_hint(w, thing)
+
+
+## Puts a thing's line up along the bottom: its picture, its name and the rest wrapped so the box is at most
+## HINT_WIDTH across.
+func show_hint(w, thing: String) -> void:
+	var line: String = Looks.hint(thing, w.character)
+	var cut := line.find(": ")
+	hint_name.text = line.substr(0, cut) if cut > 0 else ""
+	var tex := Sprites.alone("berry" if thing == "berry" else Sprites.tiered(Looks.FRAMES[0] % thing.get_slice("~", 0), int(thing.get_slice("~", 1)) if "~" in thing else 1))
+	hint_icon.texture = tex
+	hint_icon.custom_minimum_size = tex.get_size() / (2.0 if tex.get_height() > 24 else 1.0)
+	var room := HINT_WIDTH - hint_icon.custom_minimum_size.x - _width(hint_name) - 4.0 * 2.0 - 8.0 # the row's two gaps, the panel's margins
+	hint_text.text = _wrap(hint_text, line.substr(cut + 2) if cut > 0 else line, room)
+	hint_steps = HINT_STEPS
+	hint_age = 0.0
+
+
+## Which of the waiting things' lines comes up next: the first, or while a boss is on the field the first boss's;
+## -1 for none.
+static func next_hint(w, waiting: Array) -> int:
+	var fight: bool = w.enemies.any(func(e): return e.T.get("boss", false) and not e.dead)
+	for i in waiting.size():
+		if not fight or Config.ENEMY_TYPES.get(String(waiting[i]).get_slice("~", 0), {}).get("boss", false):
+			return i
+	return -1
 
 
 ## The hint along the bottom (over the line for what is on its way when there is one), rising in, faded when
@@ -1428,7 +1511,7 @@ func _hint_frame(w, delta: float) -> void:
 	if coming_label.visible:
 		bottom = coming_label.position.y - 2.0
 	elif boss_names[0].visible:
-		bottom = minf(bottom, Painter.boss_bar(Painter.bosses(w).size() - 1).position.y - 4.0)
+		bottom = minf(bottom, Painter.boss_bar(Painter.bosses(w).size() - 1).position.y - 7.0) # above the top bar's name and hp
 	var k := minf(hint_age / FADE, 1.0)
 	hint_box.position = Vector2(roundf((Painter.VIEW.x - hint_box.size.x) / 2.0), roundf(bottom - hint_box.size.y + (1.0 - k) * HINT_RISE))
 	var out := minf(1.0, hint_steps / (60.0 * FADE * 2.0))
@@ -1901,7 +1984,7 @@ func _map_build() -> void:
 		name.size = Vector2(r.size.x + 40.0, 12.0)
 		name.position = Vector2(r.position.x - 20.0, r.end.y + 2.0)
 		map_nodes.append({ "frame": frame, "style": style, "icon": icon, "lock": lock, "flag": flag, "name": name, "focus": 0.0 })
-	map_info = _panel(self, CARD_BACK, 6.0)
+	map_info = _panel(self, CARD_BACK, MAP_INFO_MARGIN)
 	map_info.position = MAP_INFO.position
 	map_info.custom_minimum_size = MAP_INFO.size
 	var info := VBoxContainer.new()
@@ -1983,7 +2066,7 @@ func _map_frame(w, delta: float) -> void:
 	map_info_name.text = place_name(id)
 	var info := place_info(id, meta, records)
 	map_info_facts.text = info[0]
-	map_info_text.text = _wrap(map_info_text, info[1], MAP_INFO.size.x - 16.0)
+	map_info_text.text = _wrap(map_info_text, info[1], map_text_width()) # left of the mastery buttons, never under them
 	map_info_best.text = info[2]
 	var locked: bool = journey.locked.has(id)
 	map_info_best.add_theme_color_override("font_color", RED if locked else GOLD)
@@ -2004,6 +2087,11 @@ func _map_frame(w, delta: float) -> void:
 		else:
 			map_info_note.text = "숙련 0: 처음 그대로 (↑ ↓ 또는 ◀ ▶로 바꾸기)"
 	map_go.modulate.a = GUIDE_WAITING if locked or not journey.listening() else 0.75 + 0.25 * sin(clock_time * INTRO_BLINK)
+
+
+## How wide the map's line about a place may be: from the info panel's margin to the mastery buttons, a gap short.
+static func map_text_width() -> float:
+	return Journey.LESS.position.x - MAP_INFO.position.x - MAP_INFO_MARGIN - MAP_GAP
 
 
 ## What the map says of a place: [facts, what it is like, how far it has gone (or why it is locked)].

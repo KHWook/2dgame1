@@ -8,6 +8,7 @@
 extends RefCounted
 
 const GearTest := preload("res://tools/gear_test.gd")
+const LayoutTest := preload("res://tools/layout_test.gd")
 const Touch := preload("res://src/touch.gd")
 const Config := preload("res://src/sim/config.gd")
 const World := preload("res://src/sim/world.gd")
@@ -48,6 +49,7 @@ static func run() -> Array:
 	out.append_array(_music_button())
 	out.append_array(_numbers_button())
 	out.append_array(GearTest.screens()) # the equipment screen and the chests (tools/gear_test.gd)
+	out.append_array(LayoutTest.run()) # nothing on the screen covers anything else (tools/layout_test.gd)
 	return out
 
 
