@@ -354,6 +354,7 @@ static func _whole_saves() -> Array:
 
 
 ## The music setting is kept: on at first, off once turned off, on again once turned on; anything but false is on.
+## So is the numbers setting, beside it and apart from it; a file from before it (none in it) reads as on.
 static func _settings() -> Array:
 	var out := []
 	var r = _fresh()
@@ -373,6 +374,19 @@ static func _settings() -> Array:
 		_put("{\"version\": 3, \"runs\": [], \"music\": %s}" % odd)
 		if not Records.new(FILE).music:
 			out.append("a music setting of %s is read as off" % odd)
+	_put("{\"version\": 4, \"runs\": [], \"music\": false}")
+	r = Records.new(FILE)
+	if not r.numbers or r.music:
+		out.append("a file from before the numbers setting does not read as numbers on, music as it was")
+	r.set_numbers(false)
+	if Records.new(FILE).numbers or Records.new(FILE).music or _on_disk().get("numbers") != false:
+		out.append("the numbers turned off are on again after a restart, or touch the music")
+	r.set_music(true)
+	if Records.new(FILE).numbers or not Records.new(FILE).music:
+		out.append("turning the music on turns the numbers back on, or is lost")
+	r.set_numbers(true)
+	if not Records.new(FILE).numbers:
+		out.append("the numbers turned on again are off after a restart")
 	return out
 
 

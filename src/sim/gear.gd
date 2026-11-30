@@ -72,7 +72,7 @@ static func apply(out: Dictionary, who: String, levels: Dictionary) -> void:
 	out.gear = on.duplicate()
 	for id in on:
 		_apply(out, id, on[id])
-	out.hp = maxi(1, out.hp)
+	out.hp = maxi(Config.HEART, out.hp)
 
 
 static func _times(out: Dictionary, mult: float) -> void:
@@ -95,14 +95,16 @@ static func _apply(out: Dictionary, id: String, n: int) -> void:
 			out.arc = row.arc
 			if awake:
 				out.tip = row.tip
+				out.tip_damage = row.tip_damage
 		"rapier":
 			_times(out, v)
 			out.reach += row.reach
 			out.push *= row.push
 			if awake:
 				out.kill_charge = true
+				out.charge_damage = row.charge_damage
 		"heavy_axe":
-			out.damage += 1
+			out.damage += row.damage
 			out.chop = out.chop.duplicate()
 			out.chop.radius += v
 			_times(out, row.slow)
@@ -164,6 +166,7 @@ static func _apply(out: Dictionary, id: String, n: int) -> void:
 				out.spark_every = row.spark_every
 		"fang_necklace":
 			out.fang = v
+			out.fang_heal = row.heal
 			out.fang_most = row.most
 			out.no_berries = true
 			if awake:
@@ -174,11 +177,11 @@ static func _apply(out: Dictionary, id: String, n: int) -> void:
 			if awake:
 				out.dash_shove = row.shove
 		"glass_charm":
-			out.damage += 1
+			out.damage += row.damage
 			if out.has("bolt"):
-				_bolt(out).damage += 1
+				_bolt(out).damage += row.damage
 			_times(out, v)
-			out.hurt_more = 1
+			out.hurt_more = row.hurt_more
 			if awake:
 				out.last_stand = 1
 
@@ -198,9 +201,9 @@ static func look(stats: Dictionary) -> String:
 static func blow_more(w, p, e) -> int:
 	var more := 0
 	if w.stats.has("tip") and not p.spin and e.pos.distance_to(p.pos) >= w.reach() - w.stats.tip:
-		more += 1
+		more += w.stats.tip_damage
 	if w.stats.has("kill_charge") and w.gear_state.get("charge", -1) == p.swings:
-		more += 1
+		more += w.stats.charge_damage
 	return more
 
 
@@ -219,7 +222,7 @@ static func after_blow(w, p) -> void:
 
 
 ## An enemy just died (blade: by the keeper's own blow or ember): the rapier's charge for the next swing, the fang
-## necklace's count toward a heart (kills made at full health wait for the next hurt; at most fang_most hearts a
+## necklace's count toward a heal (kills made at full health wait for the next hurt; at most fang_most heals a
 ## night), its special's heal at a boss.
 static func killed(w, e, blade: bool) -> void:
 	var s: Dictionary = w.stats
@@ -231,7 +234,7 @@ static func killed(w, e, blade: bool) -> void:
 		if w.gear_state.fang >= s.fang and w.player.hp < w.max_hp() and not w.player.dead and w.gear_state.get(night_key, 0) < s.fang_most:
 			w.gear_state.fang = 0
 			w.gear_state[night_key] = w.gear_state.get(night_key, 0) + 1
-			w.player.hp += 1
+			w.player.hp = mini(w.max_hp(), w.player.hp + s.fang_heal)
 			w.events.append({ "kind": "healed", "pos": w.player.pos })
 	if s.has("boss_heal") and e.T.get("boss", false) and not w.player.dead and w.player.hp < w.max_hp():
 		w.player.hp = w.max_hp()

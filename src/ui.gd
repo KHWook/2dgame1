@@ -182,6 +182,8 @@ const CHOOSE_PIP := Vector2(9.0, 4.0)
 const CHOOSE_PIP_OFF := Color("#3a3350")
 const CHOOSE_BAR_NAME := 26.0 # the width kept for a bar's name, so the pips line up
 const CHOOSE_HP := "체력"
+const HP_WORDS := "체력 %d/%d" # after the health bar (Painter.HUD_HP)
+const BOSS_HP := "%d/%d"
 const PICK_KEYS := CHOOSE_KEYS # the offer answers the same keys as the choosing screen (src/picker.gd)
 const PICK_TOUCH := "카드를 눌러 고르기"
 const REROLL_KEYS := "R 다시 뽑기 · %d번 남음"
@@ -232,7 +234,7 @@ const BOARD_WINS := "승리   %s"
 const BUTTON := Vector2(64.0, 18.0) # the least an end box's button measures: a thumb finds it
 const BUTTON_FIRST := Color(0.3, 0.22, 0.2, 0.97) # the fill of the first of the two, the one Enter or R takes: lighter than CARD_BACK
 const END_WIDTH := 280.0 # the width an end box's upgrades wrap at: with its edges the box stays right of the HUD's left panel
-const PAUSE_KEYS := "P / Esc 계속하기 · H 설명 보기"
+const PAUSE_KEYS := "P / Esc 계속하기 · H 설명 보기 · N 피해 숫자"
 const PAUSE_TOUCH := "눌러서 계속하기 · ? 설명 보기"
 const SEED := "시드 %d"
 const SEED_GAP := 10.0 # pixels kept between the seed and the title it shares a line with
@@ -377,7 +379,10 @@ var fuel_time: Label
 var coming_label: Label
 var omen_label: Label
 var boss_names: Array = [] # the name of each boss on the field, left of its bar (Painter.boss_bar)
+var boss_hps: Array = [] # and its hp, right of it
 var lord_name: Label # the night lord's name, over its bar across the top (BossPainter.BAR)
+var lord_hp: Label # and its hp, right of it
+var hp_label: Label # the keeper's hp, after the health bar
 
 var box: PanelContainer
 var heading: Label
@@ -460,6 +465,7 @@ func setup(the_painter, the_records, overlay: Node2D, slot: int, w) -> void:
 	clock_word.text = "새벽까지"
 	clock = _label(self, BIG, CREAM)
 	fuel_time = _label(self, SMALL, CREAM)
+	hp_label = _label(self, SMALL, CREAM)
 	coming_label = _label(self, SMALL, RED, HORIZONTAL_ALIGNMENT_CENTER)
 	coming_label.size = Vector2(Painter.BOSS_BAR.size.x, 12.0)
 	for i in Config.BOSS.counts.map(func(r): return r.count).max():
@@ -468,9 +474,14 @@ func setup(the_painter, the_records, overlay: Node2D, slot: int, w) -> void:
 		l.size = Vector2(BOSS_NAME_WIDTH, 12.0)
 		l.position = Vector2(bar.position.x - BOSS_NAME_GAP - BOSS_NAME_WIDTH, bar.get_center().y - 7.0)
 		boss_names.append(l)
+		var n := _label(self, SMALL, CREAM)
+		n.position = Vector2(bar.end.x + BOSS_NAME_GAP, bar.get_center().y - 7.0)
+		boss_hps.append(n)
 	lord_name = _label(self, SMALL, RED, HORIZONTAL_ALIGNMENT_CENTER)
 	lord_name.size = Vector2(BossPainter.BAR.size.x, 12.0)
 	lord_name.position = BossPainter.BAR.position - Vector2(0.0, 11.0)
+	lord_hp = _label(self, SMALL, CREAM)
+	lord_hp.position = Vector2(BossPainter.BAR.end.x + BOSS_NAME_GAP, BossPainter.BAR.get_center().y - 7.0)
 
 	box = _panel(self, PANEL, 6.0)
 	var lines := VBoxContainer.new()
@@ -820,22 +831,37 @@ func _top(w, delta: float) -> void:
 	fuel_time.size = Vector2(_width(fuel_time) + 2.0, 12.0)
 	fuel_time.add_theme_color_override("font_color", RED if Painter.fuel_low(w) or smothered else CREAM)
 	painter.fuel_text_width = _width(fuel_time) if night else 0.0
+	hp_label.text = HP_WORDS % [w.player.hp, w.max_hp()]
+	hp_label.size = Vector2(_width(hp_label) + 2.0, 12.0)
+	hp_label.position = Vector2(Painter.HUD_HP.end.x + Painter.HUD_FUEL_TEXT, Painter.HUD_HP.get_center().y - 7.0)
+	hp_label.add_theme_color_override("font_color", RED if w.player.hp <= Juice.LOW_HP else CREAM)
+	painter.hp_text_width = _width(hp_label)
 
 	var lord = BossPainter.lord(w)
 	lord_name.visible = night and lord != null
+	lord_hp.visible = lord_name.visible
 	if lord_name.visible:
 		lord_name.text = lord.T.name
+		_hp_words(lord_hp, lord)
 	var here: Array = Painter.bosses(w)
 	for i in boss_names.size():
 		boss_names[i].visible = night and i < here.size()
+		boss_hps[i].visible = boss_names[i].visible
 		if boss_names[i].visible:
 			boss_names[i].text = here[i].T.name
+			_hp_words(boss_hps[i], here[i])
 	var coming: Array = w.bosses_coming()
 	var packs: Array = w.surges_coming()
 	coming_label.visible = night and not (coming.is_empty() and packs.is_empty())
 	if coming_label.visible:
 		coming_label.text = coming_line(Config.ENEMY_TYPES[coming[0].kind].name, BOSS_COMING) if not coming.is_empty() else coming_line(PACK % Looks.kind_name(packs[0].kind), PACK_COMING)
 		coming_label.position = Vector2(Painter.BOSS_BAR.position.x, Painter.boss_bar(here.size()).position.y - 5.0)
+
+
+## A boss's hp and its full hp, written on label beside its bar.
+func _hp_words(label: Label, e) -> void:
+	label.text = BOSS_HP % [maxi(0, e.hp), e.full_hp]
+	label.size = Vector2(_width(label) + 2.0, 12.0)
 
 
 ## The line for what is on its way: who, the particle that who takes, and what it does (BOSS_COMING, PACK_COMING).
@@ -1630,7 +1656,7 @@ func _char_card(i: int, id: String) -> Dictionary:
 	var text := _label(stack, SMALL, CARD_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	text.remove_theme_constant_override("outline_size")
 	text.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var bars: Array = [[CHOOSE_HP, World.character_stats(id).hp]] + row_.bars
+	var bars: Array = [[CHOOSE_HP, World.character_stats(id).hp / Config.HEART]] + row_.bars # a pip per heart's worth (20 hp)
 	for bar in bars:
 		var line := HBoxContainer.new()
 		line.add_theme_constant_override("separation", 2)

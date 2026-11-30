@@ -20,6 +20,7 @@ const Ui := preload("res://src/ui.gd")
 signal pause_pressed # the pause button, or a tap anywhere while paused
 signal help_pressed # the "?" button, while playing or paused: the start screen again
 signal music_pressed # the note button, while playing or paused: the music on or off (the M key)
+signal numbers_pressed # the "20" button, while paused only: the blows' numbers on or off (the N key)
 
 const VIEW: Vector2 = Config.VIEW
 const DEAD := 4.0 # pixels the thumb moves from where it landed before the keeper walks
@@ -38,6 +39,10 @@ const PAUSE_REACH := 13.0
 const HELP_REACH := 12.0 # a little smaller than the pause button's, so the two never both answer one tap
 const MUSIC := HELP - Vector2(26.0, 0.0) # left of the "?" button
 const MUSIC_REACH := 12.0
+## Left of the note button, drawn and answering only while paused: a setting seldom changed keeps out of the way
+## of the thumbs while playing.
+const NUMBERS := MUSIC - Vector2(26.0, 0.0)
+const NUMBERS_REACH := 12.0
 const TARGET_PAD := 4.0 # a button of a box in the middle (targets) answers this far past its drawn edge
 const ICON_SCALE := 2 # the sword and dash pictures on their buttons are drawn twice their size
 const LOOK := 0.45 # how solid the controls are while untouched
@@ -56,6 +61,7 @@ var on := false # the controls are shown and listen
 var mode := "off" # set by main.gd every frame: "play", "pick", "ended", "won" (the win box), "paused", or "off" (the start screen)
 var targets := {} # set by main.gd every frame: the buttons of the box in the middle, action -> where it is drawn (Ui.targets)
 var music_on := true # set by main.gd: how the note button is drawn
+var numbers_on := true # set by main.gd: how the numbers button is drawn
 var dash_shown := false # set by main.gd: the dash upgrade is held
 var attack_icon := "sword" # set by main.gd: the picture on the attack button, the keeper's own (Looks.CHARACTERS button)
 var stick := -1 # the touch index steering, -1 when none
@@ -147,6 +153,9 @@ func handle(event: InputEvent) -> bool:
 		return true
 	if (mode == "play" or mode == "paused") and t.position.distance_to(MUSIC) <= MUSIC_REACH:
 		music_pressed.emit()
+		return true
+	if mode == "paused" and t.position.distance_to(NUMBERS) <= NUMBERS_REACH:
+		numbers_pressed.emit()
 		return true
 	match mode:
 		"paused":
@@ -289,6 +298,11 @@ func _draw() -> void:
 	_sprite("note_mark", MUSIC, false)
 	if not music_on:
 		_sprite("note_off", MUSIC, false)
+	if mode == "paused":
+		_sprite("button_small", NUMBERS, false)
+		_sprite("numbers_mark", NUMBERS, false)
+		if not numbers_on:
+			_sprite("note_off", NUMBERS, false)
 	if mode != "play":
 		return
 	var attacking := buttons.values().has("attack")

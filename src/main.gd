@@ -39,6 +39,7 @@ const KEYS := {
 const PAUSE_KEYS := [KEY_P, KEY_ESCAPE]
 const HELP_KEY := KEY_H # brings the first screen back
 const MUSIC_KEY := KEY_M # the music on or off; the effects stay
+const NUMBERS_KEY := KEY_N # the blows' numbers in the field on or off (src/art/numbers.gd); the bars stay
 const SFX_DB := -12.0 # how loud the sound effects play: over the music (MUSIC_DB)
 const AMBIENCE_DB := -14.0 # the night's bed (Sfx.LOOPS), under everything: its file already sits low (docs/DECISIONS.md)
 const MUSIC_DB := -19.0 # the loops, under the effects: a warning is never the quieter of the two (tools/goals_test.gd)
@@ -239,6 +240,7 @@ func _ready() -> void:
 	touch.music_pressed.connect(func():
 		_sound("click")
 		records.set_music(not records.music))
+	touch.numbers_pressed.connect(_toggle_numbers)
 	get_tree().root.size_changed.connect(_fit)
 	_fit()
 
@@ -599,6 +601,12 @@ static func own_click(event: InputEvent) -> bool:
 	return b != null and b.pressed and b.button_index == MOUSE_BUTTON_LEFT and b.device != InputEvent.DEVICE_ID_EMULATION
 
 
+## The blows' numbers on or off (the N key, the touch button while paused), remembered as the music is.
+func _toggle_numbers() -> void:
+	_sound("click")
+	records.set_numbers(not records.numbers)
+
+
 ## Any press is the first input a browser waits for before a page may sound (Music.may_play).
 func _input(event: InputEvent) -> void:
 	if (event is InputEventKey or event is InputEventMouseButton or event is InputEventScreenTouch) and event.is_pressed():
@@ -614,6 +622,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if k != null and k.pressed and not k.echo and k.keycode == MUSIC_KEY:
 		_sound("click")
 		records.set_music(not records.music)
+		return
+	if k != null and k.pressed and not k.echo and k.keycode == NUMBERS_KEY:
+		_toggle_numbers()
 		return
 	if winning and not intro: # the win box takes every key but M, and every click; a tap comes through src/touch.gd
 		var did := ""
@@ -826,6 +837,8 @@ func _process(delta: float) -> void:
 	touch.mode = "off" if intro or choosing or mapping or camping or gearing or chesting else "paused" if paused else "won" if winning else "ended" if Ui.ENDINGS.has(world.phase) else world.phase if world.phase == "pick" else "play"
 	touch.targets = ui.targets(world)
 	touch.music_on = records.music
+	touch.numbers_on = records.numbers
+	painter.numbers.shown = records.numbers
 	_music(delta)
 	_ambience()
 	touch.dash_shown = world.dash_every() > 0.0

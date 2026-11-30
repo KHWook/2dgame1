@@ -107,7 +107,7 @@ static func row(kind_: String, tier_: int) -> Dictionary:
 	if not _rows.has(key):
 		var up: Dictionary = Config.TIERS[tier_ - 2]
 		var r: Dictionary = base.duplicate()
-		r.hp = base.hp if base.get("frail", false) else ceili(base.hp * up.hp)
+		r.hp = base.hp if base.get("frail", false) else scaled_hp(base.hp, up.hp)
 		r.speed = base.speed * up.speed
 		r.smother = base.get("smother", 1.0) * up.smother
 		r.score = ceili(base.get("score", Config.SCORE.kill) * up.score)
@@ -115,6 +115,12 @@ static func row(kind_: String, tier_: int) -> Dictionary:
 			r.heavy = base.get("heavy", 1.0) * up.heavy
 		_rows[key] = r
 	return _rows[key]
+
+
+## hp multiplied by k and rounded up to a whole Config.HEART: a tier's or a boss night's hp is always a whole number of
+## hearts' worth, as it was when hp was counted in hearts, so every blow takes as many to fell it as it did.
+static func scaled_hp(hp: int, k: float) -> int:
+	return Config.HEART * ceili(float(hp) / Config.HEART * k)
 
 
 func step(world) -> void:
@@ -348,8 +354,8 @@ func _split(world) -> void:
 		var d = get_script().new(kind, at)
 		d.decoy = true
 		d.lord = self
-		d.hp = 1
-		d.full_hp = 1
+		d.hp = Config.HEART
+		d.full_hp = Config.HEART
 		d.life_t = S.life
 		d.move_t = move_t
 		d.summon_t = INF
