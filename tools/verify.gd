@@ -94,7 +94,7 @@ func _initialize() -> void:
 	for line in sounds:
 		printerr("sounds: " + line)
 	if sounds.is_empty():
-		print("sounds: %d effects and %d bed, each played by the code and each with its file (selftest ok)" % [Sfx.SOUNDS.size(), Sfx.LOOPS.size()])
+		print("sounds: %d effects and %d beds, each played by the code and each with its file (selftest ok)" % [Sfx.SOUNDS.size(), Sfx.LOOPS.size()])
 	else:
 		failed = true
 	var rules: Array = RulesTest.run()

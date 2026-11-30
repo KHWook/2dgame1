@@ -15,7 +15,7 @@ const PALETTE := {
 	"f": Color("#fff6c0"), "F": Color("#ffc94a"), "x": Color("#f58230"), "X": Color("#c8432b"), # fire
 	"h": Color("#d6f79a"), "g": Color("#9fdc55"), "G": Color("#66b03c"), "j": Color("#387a3a"), # slime
 	"p": Color("#c07ee0"), "P": Color("#8a4fbd"), "q": Color("#55307f"), "e": Color("#ffe04a"), # bat
-	"2": Color("#3f6644"), "3": Color("#223a2c"), "4": Color("#5a8a4c"), # grass blades
+	"2": Color("#2a4431"), "3": Color("#1c3024"), "4": Color("#2f4e37"), # grass blades: close to the ground in value (A6)
 	"m": Color("#7a6650"), "M": Color("#5a4a3b"), "N": Color("#40342b"), # dirt
 	"t": Color("#a3a6ae"), "T": Color("#6b6e7c"), "z": Color("#454759"), # stone
 	"u": Color("#18281f"), "U": Color("#213a2a"), "v": Color("#2f5236"), # treetops
@@ -23,16 +23,22 @@ const PALETTE := {
 	"a": Color("#eef3f6"), "A": Color("#a9b6c4"), "Z": Color("#66708a"), # steel
 	"i": Color("#ef4b5a"), "I": Color("#a82a45"), # hearts
 	"l": Color("#b5e3ff"), "L": Color("#4a9be8"), # a cool flame for the slow burn icon; the shade's eyes
-	"7": Color("#6f67a8"), "8": Color("#4a4378"), "9": Color("#241f3d"), # shade
+	"7": Color("#8f87cc"), "8": Color("#635ba3"), "9": Color("#241f3d"), # shade
 	"1": Color("#e8934e"), "5": Color("#b35a2e"), "6": Color("#6e3222"), # the keeper's hair
 	"C": Color("#86b6f2"), "D": Color("#4f84d8"), "E": Color("#2f4f98"), # the keeper's tunic
 	"0": Color("#f4978e"), # the keeper's blush
-	"Q": Color("#8a2f4a"), "V": Color("#55203a"), # the ember mage's robe
-	"H": Color("#6b7436"), "J": Color("#454b25"), # the swamp's reeds
-	"=": Color("#2b3f3a"), "-": Color("#4a6b5e"), "~": Color("#7c9a83"), # its standing water, a glint on it
-	"+": Color("#3a3020"), "*": Color("#544430"), # its mud
-	"!": Color("#45463d"), "{": Color("#303129"), # the ruins' flagstones and their cracks: close to its ground
-	"^": Color("#2e2339"), "%": Color("#36283f"), "&": Color("#432a3a"), # the heart's veins and dull ember cracks
+	"Q": Color("#b54866"), "V": Color("#7d2a48"), # the ember mage's robe
+	"H": Color("#434923"), "J": Color("#33381c"), # the swamp's reeds
+	"=": Color("#24352f"), "-": Color("#344a42"), "~": Color("#7c9a83"), # its standing water, a speck in it, the glint of a bog's rim in the dark
+	"+": Color("#2a2318"), "*": Color("#352c1e"), # its mud
+	",": Color("#3b3226"), ";": Color("#30291f"), ":": Color("#4a3e2f"), # the forest clearing's earth: fill, edge, speck
+	"(": Color("#4c4760"), ")": Color("#51502d"), "^": Color("#4f3426"), # wild flowers, muted: petals, petals, middle
+	"[": Color("#44474c"), "]": Color("#383a40"), "|": Color("#2b2c31"), # a pebble on the ground
+	"{": Color("#5a3a2e"), "}": Color("#452c24"), "<": Color("#4b4438"), # a mushroom: cap, its shade, stem and dots
+	"%": Color("#b07a48"), "&": Color("#8a5a34"), # the boars' hide
+	"@": Color("#94603a"), # the thief's coat
+	"!": Color("#45463d"), "$": Color("#303129"), # the ruins' flagstones and their cracks: close to its ground
+	"#": Color("#2e2339"), "/": Color("#36283f"), ">": Color("#432a3a"), # the heart's veins and dull ember cracks
 }
 
 const SPRITES := {
@@ -237,14 +243,14 @@ const SPRITES := {
 	],
 	"flagstone_b": [
 		".!!!!!!.",
-		"!!!!!{!!",
-		"!!!!{!!!",
+		"!!!!!$!!",
+		"!!!!$!!!",
 		".!!!!!!.",
 	],
 	"rubble_bits": [
 		"..!..",
-		".!{!.",
-		"!{{!.",
+		".!$!.",
+		"!$$!.",
 	],
 	"bones": [
 		"....!....",
@@ -253,24 +259,24 @@ const SPRITES := {
 		"...!.!...",
 	],
 	"vein_a": [
-		"^.......",
-		".^......",
-		"..^^....",
-		"....^...",
-		"....%^^.",
-		".......^",
+		"#.......",
+		".#......",
+		"..##....",
+		"....#...",
+		"..../##.",
+		".......#",
 	],
 	"vein_b": [
-		"...^...",
-		"..^.^..",
-		".^...^.",
-		"^.....^",
+		"...#...",
+		"..#.#..",
+		".#...#.",
+		"#.....#",
 	],
 	"ember_crack": [
-		".%......",
-		"..%%....",
-		"....&%..",
-		"......%.",
+		"./......",
+		"..//....",
+		"....>/..",
+		"....../.",
 	],
 	"node_ruins": [
 		"................",
@@ -523,8 +529,8 @@ const SPRITES := {
 		"..kGgGGgGGgGGk..",
 		"..kjjjjjjjjjjk..",
 		"..k5565565565k..",
-		"..k6655665566k..",
-		"..k6566566656k..",
+		"..k5566556655k..",
+		"..k5656565656k..",
 		"...k6k66k66kk...",
 		"....krRrRrRk....",
 		"...krRrRRrRrk...",
@@ -540,8 +546,8 @@ const SPRITES := {
 		"..kGGgGGgGGgk...",
 		"..kGgGGgGGgGGk..",
 		"..kjjjjjjjjjjk..",
-		"..k6655ssssssk..",
-		"..k6655sssWksk..",
+		"..k5555ssssssk..",
+		"..k6555sssWksk..",
 		"..k6655s0skksk..",
 		"...k66566666k...",
 		"....kk6666k.....",
@@ -1494,28 +1500,28 @@ const SPRITES := {
 		".323.",
 	],
 	"flower_a": [
-		".W.",
-		"WYW",
-		".W.",
+		".(.",
+		"()(",
+		".(.",
 		".2.",
 	],
 	"flower_b": [
-		".Y.",
-		"YxY",
-		".Y.",
+		".).",
+		")^)",
+		".).",
 		".2.",
 	],
 	"pebble": [
-		".ttT.",
-		"tttTz",
-		".TTz.",
+		".[[].",
+		"[[[]|",
+		".]]|.",
 	],
 	"mushroom": [
-		".mmm.",
-		"mcmcM",
-		"MMMMM",
-		"..c..",
-		"..c..",
+		".{{{.",
+		"{<{<}",
+		"}}}}}",
+		"..<..",
+		"..<..",
 	],
 	"poison_slime_a": [
 		"................",
@@ -1572,13 +1578,13 @@ const SPRITES := {
 		".HH.",
 	],
 	"lily": [
-		".vv4.",
-		"v44vv",
-		".vvv.",
+		".224.",
+		"24422",
+		".222.",
 	],
 	"pool": [
 		".==-=..",
-		"==-===~",
+		"==-===-",
 		".====..",
 	],
 	# the journey's map (src/ui.gd): a node for each place, a lock, a cleared flag, the shards
@@ -1950,15 +1956,15 @@ const SPRITES := {
 		"................",
 		"................",
 		"..........kk....",
-		"...k.k.k.kbk....",
-		"..kBkBkBkbbBk...",
-		".kBBbbbbBbbBBk..",
-		"kBbbbbbbbBBiBBk.",
-		"kBbbbbbbbBBBBkSk",
-		"kBbbbbbbBBBBkSSS",
-		"kBBbbbbBBBBWkSSk",
-		".kBBBBBBBBBkWkk.",
-		"..kBk.kBkkBk....",
+		"...k.k.k.k%k....",
+		"..k&k&k&k%%&k...",
+		".k&&%%%%&%%&&k..",
+		"k&%%%%%%%&&i&&k.",
+		"k&%%%%%%%&&&&kSk",
+		"k&%%%%%%&&&&kSSS",
+		"k&&%%%%&&&&WkSSk",
+		".k&&&&&&&&&kWkk.",
+		"..k&k.k&kk&k....",
 		"..kk..kk..kk....",
 		"................",
 	],
@@ -2037,21 +2043,21 @@ const SPRITES := {
 	"boar_chief_a": [
 		"........................",
 		"...............kk.......",
-		"....k..k..k..k.kbYk.....",
-		"...kBk.kBkkBkkBkbbbBk...",
-		"..kBBBbBBBbBBBbbbbbBBk..",
-		".kBBbbbbbbbbbbbbBBBBBBk.",
-		"kBBbbRRbbbRRbbBBBiiBBk..",
-		"kBbbbbRRbbbRRbBBBiiBBBk.",
-		"kBbbbbbRRbbbRRBBBBBBBkSk",
-		"kBbbbbbbbbbbbBBBBBBBkSSS",
-		"kBbbbbbbbbbbbBBBBBWWkSSk",
-		"kBBbbbbbbbbbBBBBBWWkkkk.",
-		"kBBBbbbbbbbBBBBBkWWk....",
-		".kBBBBBBBBBBBBBBBkWk....",
-		"..kBBBBBBBBBBBBBBkk.....",
-		"..kBBk.kBBk..kBBkBBk....",
-		"..kBBk.kBBk..kBBkBBk....",
+		"....k..k..k..k.k%Yk.....",
+		"...k&k.k&kk&kk&k%%%&k...",
+		"..k&&&%&&&%&&&%%%%%&&k..",
+		".k&&%%%%%%%%%%%%&&&&&&k.",
+		"k&&%%RR%%%RR%%&&&ii&&k..",
+		"k&%%%%RR%%%RR%&&&ii&&&k.",
+		"k&%%%%%RR%%%RR&&&&&&&kSk",
+		"k&%%%%%%%%%%%&&&&&&&kSSS",
+		"k&%%%%%%%%%%%&&&&&WWkSSk",
+		"k&&%%%%%%%%%&&&&&WWkkkk.",
+		"k&&&%%%%%%%&&&&&kWWk....",
+		".k&&&&&&&&&&&&&&&kWk....",
+		"..k&&&&&&&&&&&&&&kk.....",
+		"..k&&k.k&&k..k&&k&&k....",
+		"..k&&k.k&&k..k&&k&&k....",
 		"..kkkk.kkkk..kkkkkkk....",
 	],
 	"drummed": [
@@ -2071,15 +2077,15 @@ const SPRITES := {
 		"................",
 		"................",
 		".........kkkk...",
-		"........kOOOOk..",
-		"......kkOOOOOOk.",
-		"....kkOOOOkOOkOk",
-		"...kOOOOOOOOOOok",
-		".kkkOOOOOOOOokWk",
-		"knnkOOOOOOOOOkk.",
-		"knnnkOOoOOOOOk..",
-		".knnkOOooOOOk...",
-		"..kkkOkkOOkkOk..",
+		"........k@@@@k..",
+		"......kk@@@@@@k.",
+		"....kk@@@@k@@k@k",
+		"...k@@@@@@@@@@ok",
+		".kkk@@@@@@@@okWk",
+		"knnk@@@@@@@@@kk.",
+		"knnnk@@o@@@@@k..",
+		".knnk@@oo@@@k...",
+		"..kkk@kk@@kk@k..",
 		"....kkk.kkk.kk..",
 		"................",
 	],
@@ -2478,11 +2484,11 @@ const VARIANTS := {
 		1: "........................", 2: "........kkkkkkkk........", 3: ".....kkkGGGGGGGGkkk.....",
 		4: "...kkGGhhhGGGGGGGGGkk...", 6: ".kGGGkkGGGGGGGGGGkkGGGk.",
 	}],
-	"thief_b": ["thief_a", { 13: "..kkkkOOkkOOkk..", 14: "......kkk.kkk..." }],
-	"boar_b": ["boar_a", { 13: "...kBkkBk.kBk...", 14: "...kk.kk...kk..." }],
+	"thief_b": ["thief_a", { 13: "..kkkk@@kk@@kk..", 14: "......kkk.kkk..." }],
+	"boar_b": ["boar_a", { 13: "...k&kk&k.k&k...", 14: "...kk.kk...kk..." }],
 	"spitter_b": ["spitter_a", { 10: "kDyyyyyyyyyyyyDk", 11: "kEyyyyyyyyyyyyEk", 12: ".kEkkyyyyyykkEk." }],
 	"drummer_b": ["drummer_a", { 8: "..kFFFFkkFFFFk.y", 9: "...kkkkkkkkkk.y.", 10: ".yFkwwwwwwwwkF.." }],
-	"boar_chief_b": ["boar_chief_a", { 15: ".kBBk..kBBk.kBBk.kBBk...", 16: ".kBBk..kBBk.kBBk.kBBk...", 17: ".kkkk..kkkk.kkkk.kkkk..." }],
+	"boar_chief_b": ["boar_chief_a", { 15: ".k&&k..k&&k.k&&k.k&&k...", 16: ".k&&k..k&&k.k&&k.k&&k...", 17: ".kkkk..kkkk.kkkk.kkkk..." }],
 	# the shade lord's decoys: its shape under a plain hood, no crown, no eyes (Looks.DECOYS)
 	"shade_decoy_a": ["shade_lord_a", { 0: "........................", 1: "........................", 2: "..........kkkkkk........", 3: "........kk888888kk......", 4: "......kk8888888888k.....", 9: "....k7799999999988k.....", 10: "....k8899999999988k....." }],
 	"shade_decoy_b": ["shade_lord_b", { 0: "........................", 1: "........................", 2: "..........kkkkkk........", 3: "........kk888888kk......", 4: "......kk8888888888k.....", 9: "....k7799999999988k.....", 10: "....k8899999999988k....." }],
@@ -2520,31 +2526,31 @@ const TIERS := {
 	],
 	"big_slime": [
 		{ "h": "#ffe3a3", "G": "#d9742a", "j": "#97461f" },
-		{ "h": "#ffb4a4", "G": "#bd2f3b", "j": "#7a1a2c" },
+		{ "h": "#ffb4a4", "G": "#d94a40", "j": "#7a1a2c" },
 	],
 	"bat": [
 		{ "p": "#fff09a", "P": "#e3b232", "q": "#8c6219", "e": "#ef4b5a" }, # gold
-		{ "p": "#ff8296", "P": "#cc3049", "q": "#7c1832", "e": "#ffe04a" }, # red
+		{ "p": "#ff8296", "P": "#e04a5e", "q": "#7c1832", "e": "#ffe04a" }, # red
 	],
 	"shade": [
 		{ "7": "#63b3a6", "8": "#3b7f77", "9": "#173d3a", "l": "#b5e3ff" }, # teal
-		{ "7": "#c25c74", "8": "#8a2f4c", "9": "#3d1022", "l": "#b5e3ff" }, # red
+		{ "7": "#e07a94", "8": "#b8466a", "9": "#3d1022", "l": "#b5e3ff" }, # red
 	],
 	"thief": [
-		{ "o": "#b3b3bd", "O": "#7f7f8e", "n": "#54546a" }, # ash
-		{ "o": "#e2603f", "O": "#ab3528", "n": "#6e1f1d" }, # red
+		{ "o": "#b3b3bd", "@": "#7f7f8e", "n": "#54546a" }, # ash
+		{ "o": "#e2603f", "@": "#cc4433", "n": "#6e1f1d" }, # red
 	],
 	"poison_slime": [
 		{ "p": "#b7d34a", "P": "#7f9a2a", "g": "#e070ff", "h": "#f2b8ff" }, # bilious
 		{ "p": "#f2584a", "P": "#bd2f3b", "g": "#c6f04a", "h": "#ecffb0" }, # red
 	],
 	"boar": [
-		{ "b": "#9c9caa", "B": "#666677", "S": "#d4a48e", "i": "#ef4b5a" }, # ash
-		{ "b": "#cf4a36", "B": "#8a2424", "S": "#f0a080", "i": "#ffd84a" }, # red
+		{ "%": "#9c9caa", "&": "#666677", "S": "#d4a48e", "i": "#ef4b5a" }, # ash
+		{ "%": "#e8664a", "&": "#c8443a", "S": "#f0a080", "i": "#ffd84a" }, # red
 	],
 	"moth": [
-		{ "w": "#fff2a8", "c": "#e8c95a", "d": "#a8862e", "m": "#6a5320", "Y": "#ef4b5a" }, # yellow
-		{ "w": "#ffb4a4", "c": "#f2584a", "d": "#bd2f3b", "m": "#6e1f1d", "Y": "#ffe04a" }, # red
+		{ "w": "#fff2a8", "c": "#e8c95a", "d": "#a8862e", "m": "#9a7c34", "Y": "#ef4b5a" }, # yellow
+		{ "w": "#ffb4a4", "c": "#f2584a", "d": "#bd2f3b", "m": "#c8483a", "Y": "#ffe04a" }, # red
 	],
 	"spitter": [
 		{ "C": "#c9a0f0", "D": "#9360c9", "E": "#5b3690", "y": "#f3dcae", "e": "#fff09a" }, # violet

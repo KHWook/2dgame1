@@ -40,6 +40,8 @@ const SOUNDS := {
 	"sizzle": { "voices": 2, "pitch": 1.08 },
 	"spit": { "voices": 2, "pitch": 1.08 },
 	"splat": { "voices": 2, "pitch": 1.08 },
+	"poison": { "voices": 1, "pitch": 1.06 }, # the keeper is poisoned (a poison slime's touch, a puddle stepped in)
+	"puddle": { "voices": 2, "pitch": 1.08 }, # a poison slime dies and leaves its puddle
 	"drum": { "voices": 2, "pitch": 1.04 },
 	# the night's turns and the screens
 	"dawn": { "voices": 1, "pitch": 1.0 },
@@ -49,13 +51,21 @@ const SOUNDS := {
 	"click": { "voices": 2, "pitch": 1.05 },
 	"victory": { "voices": 1, "pitch": 1.0 },
 	"over": { "voices": 1, "pitch": 1.0 },
+	"journey": { "voices": 1, "pitch": 1.0 }, # the journey's end screen (여정 완료)
 }
 ## Effects that stand in for one of the music's stings (src/audio/music.gd's STINGS): effect -> sting. When the sting
 ## plays (the music is on, and its sample is made) the effect does not, so the dawn and the win are told once, by
 ## the music; with the music off (M) the effect tells them. The game over has no sting: its effect always plays.
 const STAND_INS := { "dawn": "dawn", "victory": "win" }
 ## Beds that loop under everything while a run is on (main.gd's AMBIENCE_DB): crossfaded end into start when made.
-const LOOPS := ["night"]
+## One plays at a time: the region's own (BEDS), else the night's.
+const LOOPS := ["night", "swamp"]
+const BEDS := { "swamp": "swamp" } # region id (Config.REGIONS) -> its bed
+
+
+## The bed for a run in this region ("" is the endless night).
+static func bed(region: String) -> String:
+	return BEDS.get(region, "night")
 
 
 static func path(name: String) -> String:

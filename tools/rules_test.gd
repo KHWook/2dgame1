@@ -24,6 +24,7 @@ const Boss := preload("res://src/sim/boss.gd")
 const Realm := preload("res://src/sim/realm.gd")
 const Foes := preload("res://src/sim/foes.gd")
 const BossPainter := preload("res://src/art/boss_painter.gd")
+const Sfx := preload("res://src/audio/sfx.gd")
 
 const SWING := 10 # steps: long enough for a swing to land (PLAYER.attack_hit_at)
 const LIT := Vector2(30.0, 0.0) # from the torch: well inside its light
@@ -114,6 +115,13 @@ static func run() -> Array:
 	out.append_array(_lord_marks())
 	out.append_array(_lord_fight())
 	out.append_array(_lantern())
+	out.append_array(_hit_stop())
+	out.append_array(_hit_stop_budget())
+	out.append_array(_big_shakes())
+	out.append_array(_kicks())
+	out.append_array(_combo())
+	out.append_array(_deaths())
+	out.append_array(_new_sounds())
 	return out
 
 
@@ -2494,7 +2502,7 @@ static func _attack_fx() -> Array:
 ## the blow lands, and only then, the dent's ring is world.chop_radius() about world.chop_centre() and every crack lies
 ## inside the round; the dust Effects throws out on each landing (one ring, struck or not) ends at the round's edge
 ## about the same centre; and the axe's head, down flat, lies on that centre. A single blow never shakes the field;
-## a chop that kills three at once jolts it a pixel, and not again until Juice.CRUSH's apart frames have gone by.
+## a chop that kills three at once jolts it a pixel, and not again until Juice.SHAKE_APART's multi frames have gone by.
 static func _chop_fx() -> Array:
 	var out := []
 	var painter = Painter.new(1)
@@ -2550,7 +2558,7 @@ static func _chop_fx() -> Array:
 			out.append("a spin draws a chop's dent")
 	_expect(out, "the woodcutter's spin sweeps a smear round", swept > 0, true)
 	# Three slimes in the round, killed by one chop: a pixel's jolt, once; again at once: none; after apart frames: one.
-	var apart: int = Juice.CRUSH.woodcutter.apart
+	var apart: int = Juice.SHAKE_APART.multi
 	var juice = Juice.new(1)
 	var crushes := []
 	for wait in [0, 0, apart]:
@@ -2564,7 +2572,7 @@ static func _chop_fx() -> Array:
 		for i in SWING:
 			_play(w, 1, "attack" if i == 0 else "")
 			juice.step(w)
-			shook = shook or juice.shake_left == Juice.SHAKE.crush[1] # a new one: the last may still be running
+			shook = shook or juice.shake_left == Juice.SHAKE.multi[1] # a new one: the last may still be running
 			juice.frame()
 		crushes.append([w.enemies.filter(func(e): return not e.dead).size(), shook])
 	_expect(out, "three killed at once jolt the field; at once again not; after the wait again", crushes, [[0, true], [0, false], [0, true]])
@@ -2952,7 +2960,7 @@ static func _ground_map() -> Array:
 			if map.get_pixelv(from + Vector2i(x, y)).to_html() != want.to_html() and wrong.size() < 5:
 				wrong.append([x, y])
 	_expect(out, "the ground map has the clearing's own colours where the clearing lies, GROUND round it (pixels of the clearing that differ)", wrong, [])
-	var dirt := [Sprites.PALETTE["M"].to_html(), Sprites.PALETTE["m"].to_html(), Sprites.PALETTE["N"].to_html()]
+	var dirt: Array = Painter.LOOKS.forest.dirt.map(func(k): return Sprites.PALETTE[k].to_html())
 	var under: String = map.get_pixelv(Vector2i(Config.TORCH.pos + Painter.CLEARING_DROP)).to_html()
 	_expect(out, "under the torch the ground map is bare earth (%s is one of %s), and the clearing has earth in it" % [under, dirt], [dirt.has(under), bare > 0], [true, true])
 	var view := Rect2(Vector2.ZERO, Config.VIEW)
@@ -5470,4 +5478,286 @@ static func _lantern() -> Array:
 	for i in 30:
 		w.step(bot.frame(w))
 	_expect(out, "the bot steps out of the slam marked under it", Boss.slam_hits(lord, w.player.pos), false)
+	return out
+
+
+## Hit-stop and the slowed fall of a boss only move when a step comes, never what it is: the bot's run stepped through
+## main.gd's gate (Main.gated, with Juice.step after each step, as main.gd does) is the same run, digest for digest,
+## as the same run stepped straight on (the replay's way), though the gate held it many frames. A player's presses
+## made while the world was held each reach the next step, none lost and none twice.
+static func _hit_stop() -> Array:
+	var out := []
+	var steps := 60 * 100
+	var straight = World.new(Replay.ReplayScript.SEED)
+	var bot_a = Bot.new(1)
+	var marks_a := []
+	for s in steps:
+		straight.step(bot_a.frame(straight))
+		if (s + 1) % 60 == 0:
+			marks_a.append(Replay.digest(straight))
+	var gated = World.new(Replay.ReplayScript.SEED)
+	var bot_b = Bot.new(1)
+	var juice = Juice.new(1)
+	juice.seen(gated)
+	var marks_b := []
+	var held := 0
+	var frames := 0
+	while gated.steps < steps and frames < steps * 3:
+		frames += 1
+		if Main.gated(juice, InputFrame.new()) == null:
+			held += 1
+			continue
+		gated.step(bot_b.frame(gated))
+		juice.step(gated)
+		if gated.steps % 60 == 0:
+			marks_b.append(Replay.digest(gated))
+	_expect(out, "the gate held the bot's run for a while (or this scene shows nothing)", held > 20, true)
+	_expect(out, "the bot's run through the gate is the run stepped straight on, digest for digest", marks_b, marks_a)
+	_expect(out, "every frame either stepped once or held", frames, steps + held)
+	# A player pressing attack every seventh frame, swinging into a crowd of slimes that the blows hold for.
+	var w = _night(DARK)
+	w.player.invuln = NEVER
+	var j2 = Juice.new(1)
+	j2.seen(w)
+	var made := 0
+	var reached := 0
+	var made_held := 0
+	for frame in 600:
+		if frame % 40 == 0:
+			for k in 3:
+				_planted(w, "slime", NEAR + Vector2(0.0, (k - 1) * 5.0))
+		var f := InputFrame.new()
+		if frame % 7 == 0 and frame < 590:
+			f.pressed["attack"] = true
+			made += 1
+		var go = Main.gated(j2, f)
+		if go == null:
+			made_held += 1 if f.pressed.has("attack") else 0
+			continue
+		reached += 1 if go.pressed.has("attack") else 0
+		w.step(go)
+		j2.step(w)
+	_expect(out, "some presses were made while the blows held the world (or this scene shows nothing)", made_held > 0, true)
+	_expect(out, "each press reached exactly one step, held or not", reached, made)
+	return out
+
+
+## The holds of blows and kills draw on Juice.BUDGET: the woodcutter chopping into a crowd that never ends holds the
+## game, but never more than the budget's most and its refill in any second, and on the long run at most the refill.
+static func _hit_stop_budget() -> Array:
+	var out := []
+	var w = _night(DARK, [], "woodcutter")
+	w.player.invuln = NEVER
+	var juice = Juice.new(1)
+	juice.seen(w)
+	var held := []
+	for frame in 1200:
+		if w.enemies.filter(func(e): return not e.dead).size() < 4:
+			for k in 3:
+				_planted(w, "slime", Vector2(w.chop_ahead(), (k - 1) * 4.0))
+		var f := InputFrame.new()
+		f.held["attack"] = true
+		f.pressed["attack"] = true
+		var go = Main.gated(juice, f)
+		held.append(1 if go == null else 0)
+		if go != null:
+			w.step(go)
+			juice.step(w)
+	var most := 0
+	for i in held.size() - 60:
+		most = maxi(most, held.slice(i, i + 60).reduce(func(a, b): return a + b, 0))
+	var all: int = held.reduce(func(a, b): return a + b, 0)
+	_expect(out, "chopping a crowd holds the game (or this scene shows nothing)", all > 0, true)
+	_expect(out, "never more than the budget's most and refill in any 60 frames (%d)" % most, most <= int(Juice.BUDGET.most + Juice.BUDGET.refill), true)
+	_expect(out, "on the long run no more than the refill a second (%d in %d frames)" % [all, held.size()], all <= int(Juice.BUDGET.most + Juice.BUDGET.refill * held.size() / 60.0), true)
+	return out
+
+
+## Juice after one step of a world that told these events (the keeper's swing under way or not).
+static func _told(w, juice, events: Array) -> void:
+	w.events = events
+	juice.step(w)
+
+
+## The field shakes for the big events only: the slime king landing, a boss killed, three or more killed at once by
+## the keeper's own attack. A blow, a kill, a hurt, a boss's arrival, a feeding never shake it. Each kind waits
+## Juice.SHAKE_APART frames before it shakes again.
+static func _big_shakes() -> Array:
+	var out := []
+	var quiet := [
+		[{ "kind": "hit", "enemy": "slime", "pos": Vector2.ZERO, "dir": Vector2.RIGHT, "tier": 1 }],
+		[{ "kind": "kill", "enemy": "slime", "pos": Vector2.ZERO, "dir": Vector2.RIGHT, "tier": 1 }],
+		[{ "kind": "kill", "enemy": "bat", "pos": Vector2.ZERO, "dir": Vector2.RIGHT, "tier": 1 }, { "kind": "kill", "enemy": "bat", "pos": Vector2.ZERO, "dir": Vector2.RIGHT, "tier": 1 }],
+		[{ "kind": "boss", "enemy": "slime_king", "pos": Vector2.ZERO }],
+		[{ "kind": "fed", "pos": Vector2.ZERO }],
+		[{ "kind": "burst", "pos": Vector2.ZERO, "radius": 10.0 }],
+	]
+	for events in quiet:
+		var w = _night(DARK)
+		var juice = Juice.new(1)
+		juice.seen(w)
+		_told(w, juice, events)
+		_expect(out, "%s does not shake the field" % [events.map(func(e): return e.kind)], juice.shake_left, 0)
+	var hurt = _night(DARK)
+	var ouch = Juice.new(1)
+	ouch.seen(hurt)
+	hurt.player.hp -= 1
+	_told(hurt, ouch, [])
+	_expect(out, "a hurt does not shake the field, it flashes the edge red", [ouch.shake_left, ouch.hurt_flash > 0], [0, true])
+	var kill := { "kind": "kill", "enemy": "slime", "pos": Vector2.ZERO, "dir": Vector2.RIGHT, "tier": 1 }
+	var big := {
+		"landed": [{ "kind": "landed", "enemy": "slime_king", "pos": Vector2.ZERO, "shock": 30.0 }],
+		"boss_kill": [{ "kind": "kill", "enemy": "slime_king", "pos": Vector2.ZERO, "dir": Vector2.RIGHT, "tier": 1 }],
+		"multi": [{ "kind": "burst", "pos": Vector2.ZERO, "radius": 10.0 }, kill, kill, kill],
+	}
+	for kind in big:
+		var w = _night(DARK)
+		var juice = Juice.new(1)
+		juice.seen(w)
+		var starts := []
+		for frame in Juice.SHAKE_APART[kind] * 2 + 2:
+			if frame == 0 or frame == 1 or frame == Juice.SHAKE_APART[kind] - 1 or frame == Juice.SHAKE_APART[kind] + 1:
+				var before: int = juice.shake_left
+				_told(w, juice, big[kind])
+				starts.append(juice.shake_left == Juice.SHAKE[kind][1] and before != juice.shake_left)
+			juice.frame()
+		_expect(out, "%s shakes the field, not again within Juice.SHAKE_APART, and again after it" % kind, starts, [true, false, false, true])
+	var two = _night(DARK)
+	var j2 = Juice.new(1)
+	j2.seen(two)
+	_told(two, j2, [{ "kind": "burst", "pos": Vector2.ZERO, "radius": 10.0 }, kill, kill])
+	_expect(out, "two killed at once by an ember do not shake the field", j2.shake_left, 0)
+	return out
+
+
+## The kick: the knight's blade striking and the mage's cast jolt the view a pixel toward the blow for a few frames;
+## the woodcutter's chop never does (nor shakes it).
+static func _kicks() -> Array:
+	var out := []
+	for who in ["knight", "woodcutter", "mage"]:
+		var w = _night(DARK, [], who)
+		var juice = Juice.new(1)
+		juice.seen(w)
+		var kicks := []
+		for i in 40:
+			_play(w, 1, "attack" if i == 0 else "")
+			juice.step(w)
+			juice.frame()
+			if juice.offset != Vector2.ZERO:
+				kicks.append(juice.offset)
+		var want: Array = [] if who == "woodcutter" else [Vector2.RIGHT, Vector2.RIGHT, Vector2.RIGHT]
+		_expect(out, "the %s's blow kicks the view %s" % [who, "never" if want.is_empty() else "a pixel toward it for a few frames"], kicks, want)
+	return out
+
+
+## The run of kills: each kill within Juice.COMBO_STEPS steps of the last carries it on, and the kill sounds rise
+## Juice.COMBO_PITCH a kill, to at most COMBO_PITCH_MOST steps up; past the window it is over (0). The word for it
+## grows and does not shrink as the run gets longer.
+static func _combo() -> Array:
+	var out := []
+	var w = _night(DARK)
+	var juice = Juice.new(1)
+	juice.seen(w)
+	var kill := { "kind": "kill", "enemy": "bat", "pos": Vector2.ZERO, "dir": Vector2.RIGHT, "tier": 1 }
+	var counts := []
+	var pitches := []
+	for n in 12:
+		_told(w, juice, [kill])
+		counts.append(juice.combo)
+		pitches.append(snappedf(juice.pitches.get("kill", 1.0), 0.001))
+		for i in Juice.COMBO_STEPS - 1:
+			_told(w, juice, [])
+	_expect(out, "kills each within the window count on", counts, range(1, 13))
+	var want := []
+	for n in 12:
+		want.append(snappedf(1.0 + Juice.COMBO_PITCH * mini(n, Juice.COMBO_PITCH_MOST), 0.001))
+	_expect(out, "each kill of the run sounds higher, up to the cap", pitches, want)
+	_told(w, juice, [])
+	_expect(out, "the last step of the window still holds the run", juice.combo, 12)
+	_told(w, juice, [])
+	_expect(out, "one step past the window the run is over", juice.combo, 0)
+	_told(w, juice, [kill])
+	_expect(out, "and the next kill starts a new one at its own pitch", [juice.combo, juice.pitches.get("kill", 1.0)], [1, 1.0])
+	_told(w, juice, [kill, kill])
+	_expect(out, "two kills on one step count two", juice.combo, 3)
+	var sizes := []
+	for n in range(Juice.COMBO_SHOWN, 30):
+		sizes.append(Ui.combo_look(n)[0])
+	var sorted := sizes.duplicate()
+	sorted.sort()
+	_expect(out, "the combo's word never gets smaller as the run grows", sizes, sorted)
+	_expect(out, "and a long run is drawn bigger than a short one", sizes[-1] > sizes[0], true)
+	return out
+
+
+## Each kill bursts the way its kind dies (Looks' death): a slime's goo stains the ground as it lands, a shade's
+## smoke curls up in wisps, a bat's chunks hop off the ground; each pops a white ring; a boss bursts with a ring of
+## debris. The stains stay within Effects.MAX_STAINS, and a crowd killed at once bursts its kind's way only
+## Effects.DEATHS_A_STEP times.
+static func _deaths() -> Array:
+	var out := []
+	var w = _night(DARK)
+	for kind in ["slime", "shade", "bat", "slime_king"]:
+		var fx = Effects.new(1)
+		w.events = [{ "kind": "kill", "enemy": kind, "pos": Vector2(200.0, 100.0), "dir": Vector2.RIGHT, "tier": 1 }]
+		fx.step(w)
+		var rings: Array = fx.rings.map(func(r): return r.kind)
+		var hops: bool = fx.bits.any(func(b): return b.floor != INF)
+		var rising: bool = fx.bits.any(func(b): return b.fade and b.fall < 0.0)
+		w.events = []
+		var stained := false
+		for i in 60:
+			fx.step(w)
+			stained = stained or not fx.stains.is_empty()
+		var death: String = Looks.enemy(kind).death
+		_expect(out, "a %s pops a white ring" % kind, rings.has("pop"), true)
+		_expect(out, "a %s's goo stains the ground: %s" % [kind, death == "goo"], stained, death == "goo")
+		_expect(out, "a %s's smoke rises in wisps: %s" % [kind, death == "smoke"], [rising, rings.has("wisp")], [death == "smoke", death == "smoke"])
+		_expect(out, "a %s's chunks hop: %s" % [kind, death == "chunks"], hops, death == "chunks")
+		_expect(out, "a %s bursts with a ring of debris: %s" % [kind, kind == "slime_king"], rings.has("debris"), kind == "slime_king")
+	var many = Effects.new(1)
+	for i in 40:
+		w.events = [{ "kind": "kill", "enemy": "big_slime", "pos": Vector2(200.0, 100.0), "dir": Vector2.RIGHT, "tier": 1 }]
+		many.step(w)
+	w.events = []
+	for i in 30:
+		many.step(w)
+	_expect(out, "the stains stay within MAX_STAINS (%d)" % many.stains.size(), many.stains.size() <= Effects.MAX_STAINS, true)
+	var crowd = Effects.new(1)
+	var kill := { "kind": "kill", "enemy": "slime", "pos": Vector2(200.0, 100.0), "dir": Vector2.RIGHT, "tier": 1 }
+	w.events = []
+	for i in 20:
+		w.events.append(kill)
+	crowd.step(w)
+	_expect(out, "twenty killed in one step: only the first DEATHS_A_STEP burst their kind's way", crowd.rings.filter(func(r): return r.kind == "pop").size(), Effects.DEATHS_A_STEP)
+	return out
+
+
+## The sounds the journey's merge left waiting: the swamp has its own bed and the forest and the endless night the
+## night's; the journey's end plays its fanfare once; the keeper being poisoned and a poison puddle appearing are heard.
+static func _new_sounds() -> Array:
+	var out := []
+	_expect(out, "each place's bed", [Sfx.bed("swamp"), Sfx.bed("forest"), Sfx.bed("")], ["swamp", "night", "night"])
+	_expect(out, "every bed is a loop the game has", Sfx.BEDS.values().all(func(b): return Sfx.LOOPS.has(b)), true)
+	var w = _night(DARK)
+	var juice = Juice.new(1)
+	juice.seen(w)
+	w.player.poison_t = 1.0
+	_told(w, juice, [])
+	_expect(out, "poisoned: the poison sound", juice.sounds, ["poison"])
+	_told(w, juice, [])
+	_expect(out, "and not again while it lasts", juice.sounds, [])
+	w.puddles.append({ "pos": Vector2.ZERO, "radius": 8.0, "life": 3.0 })
+	_told(w, juice, [])
+	_expect(out, "a new puddle: the puddle sound", juice.sounds, ["puddle"])
+	w.phase = "clear"
+	_told(w, juice, [])
+	_told(w, juice, [])
+	_expect(out, "the journey's end: its fanfare, once", juice.sounds, [])
+	var end = _night(DARK)
+	var ear = Juice.new(1)
+	ear.seen(end)
+	end.phase = "clear"
+	_told(end, ear, [])
+	_expect(out, "the step that ends the journey plays its fanfare and not the game over", [ear.sounds.has("journey"), ear.sounds.has("over")], [true, false])
 	return out

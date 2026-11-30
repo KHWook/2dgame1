@@ -14,7 +14,7 @@ const BossPainter := preload("res://src/art/boss_painter.gd")
 const T := Config.TORCH
 
 const VIEW: Vector2 = Config.VIEW
-const GROUND := Color("#33523b")
+const GROUND := Color("#253f2d")
 const NIGHT := Color("#15132a") # what the night leaves of every colour out of the light: next to nothing
 const DAWN := Color("#ffe9cf")
 const DAWN_FROM := 0.85 # the sky starts to lighten at this share of the night
@@ -42,12 +42,12 @@ const SCENERY := [["tuft_a", 0.3], ["tuft_b", 0.26], ["flower_a", 0.05], ["flowe
 ## things scattered on it (as SCENERY), the clearing's dirt (PALETTE keys: [speck, edge, ground]), and the mud of
 ## its bogs (disc_image's keys: speckles, then the rim).
 const LOOKS := {
-	"forest": { "ground": GROUND, "scenery": SCENERY, "dirt": ["m", "N", "M"] },
-	"swamp": { "ground": Color("#343a26"), "dirt": ["N", "+", "*"], "bog": { "fill": "=", "edge": "+", "rim": "N", "speck": "-", "edge_width": 3.0, "specks": 5 },
+	"forest": { "ground": GROUND, "scenery": SCENERY, "dirt": [":", ";", ","] },
+	"swamp": { "ground": Color("#2b3020"), "dirt": ["N", "+", "*"], "bog": { "fill": "=", "edge": "+", "rim": "N", "speck": "-", "edge_width": 3.0, "specks": 5 },
 		"scenery": [["reed_a", 0.15], ["reed_b", 0.12], ["tuft_b", 0.12], ["pool", 0.07], ["lily", 0.03], ["pebble", 0.03], ["mushroom", 0.02]] },
-	"ruins": { "ground": Color("#3b3c34"), "dirt": ["{", "M", "N"],
+	"ruins": { "ground": Color("#34352e"), "dirt": ["!", "$", ","],
 		"scenery": [["flagstone_a", 0.12], ["flagstone_b", 0.1], ["rubble_bits", 0.1], ["bones", 0.03], ["tuft_b", 0.05], ["pebble", 0.04]] },
-	"heart": { "ground": Color("#271e30"), "dirt": ["%", "^", "9"],
+	"heart": { "ground": Color("#271e30"), "dirt": ["#", "/", ">"],
 		"scenery": [["vein_a", 0.1], ["vein_b", 0.1], ["ember_crack", 0.06]] },
 }
 ## The swamp's fog: soft puffs of pale mist drifting across the field, too faint to hide anything (the fog that
@@ -237,6 +237,15 @@ const LIGHT_FALL := 2.0 # how late the light falls off toward its edge: 1 is a s
 const LIGHT_RINGS := [[5, 0.45], [7, -0.3]] # [tongues round the edge, radians per second the ring turns]
 const LIGHT_LICK := 0.1 # how far in from the radius the edge dips between two tongues, as a share of it
 const LIGHT_FLICKER := [[0.37, 0.04], [0.83, 0.03]] # [radians per step, share of the brightness] added up
+## A torch about to go out (fuel_low) gutters: in LOW_GUTTER[0] of every hundred spells of LOW_GUTTER[1] steps its
+## light drops to LOW_GUTTER[2] of itself and the flame shrinks a size; between them it wavers LOW_WAVER more.
+const LOW_GUTTER := [24, 4, 0.55]
+const LOW_WAVER := 0.1
+## A fed torch flares: its flame grows by FLARE_GROW at the feeding, dips a little under its size and settles, as
+## Effects.flare runs down, with a warm glow (FLARE_GLOW: [radius in pixels, more at the feeding, alpha]) round it.
+const FLARE_GROW := 0.6
+const FLARE_GLOW := [14.0, 14.0, 0.5]
+const FLARE_COLOUR := Color("#ffc94a")
 ## What stands in the light throws a long shadow away from the torch: its own shape laid on the ground from its
 ## feet, longer the further out it stands, gone at the edge of the light, where everything is dark anyway.
 const CAST := Color(0.02, 0.01, 0.06, 0.5)
@@ -345,6 +354,18 @@ const ICON_WAIT := Color(0.0, 0.0, 0.0, 0.6)
 
 ## How upgrades show in the world. The rest show only as their icon.
 const WARMED := Color(1.0, 0.74, 0.5) # tint of an enemy the warm glow is slowing
+## A struck enemy squashes (SQUASH wider and as much shorter, on its feet) while it flashes (Config.ENEMY.flash), springs
+## past its shape into a stretch and settles; a boss by BOSS_SQUASH of that. It is drawn RECOIL pixels along the way
+## its knockback throws it at the blow, back on its place as the flash ends. Its hit marks stay where it was struck.
+const SQUASH := 0.28
+const BOSS_SQUASH := 0.5
+const RECOIL := 1.5
+const LUNGE_HARD := 2.0 # pixels the keeper lunges for the first LUNGE_STEPS steps of the blow landing, then LUNGE
+const LUNGE_STEPS := 3
+## The red edge of danger (Juice.danger): how far in it reaches (pixels) and its colour; the white of a boss's fall.
+const DANGER_EDGE := 56.0
+const DANGER := Color("#d42a2a")
+const WHITE_MOST := 0.55
 const EMBERS := 14 # embers in the ember ring
 const EMBER_TURN := 0.4 # radians per second the ring drifts round
 const EMBER_PULSE := 0.2 # seconds the embers flare after the ring burns what is inside it
@@ -364,6 +385,10 @@ var realm := RealmPainter.new() # the ruins' and the heart's things (src/art/rea
 var hedges := {} # side -> texture: the treetops along each screen edge
 var paper := false
 var shake := Vector2.ZERO # set by main.gd: how far the field is drawn off its place right now (src/art/juice.gd)
+var danger := 0.0 # set by main.gd: how solid the red edge is (Juice.danger)
+var white := 0.0 # set by main.gd: how white the field is after a boss's fall (Juice.white)
+static var _danger_tex: Texture2D = null # the red edge's picture, made the first time it shows
+static var _glow_tex: Texture2D = null
 var scrim := 0.0 # set by main.gd's ui: how dark the dim over the field is, 0 to 1
 var hidden_pick := "" # set by the ui: an upgrade whose icon is still flying to its tile, drawn empty until it lands
 var flash_pick := "" # set by the ui: the tile that just got its upgrade, ringed while flash runs from 1 to 0
@@ -514,6 +539,10 @@ static func flicker(w) -> float:
 	var out := 1.0
 	for f in LIGHT_FLICKER:
 		out += sin(w.steps * f[0]) * f[1]
+	if w.fuel > 0.0 and fuel_low(w):
+		out += sin(w.steps * 1.9) * LOW_WAVER
+		if guttering(w):
+			out *= LOW_GUTTER[2]
 	return out
 
 
@@ -539,6 +568,8 @@ func paint(c: CanvasItem, w) -> void:
 	for s in standing:
 		if s[2] == null:
 			_sword(c, w)
+		elif s.size() > 5: # squashed or grown: [.., size]
+			c.draw_texture_rect(s[2], Rect2(s[3], s[5]), false, s[4])
 		else:
 			c.draw_texture(s[2], s[3], s[4])
 	_poisoned(c, w)
@@ -588,7 +619,12 @@ func paint_overlay(c: CanvasItem, w) -> void:
 	_dash_bar(c, w)
 	_ember(c, w)
 	_beacons(c, w)
+	_flare_glow(c, w)
 	c.draw_set_transform(Vector2.ZERO)
+	if white > 0.0:
+		c.draw_rect(Rect2(Vector2.ZERO, VIEW).grow(Juice.MARGIN), Color(1.0, 1.0, 1.0, WHITE_MOST * white))
+	if danger > 0.0:
+		c.draw_texture_rect(danger_texture(), Rect2(Vector2.ZERO, VIEW), false, Color(1.0, 1.0, 1.0, danger))
 	if scrim > 0.0:
 		c.draw_rect(Rect2(Vector2.ZERO, VIEW).grow(Juice.MARGIN), Color(SCRIM, scrim))
 	_hud_panels(c, w)
@@ -618,6 +654,35 @@ func paint_overlay(c: CanvasItem, w) -> void:
 	BossPainter.bar(c, w)
 	_night_bar(c, w)
 	_edge_arrows(c, w) # over the HUD panels, so one under the top corners still shows
+
+
+## The warm glow round a torch just fed, fading as its flame settles (FLARE_GLOW).
+func _flare_glow(c: CanvasItem, w) -> void:
+	var f: float = effects.flare
+	if f <= 0.0 or w.fuel <= 0.0:
+		return
+	if _glow_tex == null:
+		_glow_tex = ImageTexture.create_from_image(light_image())
+	var r: float = FLARE_GLOW[0] + FLARE_GLOW[1] * f
+	var mid: Vector2 = T.pos + Vector2(0.0, -6.0)
+	c.draw_texture_rect(_glow_tex, Rect2((mid - Vector2(r, r)).round(), Vector2(r, r) * 2.0), false, Color(FLARE_COLOUR, FLARE_GLOW[2] * f))
+
+
+## The red edge's picture (made once): DANGER, solid at the screen's edge and gone DANGER_EDGE pixels in, drawn at
+## half size in 2x2 blocks like the rest of the art.
+static func danger_texture() -> Texture2D:
+	if _danger_tex == null:
+		var half := (VIEW / 2.0)
+		var img := Image.create_empty(int(half.x), int(half.y), false, Image.FORMAT_RGBA8)
+		var reach := DANGER_EDGE / 2.0
+		for y in int(half.y):
+			for x in int(half.x):
+				var e := minf(minf(x + 0.5, half.x - x - 0.5), minf(y + 0.5, half.y - y - 0.5))
+				var corner := Vector2(minf(x + 0.5, half.x - x - 0.5), minf(y + 0.5, half.y - y - 0.5)).length() # rounder in the corners
+				var k := clampf(1.0 - minf(e, corner * 0.8) / reach, 0.0, 1.0)
+				img.set_pixel(x, y, Color(DANGER, k * k * 0.85))
+		_danger_tex = ImageTexture.create_from_image(img)
+	return _danger_tex
 
 
 ## The upgrades held, each once, in the order first taken.
@@ -951,11 +1016,16 @@ func _standing(w) -> Array:
 	_put(out, T.pos.y + 7.0, "torch" if w.fuel > 0.0 else "torch_out", T.pos, TORCH_ANCHOR)
 	if w.fuel > 0.0:
 		var share: float = w.fuel / T.max_fuel
-		var size: String = FLAME_SIZES.filter(func(s): return share >= s[0])[0][1]
+		var sizes: Array = FLAME_SIZES.filter(func(s): return share >= s[0])
+		if guttering(w) and sizes.size() > 1:
+			sizes = sizes.slice(1)
+		var size: String = sizes[0][1]
 		var beat: int = (w.steps / FLAME_STEPS) % 4 # a, b, then both mirrored
 		var flame := "flame_%s_%s" % [size, "a" if beat % 2 == 0 else "b"]
-		var tex := Sprites.texture(flame)
-		_put(out, T.pos.y + 7.1, flame, T.pos, Vector2(tex.get_width() / 2.0, tex.get_height()), beat >= 2)
+		var tex := Sprites.texture(flame, beat >= 2)
+		var grow := flame_scale(effects.flare)
+		var drawn := (tex.get_size() * grow).round()
+		out.append([T.pos.y + 7.1, out.size(), tex, (T.pos - Vector2(drawn.x / 2.0, drawn.y)).round(), Color.WHITE, drawn])
 	for l in w.logs:
 		_put(out, l.y + 2.0, "log", l, LOG_ANCHOR)
 	for b in w.berries:
@@ -968,7 +1038,12 @@ func _standing(w) -> Array:
 			continue
 		var white: bool = e.flash > 0.0 or (e.move in ["warn", "split"] and (w.steps / MARK_BLINK_STEPS) % 2 == 0)
 		var tex: Texture2D = k.frames[_frame[i]][_mirror[i] + (2 if white else 0)]
-		out.append([e.pos.y + 4.0, out.size(), tex, (e.pos + _lift(e) + _paw(w, e) - look.anchor).round(), _tint(e, _lit[i] == 1, warms)])
+		var foot: Vector2 = e.pos + _lift(e) + _paw(w, e)
+		if e.flash > 0.0:
+			var r := squashed(e, foot, look.anchor, tex.get_size())
+			out.append([e.pos.y + 4.0, out.size(), tex, r.position, _tint(e, _lit[i] == 1, warms), r.size])
+		else:
+			out.append([e.pos.y + 4.0, out.size(), tex, (foot - look.anchor).round(), _tint(e, _lit[i] == 1, warms)])
 		if e.carrying:
 			_put(out, e.pos.y + 4.1, "log", e.pos + THIEF_CARRY, LOG_ANCHOR)
 	var me: Dictionary = Looks.character(w.character)
@@ -993,6 +1068,28 @@ func _standing(w) -> Array:
 			var behind: bool = sin(_blade(w)[1]) < BEHIND
 			out.append([p.pos.y + (4.9 if behind else 5.2), out.size(), null]) # the sword: paint() draws it at this depth
 	return out
+
+
+## Where a struck enemy is drawn and how big, while it flashes: squashed on its feet (foot: its anchor's place), then
+## springing back through a stretch (SQUASH), and pushed RECOIL pixels along its knockback. Whole pixels.
+static func squashed(e, foot: Vector2, anchor: Vector2, size: Vector2) -> Rect2:
+	var s: float = clampf(e.flash / Config.ENEMY.flash, 0.0, 1.0) # 1 as it is struck, 0 as the flash ends
+	var q: float = SQUASH * s * cos((1.0 - s) * PI * 1.5) * (BOSS_SQUASH if e.T.get("boss", false) else 1.0)
+	var k := Vector2(1.0 + q, 1.0 - q)
+	var back: Vector2 = e.knock.normalized() * RECOIL * s if e.knock != Vector2.ZERO else Vector2.ZERO
+	var drawn := (size * k).round()
+	var at := foot + back - Vector2(anchor.x / size.x * drawn.x, anchor.y / size.y * drawn.y)
+	return Rect2(at.round(), drawn)
+
+
+## How big the flame is drawn, as Effects.flare runs from 1 (just fed) to 0: grown, a dip under its size, settled.
+static func flame_scale(flare: float) -> float:
+	return 1.0 + FLARE_GROW * flare * flare * cos((1.0 - flare) * PI * 1.5)
+
+
+## Whether the torch gutters on this step (LOW_GUTTER): only while it is low.
+static func guttering(w) -> bool:
+	return w.fuel > 0.0 and fuel_low(w) and _hash(w.steps / LOW_GUTTER[1], 31) % 100 < LOW_GUTTER[0]
 
 
 ## Whether an enemy is drawn mirrored: one that turns, heading left (or lined up that way to charge).
@@ -1314,7 +1411,11 @@ func _fliers(c: CanvasItem, w) -> void:
 		var look: Dictionary = k.look
 		if look.flies:
 			var tex: Texture2D = k.frames[_frame[i]][2 if e.flash > 0.0 else 0]
-			c.draw_texture(tex, (e.pos + _bob(w, i, look) - look.anchor).round(), _tint(e, _lit[i] == 1, warms))
+			var at: Vector2 = e.pos + _bob(w, i, look)
+			if e.flash > 0.0:
+				c.draw_texture_rect(tex, squashed(e, at, look.anchor, tex.get_size()), false, _tint(e, _lit[i] == 1, warms))
+			else:
+				c.draw_texture(tex, (at - look.anchor).round(), _tint(e, _lit[i] == 1, warms))
 
 
 ## How far a flier is lifted off its place on this step; nothing for what stands.
@@ -1397,6 +1498,10 @@ func _stage(k: float, from: float, to: float) -> float:
 ## How far the keeper leans into the blow: a pixel toward the facing while the swing strikes and holds.
 func _lean(w) -> Vector2:
 	var k := _swing_share(w)
+	var t: float = w.player.attack_t
+	var hard: bool = k >= 0.0 and t >= w.stat("attack_hit_at") and t < w.stat("attack_hit_at") + LUNGE_STEPS * Config.STEP
+	if hard and not w.player.dead: # the blow lands: the keeper's weight goes into it (the mage's cast too)
+		return (w.player.face * (LUNGE if _weapon(w) == "" else LUNGE_HARD)).round()
 	if _chopping(w) and k >= 0.0 and k < _blow(w): # rocking back under the raised axe
 		return (-w.player.face * LUNGE).round() if k >= _blow(w) * CHOP_RAISE * 0.5 else Vector2.ZERO
 	if _chopping(w) and k >= 0.0 and k < _hold(w):
@@ -1833,7 +1938,7 @@ static func margin_strips() -> Array:
 
 
 ## Bare earth with a wobbly edge and a few specks, made from the dirt colours. The same picture every time.
-static func _clearing_image(dirt: Array = ["m", "N", "M"]) -> Image: # the forest's dirt (LOOKS) unless told
+static func _clearing_image(dirt: Array = [":", ";", ","]) -> Image: # the forest's dirt (LOOKS) unless told
 	var img := Image.create_empty(CLEARING.x, CLEARING.y, false, Image.FORMAT_RGBA8)
 	var mid := Vector2(CLEARING) / 2.0
 	for y in CLEARING.y:
