@@ -23,7 +23,7 @@
 - `src/picker.gd`: 횃불의 강화 카드를 키로 고르기(초점, ← →·A D, Enter·Space, 뜬 뒤 잠깐 받지 않기). 고른 카드는 숫자 키와 같은 `pick_N` 동작이 되어서 월드·봇·리플레이는 모른다. 다시 뽑기 버튼의 자리와 그것이 눌림을 받는 때도 여기서 정한다(`reroll_rect`, `reroll_at`; 눌리면 R 키와 같은 `reroll` 동작). 그리기는 `ui.gd`가 한다.
 - `src/records.gd`: 판에서 판으로 남는 것 전부. `user://records.json`(쓰는 곳은 `write` 하나: 옆의 `records.json.part`에 다 쓴 뒤 이름을 바꿔 덮는다)에 점수 기록, 열린 캐릭터, 캐릭터마다의 승리 수, 음악 설정. 따로 `user://guide.json`(안내를 읽었는지)과 `user://character.json`(마지막에 고른 캐릭터). 파일과 날짜를 다루므로 시뮬레이션 밖에 있다. 읽지 못하는 파일은 덮어쓰지 않고 옆으로 옮겨 두고, 옮기지 못하면 저장하지 않고 경고한다. 봇의 판, 화면 없는 실행, `--goal`·`--night`·`--crowd`로 연 판은 아무것도 쓰지 않는다(`Main.keeps`).
 - `src/winbox.gd`: 이긴 새벽에 뜨는 상자의 상태와 입력(뜬 뒤 잠깐 받지 않기, Enter·Space는 계속, R은 새 판). 그리기는 `ui.gd`가 한다. 월드는 이겼다는 것을 `won` 사건으로 한 번 알릴 뿐이고(`World.won`), 상자가 떠 있는 동안 `main.gd`가 스텝을 멈춘다.
-- `src/audio/`: 코드로 굽는 소리. `sfx.gd`는 효과음, `music.gd`는 음악(음표 표를 샘플로 굽는 `Maker`, 월드를 읽어 어느 곡인지 정하는 `state`·`urgency`, 곡 사이를 넘기는 `frame`). 그리기처럼 월드를 읽기만 한다. 재생기는 `main.gd`가 갖는다.
+- `src/audio/`: 소리. `sfx.gd`는 효과음(`assets/sfx/`의 Ogg 파일을 읽고, 소리마다 겹 수와 음높이 흔들림을 정한다), `music.gd`는 코드로 굽는 음악(음표 표를 샘플로 굽는 `Maker`, 월드를 읽어 어느 곡인지 정하는 `state`·`urgency`, 곡 사이를 넘기는 `frame`). 그리기처럼 월드를 읽기만 한다. 재생기는 `main.gd`가 갖는다.
 - `tools/`: 검사, 규칙 장면 테스트, 리플레이. `./verify`가 입구다.
 
 ## 2. 게임 결정론 (D)
@@ -49,6 +49,7 @@ Godot 내장 물리(`CharacterBody2D`, `move_and_slide`)는 게임 규칙에 쓰
 | A1 | 스프라이트 격자는 줄 너비가 같고 모든 글자가 `PALETTE`에 있다 | `Sprites.problems()` (`./verify`) |
 | A2 | 규칙 데이터가 이름으로 찾는 스프라이트(적 종류마다 `<종류>_a`·`<종류>_b`, 강화와 덤마다 `icon_<id>`)는 전부 그려져 있고, 강화마다 화면이 아는 쪽(`side`)이 있고, 적 종류마다 첫 등장 안내(`Looks.HINTS`)가 있고, 빛 밖에서 보일 것(`glow`, `dark_glow`, `in_dark`)이 있다 | `Looks.problems()` (`./verify`) |
 | A3 | 화면에 쓰는 글자(`src/`의 문자열에서 ASCII가 아닌 것)는 전부 픽셀 폰트(`assets/fonts/`, 한글에 필요한 만큼 잘라 넣음)에 있다. 다른 폰트로 대신 그려지는 글자가 없게 | `ui.gd`의 `font_problems()` (`./verify`의 fonts 줄, 자체 bad/good 포함) |
+| A4 | 코드가 울리는 효과음(`_sound("…")`의 이름과 `Juice`의 소리 표)은 전부 `Sfx.SOUNDS`에 있고 `assets/sfx/<이름>.ogg` 파일이 있다. 표의 줄과 파일은 전부 어딘가에서 울린다(안 쓰는 파일이 웹 내보내기를 키우지 않게) | `sfx.gd`의 `problems()` (`./verify`의 sounds 줄, 자체 bad/good 포함) |
 | R1 | 적 종류·강화·줍는 것을 더하면 그 규칙을 보여 주는 장면을 `tools/rules_test.gd`에 더한다 | 장면 테스트(`./verify`) + 글 |
 | B1 | `src/`와 `tools/`의 스크립트는 전부 컴파일된다. 리플레이가 부르지 않는 화면 쪽 스크립트도 포함 | check B1 |
 

@@ -2,6 +2,8 @@
 *.import
 # the fonts are read from their files (src/ui.gd), so their .import says "keep" and an export carries the files
 !assets/fonts/*.woff.import
+# the same for the sound effects (src/audio/sfx.gd reads them with AudioStreamOggVorbis.load_from_file)
+!assets/sfx/*.ogg.import
 export/
 build/
 # Godot writes a .uid beside each script on import and export; nothing here refers to a uid, scripts go by path

@@ -132,6 +132,8 @@ const GUIDE_KEYS := [
 	[["icon_dash"], "돌진", "Shift · K (돌진 힘을 얻은 뒤)"],
 	[["pause_bars"], "멈춤", "P · Esc     이 설명 다시 보기 H"],
 ]
+## Under the controls, what the game is made with that is not ours (README.md says the same).
+const GUIDE_CREDITS := "효과음: ElevenLabs   글꼴: Galmuri (SIL OFL)"
 ## On a phone the controls page has few words: touch.gd draws the stick and the buttons where they really are.
 const GUIDE_TOUCH := [
 	[["pad_knob"], "이동", "왼쪽 아무 데나 누르고 끌기"],
@@ -451,6 +453,9 @@ func setup(the_painter, the_records, overlay: Node2D, slot: int, w) -> void:
 	guide_controls = VBoxContainer.new()
 	guide_controls.add_theme_constant_override("separation", 6)
 	guide_pages[Guide.CONTROLS].add_child(guide_controls)
+	var credits := _label(guide_pages[Guide.CONTROLS], SMALL, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+	credits.text = GUIDE_CREDITS
+	credits.size_flags_vertical = Control.SIZE_SHRINK_END | Control.SIZE_EXPAND
 	guide_turn = _label(guide_lines, SMALL, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 	guide_dots = _label(guide_lines, SMALL, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	guide_right = _guide_button()

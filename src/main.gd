@@ -33,6 +33,7 @@ const PAUSE_KEYS := [KEY_P, KEY_ESCAPE]
 const HELP_KEY := KEY_H # brings the first screen back
 const MUSIC_KEY := KEY_M # the music on or off; the effects stay
 const SFX_DB := -12.0 # how loud the sound effects play: over the music (MUSIC_DB)
+const AMBIENCE_DB := -14.0 # the night's bed (Sfx.LOOPS), under everything: its file already sits low (docs/DECISIONS.md)
 const MUSIC_DB := -19.0 # the loops, under the effects: a warning is never the quieter of the two (tools/goals_test.gd)
 const STING_DB := -14.0 # the dawn's and the win's stings
 const MUSIC_WORK_USEC := 3000 # the most of a frame spent making the music's samples, until they are all made
@@ -62,7 +63,7 @@ var seed_value := 1
 var seed_fixed := false
 var torch_lights: Array = [] # one PointLight2D per ring of tongues (Painter.LIGHT_RINGS), turning against each other
 var juice # src/art/juice.gd: hit-stop, shake, and which sounds the last step made
-var sfx := {} # sound name -> its AudioStreamPlayer
+var sfx := {} # sound name -> its AudioStreamPlayer (Sfx.SOUNDS and Sfx.LOOPS)
 var music = Music.new() # src/audio/music.gd: how much of each loop sounds now
 var music_players := {} # loop or sting name -> its AudioStreamPlayer; none in a run without a screen
 var music_makers: Array = [] # the samples still to make, the next one first (Music.Maker)
@@ -139,11 +140,12 @@ func _ready() -> void:
 	for i in skip if bot != null else 0: # --bot --skip=N: the bot plays N steps before the first frame, to look at a late night
 		world.step(bot.frame(world))
 	juice = Juice.new(seed_value)
-	juice.seen(world)
-	for name in Sfx.SOUNDS:
+	juice.seen(world, Painter.fuel_low(world))
+	for name in Sfx.SOUNDS.keys() + Sfx.LOOPS:
 		var player := AudioStreamPlayer.new()
 		player.stream = Sfx.make(name)
-		player.volume_db = SFX_DB
+		player.volume_db = AMBIENCE_DB if Sfx.LOOPS.has(name) else SFX_DB
+		player.max_polyphony = 1 if Sfx.LOOPS.has(name) else Sfx.SOUNDS[name].voices
 		add_child(player)
 		sfx[name] = player
 	if makes_music(DisplayServer.get_name() == "headless"):
@@ -192,8 +194,12 @@ func _ready() -> void:
 	touch = Touch.new()
 	touch_layer.add_child(touch)
 	touch.pause_pressed.connect(_toggle_pause)
-	touch.help_pressed.connect(func(): _set_intro(true)) # the H key's touch: over the pause screen too, as H is
-	touch.music_pressed.connect(func(): records.set_music(not records.music))
+	touch.help_pressed.connect(func(): # the H key's touch: over the pause screen too, as H is
+		_sound("click")
+		_set_intro(true))
+	touch.music_pressed.connect(func():
+		_sound("click")
+		records.set_music(not records.music))
 	get_tree().root.size_changed.connect(_fit)
 	_fit()
 
@@ -220,6 +226,7 @@ func _fit() -> void:
 
 
 func _toggle_pause() -> void:
+	_sound("click")
 	paused = not paused
 	ui.set_paused(paused, world)
 
@@ -251,6 +258,7 @@ func _set_winning(on: bool) -> void:
 
 ## The win box's answer: "go_on" plays on from the same step; "restart" records the run as it stands and starts anew.
 func _win_answer(did: String) -> void:
+	_sound("click")
 	_set_winning(false)
 	if did == "restart":
 		records.close(world, seed_value, Time.get_datetime_string_from_system(false, true))
@@ -382,6 +390,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		held.erase(KEYS.get(k.keycode, ""))
 		return
 	if k != null and k.pressed and not k.echo and k.keycode == MUSIC_KEY:
+		_sound("click")
 		records.set_music(not records.music)
 		return
 	if winning and not intro: # the win box takes every key but M, and every click; a tap comes through src/touch.gd
@@ -403,6 +412,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				did = ui.guide.release(click.position)
 		if did == "start":
+			_sound("click")
 			records.read_guide()
 			var returning: bool = ui.guide.returning
 			_set_intro(false)
@@ -424,6 +434,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif moved != null:
 			ui.chooser.hover(moved.position)
 		if took != "":
+			_sound("click")
 			records.remember_character(took)
 			_set_choosing(false)
 			_take_character(took)
@@ -434,6 +445,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			pending[asked] = true
 		return
 	if k != null and k.pressed and not k.echo and k.keycode == HELP_KEY:
+		_sound("click")
 		_set_intro(true)
 		return
 	if k != null and k.pressed and not k.echo and PAUSE_KEYS.has(k.keycode):
@@ -485,6 +497,7 @@ func _physics_process(_delta: float) -> void:
 		return
 	var again := asks_again(f.pressed, Ui.ENDINGS.has(world.phase), bot != null)
 	if again != "":
+		_sound("click")
 		_again(again == "retry")
 		return
 	var holding: bool = juice.hold > 0 # hit-stop: the world is not stepped, so it is the same step a moment later
@@ -508,13 +521,16 @@ func _physics_process(_delta: float) -> void:
 	if bot == null: # the demo bot's runs are not the player's records
 		records.step(world, seed_value, Time.get_datetime_string_from_system(false, true))
 	painter.step(world)
-	juice.step(world)
-	for name in juice.sounds:
-		sfx[name].play()
+	juice.step(world, Painter.fuel_low(world))
+	var stung := [] # the music's stings that play this step
 	for name in juice.stings if records.music and music.may_play(OS.has_feature("web")) else []:
 		var sting: AudioStreamPlayer = music_players.get(name)
 		if sting != null and sting.stream != null: # none in a run without a screen, or its sample is not made yet
 			sting.play()
+			stung.append(name)
+	for name in juice.sounds:
+		if not stung.has(Sfx.STAND_INS.get(name, "")): # a sting that plays takes its effect's place (Sfx.STAND_INS)
+			_sound(name)
 	music.sounded(juice.sounds)
 	if won_in(world.events):
 		_set_winning(true)
@@ -530,6 +546,7 @@ func _process(delta: float) -> void:
 	touch.targets = ui.targets(world)
 	touch.music_on = records.music
 	_music(delta)
+	_ambience()
 	touch.dash_shown = world.mod("dash_every", 0.0) > 0.0
 	touch.attack_icon = Looks.character(world.character).button
 	touch.guide_controls = intro and ui.guide.page == Guide.CONTROLS
@@ -582,6 +599,26 @@ func _music(delta: float) -> void:
 			continue
 		player.volume_db = MUSIC_DB + linear_to_db(maxf(music.gain(name), 0.0001))
 		if not player.playing:
+			player.play()
+
+
+## A sound effect (Sfx.SOUNDS), from the moment a browser lets the page sound (Music.may_play): one played before that
+## would wait in the suspended page and all sound at once on the first tap. None before _ready has made the players
+## (the touch tests drive a main.gd that never entered the tree).
+func _sound(name: String) -> void:
+	if sfx.has(name) and music.may_play(OS.has_feature("web")):
+		sfx[name].play()
+
+
+## The night's bed (Sfx.LOOPS) plays from the moment the page may sound, under everything, with the music on or off
+## (M turns the music off; the effects stay, and the bed is one of them).
+## Not in a run without a screen (makes_music): a loop still playing when Godot quits there leaks its playback.
+func _ambience() -> void:
+	if not makes_music(DisplayServer.get_name() == "headless") or not music.may_play(OS.has_feature("web")):
+		return
+	for name in Sfx.LOOPS:
+		var player: AudioStreamPlayer = sfx[name]
+		if player.stream != null and not player.playing:
 			player.play()
 
 
