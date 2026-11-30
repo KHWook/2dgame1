@@ -35,6 +35,13 @@ const RULES := [
 		"bad": "draw_string(font, Vector2.ZERO, \"hi\")", "good": "hud.text = \"hi\"",
 	},
 	{
+		"id": "A8", "where": "^res://src/", "except": "",
+		"re": "\\b(draw_line|draw_dashed_line|draw_arc|draw_circle|draw_polyline|draw_polyline_colors|draw_multiline|draw_multiline_colors|draw_polygon|draw_colored_polygon|draw_primitive)\\s*\\(",
+		"msg": "A smooth line, arc, circle or polygon is drawn at the window's size, not in the art's pixels (it came back twice: the effects, then the telegraphs).",
+		"fix": "Draw whole pixels with src/art/pixels.gd (ring, dashed_ring, disc, stroke, dashes, area), or a sprite.",
+		"bad": "c.draw_arc(at, r, 0.0, TAU, 32, colour, 1.0)", "good": "Pixels.ring(c, at, r, colour)",
+	},
+	{
 		"id": "C5", "where": "^res://(src|tools)/", "except": "^res://tools/checks\\.gd$",
 		"re": "(?i)#.*\\b(hack|for now|workaround|kludge|temp fix)\\b",
 		"msg": "A comment that excuses a shortcut.", "fix": "Fix the cause, or record the tradeoff in docs/DECISIONS.md and add a check.",
@@ -224,6 +231,12 @@ static func actors() -> Array:
 	return out + Sprites.tier_names() + PICKUPS
 
 
+## What is not on the field but is drawn as a thing all the same, so wears the same outline (A5 only: it stands on
+## no ground): the journey map's nodes and the arrows on the view's edge.
+static func outlined() -> Array:
+	return Sprites.names().filter(func(n): return n.begins_with("node_") or n.begins_with("arrow_"))
+
+
 ## The walkable ground of each place (Painter.LOOKS): its colour, its clearing's earth, its bogs' mud; and what the
 ## regions' layouts lay on it (src/art/terrain_painter.gd): the forest's grove, the heart's road.
 static func grounds() -> Dictionary:
@@ -364,6 +377,8 @@ static func art() -> Array:
 		var grid := Sprites.rows(sprite)
 		out.append_array(outline_problems(sprite, grid))
 		out.append_array(body_problems(sprite, grid, Sprites.tier_colours(sprite), ground_colours))
+	for sprite in outlined():
+		out.append_array(outline_problems(sprite, Sprites.rows(sprite)))
 	for id in Painter.LOOKS:
 		var look: Dictionary = Painter.LOOKS[id]
 		for s in look.scenery:

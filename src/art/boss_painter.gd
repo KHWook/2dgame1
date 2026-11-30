@@ -9,11 +9,16 @@ const Config := preload("res://src/sim/config.gd")
 const Sprites := preload("res://src/art/sprites.gd")
 const Boss := preload("res://src/sim/boss.gd")
 const Realm := preload("res://src/sim/realm.gd")
+const Pixels := preload("res://src/art/pixels.gd")
 const R := Config.REIGN
 
 const MARK := Color("#ff7a5c") # what is about to land: the same warm red as the other bosses' marks
-const MARK_FILL := [0.08, 0.3] # how solid a mark's fill is: as it is drawn, as it lands
-const MARK_EDGE := 0.85
+const MARK_FILL := [0.28, 0.6] # how solid the pixels of a mark's checkerboard are: as it is drawn, as it lands
+const MARK_EDGE := 0.9
+const BAND_STEP := 8.0 # pixels the charge's band is drawn shorter by at a time as the lord runs along it
+const SAFE_DASHES := 20 # dashes round a lit ring while the wave gathers
+const WAVE_BEHIND := 4.0 # pixels behind the wave's line its fading second line follows
+const SNUFF_DASH := [4, 3] # the snuff line's pixels on and off
 const WAVE := Color("#9a7cff") # the drain wave, cold
 const SAFE := Color("#ffd84a") # a lit ring while the wave gathers: stand here
 const SNUFF := Color("#3a2c5a")
@@ -50,29 +55,25 @@ static func overlay(c: CanvasItem, w) -> void:
 	var edge := Color(MARK, MARK_EDGE if blink else MARK_EDGE * 0.6)
 	if e.move in ["slam", "slam_sweep"]:
 		for m in e.marks:
-			c.draw_circle(m.round(), R.slam.radius, fill)
-			c.draw_arc(m.round(), R.slam.radius, 0.0, TAU, 32, edge, 1.0)
+			Pixels.disc(c, m, R.slam.radius, fill, true)
+			Pixels.ring(c, m, R.slam.radius, edge)
 	if e.move in ["sweep", "slam_sweep"]:
-		var pts := sector(e)
-		c.draw_colored_polygon(pts, fill)
-		pts.append(pts[0])
-		c.draw_polyline(pts, edge, 1.0)
+		Pixels.area(c, sector(e), fill, edge)
 	if e.move in ["charge_warn", "charge"]:
-		var band := band(e)
-		c.draw_colored_polygon(band, fill)
-		band.append(band[0])
-		c.draw_polyline(band, edge, 1.0)
+		Pixels.area(c, band(e, BAND_STEP if e.move == "charge" else 0.0), fill, edge)
 	if e.move == "drain" or e.move == "wave":
 		for b in w.braziers:
 			if b.lit > 0.0:
-				c.draw_arc(b.pos.round(), Realm.brazier_radius(b), 0.0, TAU, 32, Color(SAFE, 0.9 if blink else 0.5), 2.0)
+				Pixels.dashed_ring(c, b.pos, Realm.brazier_radius(b), Color(SAFE, 0.95 if blink else 0.6), SAFE_DASHES, 0.0, 2)
 		var r: float = e.wave_r if e.move == "wave" else e.T.radius + 4.0 + 8.0 * k
-		c.draw_arc(e.pos.round(), r, 0.0, TAU, 64, Color(WAVE, 0.85), 3.0)
-		c.draw_arc(e.pos.round(), maxf(1.0, r - 4.0), 0.0, TAU, 64, Color(WAVE, 0.35), 2.0)
-	if e.move == "snuff" and e.target >= 0 and e.target < w.braziers.size():
+		Pixels.ring(c, e.pos, r, Color(WAVE, 0.9), 2)
+		Pixels.ring(c, e.pos, maxf(1.0, r - WAVE_BEHIND), Color(WAVE, 0.7), 1, true)
+	if e.move == "snuff" and e.target >= 0 and e.target < w.braziers.size(): # a dark line with a cold dashed core
 		var to: Vector2 = w.braziers[e.target].pos
-		c.draw_line(e.pos.round(), to.round(), Color(SNUFF, 0.9 if blink else 0.6), 3.0)
-		c.draw_line(e.pos.round(), to.round(), Color(WAVE, 0.7), 1.0)
+		var beside := Vector2(0.0, 1.0) if absf(to.x - e.pos.x) > absf(to.y - e.pos.y) else Vector2(1.0, 0.0)
+		for d in [-1.0, 0.0, 1.0]:
+			Pixels.stroke(c, e.pos + beside * d, to + beside * d, Color(SNUFF, 0.9 if blink else 0.6))
+		Pixels.dashes(c, e.pos, to, Color(WAVE, 0.9), SNUFF_DASH[0], SNUFF_DASH[1])
 	if e.move == "stagger":
 		c.draw_texture(Sprites.texture("dazed", (w.steps / 8) % 2 == 1), (e.pos + STARS_AT).round())
 
@@ -107,15 +108,20 @@ static func sector(e) -> PackedVector2Array:
 
 
 ## The charge's band: Boss.band_half() each side of its line from where it stands to its end, round at both ends.
-static func band(e) -> PackedVector2Array:
+## step (for drawing it under the charge): its near end is that many pixels at a time from its far one, at or just
+## behind where the lord stands, so the band's picture is made every few frames and not every one.
+static func band(e, step := 0.0) -> PackedVector2Array:
 	var pts := PackedVector2Array()
 	var h: float = Boss.band_half(e)
 	var along: Vector2 = (e.move_to - e.pos).normalized() if e.move_to != e.pos else e.aim
 	var base: float = along.angle()
+	var from: Vector2 = e.pos
+	if step > 0.0:
+		from = e.move_to - along * ceilf(e.pos.distance_to(e.move_to) / step) * step
 	for i in ROUND + 1:
 		pts.append(e.move_to + Vector2.from_angle(base - PI / 2.0 + PI * i / ROUND) * h)
 	for i in ROUND + 1:
-		pts.append(e.pos + Vector2.from_angle(base + PI / 2.0 + PI * i / ROUND) * h)
+		pts.append(from + Vector2.from_angle(base + PI / 2.0 + PI * i / ROUND) * h)
 	return pts
 
 

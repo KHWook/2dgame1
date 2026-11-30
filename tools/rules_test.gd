@@ -29,6 +29,7 @@ const Foes := preload("res://src/sim/foes.gd")
 const Climb := preload("res://src/sim/climb.gd")
 const TerrainTest := preload("res://tools/terrain_test.gd")
 const BossPainter := preload("res://src/art/boss_painter.gd")
+const ArtTest := preload("res://tools/art_test.gd")
 const Sfx := preload("res://src/audio/sfx.gd")
 const Numbers := preload("res://src/art/numbers.gd")
 
@@ -139,6 +140,7 @@ static func run() -> Array:
 	out.append_array(_hp_bars())
 	out.append_array(_hp_cap())
 	out.append_array(GearTest.rules()) # the equipment's scenes, in a file of their own
+	out.append_array(ArtTest.run()) # how telegraphs and tiers are drawn, in a file of their own
 	return out
 
 
