@@ -20,6 +20,10 @@ const Replay := preload("res://tools/replay_test.gd")
 const Balance := preload("res://tools/balance.gd")
 const Meta := preload("res://src/meta.gd")
 const Main := preload("res://src/main.gd")
+const Boss := preload("res://src/sim/boss.gd")
+const Realm := preload("res://src/sim/realm.gd")
+const Foes := preload("res://src/sim/foes.gd")
+const BossPainter := preload("res://src/art/boss_painter.gd")
 const Sfx := preload("res://src/audio/sfx.gd")
 
 const SWING := 10 # steps: long enough for a swing to land (PLAYER.attack_hit_at)
@@ -103,6 +107,14 @@ static func run() -> Array:
 	out.append_array(_endless_clean())
 	out.append_array(_mastery())
 	out.append_array(_char_camp())
+	out.append_array(_rubble())
+	out.append_array(_archer())
+	out.append_array(_shieldman())
+	out.append_array(_gargoyle())
+	out.append_array(_leech())
+	out.append_array(_lord_marks())
+	out.append_array(_lord_fight())
+	out.append_array(_lantern())
 	out.append_array(_hit_stop())
 	out.append_array(_hit_stop_budget())
 	out.append_array(_big_shakes())
@@ -1602,6 +1614,7 @@ static func _setup() -> Array:
 		for n in reg.bosses:
 			_expect(out, "a region's boss night names its kinds or a turn of the run's order (%s %d)" % [id, n], reg.bosses[n].has("kinds") != reg.bosses[n].has("turn"), true)
 			for kind in reg.bosses[n].get("kinds", []):
+				named[kind] = true # a region's own boss comes there
 				_expect(out, "a region's boss is a boss (%s)" % kind, Config.ENEMY_TYPES.get(kind, {}).get("boss", false), true)
 		for kind in reg.get("summon", {}).values():
 			named[kind] = true
@@ -5044,6 +5057,427 @@ static func _char_camp() -> Array:
 	m.time = Config.NIGHT.length
 	m.step(InputFrame.new())
 	_expect(out, "first pierce: dawn gives it back", m.first_shot, true)
+	return out
+
+
+## A finale night (the heart's last) under way with the night lord already past its intro: the torch swallowed, the
+## braziers unlit, the lord at at from the torch, walking, its next pattern far off. Nothing else comes.
+static func _finale(at := Vector2(0.0, -60.0)) -> Array:
+	var w = _journey_night("heart", Config.REGIONS.heart.nights)
+	w.bosses_due = []
+	w.player.hp = 5
+	w.player.pos = Config.TORCH.pos + Vector2(0.0, 40.0)
+	var lord = w._boss("night_lord", Config.TORCH.pos + at)
+	w.enemies.append(lord)
+	Realm.dusk(w)
+	Realm.swallow(w)
+	lord.move = ""
+	lord.move_t = NEVER
+	return [w, lord]
+
+
+## The ruins' rubble (Config.REGIONS.ruins.rubble): laid from the seed, wholly on the field and clear of the torch;
+## the keeper cannot walk through a wall, what walks goes round one to reach the torch, what flies goes over, an
+## arrow breaks on one, and no log falls on one. Nowhere else has rubble.
+static func _rubble() -> Array:
+	var out := []
+	var B: Dictionary = Config.REGIONS.ruins.rubble
+	var a = World.new(1, "knight", "ruins")
+	var b = World.new(1, "mage", "ruins")
+	_expect(out, "the ruins have rubble", a.walls.size() > 0, true)
+	_expect(out, "the same seed lays the same rubble", str(a.walls), str(b.walls))
+	_expect(out, "another seed lays other rubble", str(a.walls) != str(World.new(2, "knight", "ruins").walls), true)
+	_expect(out, "endless, the forest, the swamp and the heart have none", [World.new(1).walls, World.new(1, "knight", "swamp").walls, World.new(1, "knight", "heart").walls], [[], [], []])
+	for r in a.walls:
+		_expect(out, "a wall lies on the field, clear of its edge (%s)" % r, Config.FIELD.grow(-B.edge).encloses(r), true)
+		_expect(out, "a wall is clear of the torch (%s)" % r, Config.TORCH.pos.distance_to(Config.TORCH.pos.clamp(r.position, r.end)) >= B.keep_away, true)
+	var wall: Rect2 = a.walls[0]
+	# the keeper walking right into its left face stops at it
+	var w = _night(Vector2.ZERO)
+	w.walls = [wall]
+	w.player.pos = Vector2(wall.position.x - Config.PLAYER.radius - 2.0, wall.get_center().y)
+	_play(w, 60, "", "right")
+	_expect(out, "the keeper cannot walk into a wall", w.player.pos.x <= wall.position.x - Config.PLAYER.radius + 0.01, true)
+	# a slime behind a wall from the torch goes round it and reaches the torch; a bat goes straight over
+	w = _night(Vector2(-150.0, 0.0))
+	w.player.invuln = NEVER
+	var screen := Rect2(Config.TORCH.pos + Vector2(-20.0, 40.0), Vector2(40.0, 9.0))
+	w.walls = [screen]
+	var slime = Enemy.new("slime", Config.TORCH.pos + Vector2(0.0, 75.0))
+	w.enemies = [slime]
+	var touched := false
+	for i in roundi(12.0 / Config.STEP):
+		w.step(InputFrame.new())
+		touched = touched or Realm.in_wall(w.walls, slime.pos, slime.T.radius - 0.01)
+		if slime.at_torch:
+			break
+	_expect(out, "a slime behind a wall goes round it to the torch, never into it", [slime.at_torch, touched], [true, false])
+	var bat_at: Vector2 = screen.get_center()
+	var bat = Enemy.new("bat", bat_at)
+	w.enemies = [bat]
+	w.step(InputFrame.new())
+	_expect(out, "a bat flies over a wall", Realm.in_wall(w.walls, bat.pos, 0.0), true)
+	# an arrow breaks on a wall
+	w = _night(Vector2(0.0, 80.0))
+	w.walls = [screen]
+	w.arrows = [{ "pos": Config.TORCH.pos + Vector2(0.0, 70.0), "dir": Vector2.UP, "left": 200.0, "radius": 2.0, "speed": 92.0, "fuel": 4.0 }]
+	w.player.pos = Config.TORCH.pos + Vector2(100.0, 0.0)
+	var fuel: float = w.fuel
+	_play(w, roundi(1.0 / Config.STEP))
+	_expect(out, "an arrow breaks on a wall before it reaches the torch", [w.arrows.size(), w.fuel < fuel - 3.0], [0, false])
+	# logs never fall on rubble
+	var on := 0
+	for sd in range(1, 6):
+		var r = World.new(sd, "knight", "ruins")
+		for i in 40:
+			var spot = r._free_spot(Config.WOOD.keep_away)
+			if spot != null and Realm.in_wall(r.walls, spot, 0.0):
+				on += 1
+	_expect(out, "no log falls on a wall", on, 0)
+	# a detour around a wall stays clear of it all the way
+	_expect(out, "with no wall in the way a detour is the goal itself", Realm.detour([screen], Vector2(0.0, 0.0), Vector2(10.0, 0.0), 6.0), Vector2(10.0, 0.0))
+	return out
+
+
+## The archer (Config.ENEMY_TYPES.archer.bow): it backs off a keeper nearer than near, stands between near and far,
+## draws a line at the keeper for warn seconds and looses an arrow along it that hurts the keeper it touches; with
+## the keeper further than torch_from it shoots the torch instead, and its arrow knocks fuel out. A blow breaks an arrow.
+static func _archer() -> Array:
+	var out := []
+	var B: Dictionary = Config.ENEMY_TYPES.archer.bow
+	var w = _night(LIT)
+	var e = _add(w, "archer", Vector2(B.near - 20.0, 0.0))
+	e.move_t = NEVER
+	var was: float = e.pos.distance_to(w.player.pos)
+	_play(w, 30)
+	_expect(out, "an archer backs off a keeper too near", e.pos.distance_to(w.player.pos) > was, true)
+	w = _night(LIT)
+	e = _add(w, "archer", Vector2((B.near + B.far) / 2.0, 0.0))
+	e.move_t = 0.0
+	var start: Vector2 = e.pos
+	var told := _play(w, 1)
+	_expect(out, "between near and far it stands and draws a line at the keeper", [told.has("warn"), e.move, e.aim.round()], [true, "warn", Vector2.LEFT])
+	w.player.pos += Vector2(0.0, 30.0) # the keeper steps aside: the line stays where it was drawn
+	told = _play(w, roundi(B.warn / Config.STEP))
+	_expect(out, "after warn it looses one arrow along its line", [told.has("loosed"), w.arrows.size(), w.arrows[0].dir.round() if not w.arrows.is_empty() else null, e.pos.distance_to(start) < 1.0], [true, 1, Vector2.LEFT, true])
+	w = _night(LIT)
+	w.player.invuln = 0.0
+	w.arrows = [{ "pos": w.player.pos + Vector2(20.0, 0.0), "dir": Vector2.LEFT, "left": 100.0, "radius": B.radius, "speed": B.speed, "fuel": B.fuel }]
+	var hp: int = w.player.hp
+	_play(w, roundi(0.5 / Config.STEP))
+	_expect(out, "an arrow that reaches the keeper hurts it and is gone", [w.player.hp, w.arrows.size()], [hp - 1, 0])
+	w = _night(Vector2(0.0, 120.0))
+	e = _add(w, "archer", Vector2(0.0, -B.far + 1.0)) # the keeper further than torch_from from it, the torch between
+	e.pos = Config.TORCH.pos + Vector2(60.0, 0.0)
+	w.player.pos = e.pos + Vector2(0.0, B.torch_from + 10.0)
+	w.player.pos = w.player.pos.clamp(Config.FIELD.position, Config.FIELD.end)
+	e.move_t = 0.0
+	if e.pos.distance_to(w.player.pos) <= B.far and e.pos.distance_to(w.player.pos) > B.torch_from:
+		_play(w, 1)
+		_expect(out, "with the keeper far it aims at the torch", e.aim.round(), Vector2.LEFT)
+	w = _night(Vector2(0.0, 80.0))
+	w.arrows = [{ "pos": Config.TORCH.pos + Vector2(30.0, 0.0), "dir": Vector2.LEFT, "left": 100.0, "radius": B.radius, "speed": B.speed, "fuel": B.fuel }]
+	w.fuel = 50.0
+	var fuel: float = w.fuel
+	told = _play(w, roundi(0.5 / Config.STEP))
+	_expect(out, "an arrow that reaches the flame knocks fuel out", snappedf(fuel - w.fuel - w.burn() * 0.5, 0.01) >= B.fuel - 0.1 and told.has("burned"), true)
+	w = _night(Vector2.ZERO)
+	w.arrows = [{ "pos": w.player.pos + NEAR, "dir": Vector2.LEFT, "left": 100.0, "radius": B.radius, "speed": 0.0, "fuel": B.fuel }]
+	_play(w, SWING, "attack")
+	_expect(out, "a blow breaks an arrow", w.arrows.size(), 0)
+	return out
+
+
+## The shieldman (Config.ENEMY_TYPES.shieldman.shield): a blow from its front is blocked (not an ember), one from
+## behind lands; its
+## shield turns toward the keeper no faster than turn; it braces and bashes, then stands open, and then a blow from
+## the front lands too.
+static func _shieldman() -> Array:
+	var out := []
+	var S: Dictionary = Config.ENEMY_TYPES.shieldman.shield
+	var w = _night(LIT)
+	var e = _add(w, "shieldman", NEAR)
+	e.guard = Vector2.LEFT # facing the keeper
+	e.move_t = NEVER
+	var hp: int = e.hp
+	var told := _play(w, SWING, "attack")
+	_expect(out, "a blow at its shield is blocked", [e.hp, told.has("blocked")], [hp, true])
+	w._damage(e, 1, e.pos + e.guard * 10.0, true, 1.0, true)
+	_expect(out, "an ember from its front burns past the shield", e.hp, hp - 1)
+	hp = e.hp
+	e.guard = Vector2.RIGHT # its back to the keeper
+	w.player.attack_t = -1.0
+	_play(w, SWING, "attack")
+	_expect(out, "a blow at its back lands", e.hp, hp - 1)
+	var g = _night(LIT)
+	var t = _add(g, "shieldman", Vector2(0.0, 60.0))
+	t.guard = Vector2.DOWN # away from the keeper, above it
+	t.move_t = NEVER
+	_play(g, 1)
+	_expect(out, "its shield turns at most turn a step", snappedf(absf(Vector2.DOWN.angle_to(t.guard)), 0.0001), snappedf(S.turn * Config.STEP, 0.0001))
+	var b = _night(LIT)
+	var s = _add(b, "shieldman", Vector2(S.range - 10.0, 0.0))
+	s.guard = Vector2.LEFT
+	s.move_t = 0.0
+	told = _play(b, 1)
+	_expect(out, "with the keeper in range it braces", [s.move, told.has("warn")], ["warn", true])
+	b.player.invuln = NEVER
+	_play(b, roundi((S.warn + S.dist / S.speed) / Config.STEP) + 2)
+	_expect(out, "then bashes and stands open", s.move, "open")
+	b.player.pos = s.pos + s.guard * 14.0
+	b.player.face = -s.guard
+	b.player.attack_t = -1.0
+	var shp: int = s.hp
+	_play(b, SWING, "attack")
+	_expect(out, "open, a blow from the front lands", s.hp, shp - 1)
+	return out
+
+
+## The gargoyle (statue): while the keeper looks its way within range it stands still as stone; with the keeper's
+## back to it, it walks to the torch.
+static func _gargoyle() -> Array:
+	var out := []
+	var w = _night(Vector2(-40.0, 0.0))
+	w.player.face = Vector2.LEFT
+	var e = _add(w, "gargoyle", Vector2(-50.0, 0.0))
+	var at: Vector2 = e.pos
+	_play(w, 30)
+	_expect(out, "looked at, a gargoyle stands still", e.pos, at)
+	w.player.face = Vector2.RIGHT
+	_play(w, 30)
+	_expect(out, "its back turned, it walks toward the torch", e.pos.distance_to(Config.TORCH.pos) < at.distance_to(Config.TORCH.pos), true)
+	return out
+
+
+## The leech (cling): it clings to the keeper it touches, slowing it to slow (least at most with many); after bite
+## seconds it bites and drops off; a blow kills it as it clings, and the keeper walks at full speed again.
+static func _leech() -> Array:
+	var out := []
+	var C: Dictionary = Config.ENEMY_TYPES.leech.cling
+	var w = _night(DARK)
+	var e = _add(w, "leech", Vector2(Config.PLAYER.radius + 3.0, 0.0))
+	_play(w, 1)
+	_expect(out, "a leech that touches the keeper clings", [e.clinging, w.clung], [true, 1])
+	_play(w, 2, "", "down")
+	_expect(out, "with one clinging the keeper walks at %.1f" % (Config.PLAYER.speed * C.slow), snappedf(w.player.vel.length(), 0.001), snappedf(Config.PLAYER.speed * C.slow, 0.001))
+	_expect(out, "it rides on the keeper", e.pos.distance_to(w.player.pos) < Config.PLAYER.radius + 4.0, true)
+	var hp: int = w.player.hp
+	_play(w, roundi(C.bite / Config.STEP))
+	_expect(out, "after bite seconds it bites and drops off", [w.player.hp, e.gone, w.clung], [hp - 1, true, 0])
+	w = _night(DARK)
+	e = _add(w, "leech", Vector2(Config.PLAYER.radius + 3.0, 0.0))
+	_play(w, 1)
+	_play(w, SWING, "attack")
+	_expect(out, "a blow kills a leech as it clings", [e.dead, w.clung], [true, 0])
+	w.player.invuln = 0.0
+	_play(w, 2, "", "down")
+	_expect(out, "and the keeper walks at full speed again", snappedf(w.player.vel.length(), 0.001), Config.PLAYER.speed)
+	w.clung = 9
+	_expect(out, "many clinging slow it no more than least", Foes.cling_slow(w), C.least)
+	w.clung = 0
+	return out
+
+
+## The night lord's marks hurt exactly where they are drawn: a slam's circle (the keeper's body touching it), the
+## sweep's sector, the charge's band; just outside each, nothing. The painter's sector and band are those shapes.
+static func _lord_marks() -> Array:
+	var out := []
+	var R: Dictionary = Config.REIGN
+	var pr: float = Config.PLAYER.radius
+	var w
+	var lord
+	var mark: Vector2 = Config.TORCH.pos + Vector2(60.0, 60.0)
+	for d in [[-0.5, true], [0.5, false]]:
+		w = _finale()[0]
+		lord = w.enemies[0]
+		lord.move = "slam"
+		lord.move_t = Config.STEP * 0.5
+		lord.marks = [mark]
+		w.player.pos = mark + Vector2(R.slam.radius + pr + d[0], 0.0)
+		w.player.invuln = 0.0
+		var hp: int = w.player.hp
+		var told := _play(w, 1)
+		_expect(out, "a slam hurts a keeper %.1f px %s its circle's reach" % [absf(d[0]), "inside" if d[1] else "outside"], [w.player.hp < hp, told.has("landed")], [d[1], true])
+	for d in [[-0.5, true], [0.5, false]]:
+		w = _finale()[0]
+		lord = w.enemies[0]
+		lord.move = "sweep"
+		lord.move_t = Config.STEP * 0.5
+		lord.aim = Vector2.DOWN
+		w.player.pos = lord.pos + Vector2(0.0, R.sweep.radius + pr + d[0])
+		w.player.invuln = 0.0
+		var hp: int = w.player.hp
+		_play(w, 1)
+		_expect(out, "a sweep hurts a keeper %.1f px %s its reach" % [absf(d[0]), "inside" if d[1] else "outside"], w.player.hp < hp, d[1])
+	w = _finale()[0]
+	lord = w.enemies[0]
+	lord.aim = Vector2.DOWN
+	var behind: Vector2 = lord.pos + Vector2(0.0, -R.sweep.radius * 0.5)
+	_expect(out, "behind the sweep is safe", Boss.sweep_hits(lord, behind), false)
+	# the painter's sector is the sweep: points just inside it are hit, just past its arc not
+	var poly: PackedVector2Array = BossPainter.sector(lord)
+	var wrong := 0
+	for i in 40:
+		var p: Vector2 = lord.pos + Vector2.from_angle(lord.aim.angle() + (i - 20) * 0.08) * (R.sweep.radius - 2.0)
+		if Geometry2D.is_point_in_polygon(p, poly) and not Boss.sweep_hits(lord, p):
+			wrong += 1
+	_expect(out, "every point of the drawn sweep is in what it hits", wrong, 0)
+	w = _finale()[0]
+	lord = w.enemies[0]
+	lord.move = "charge_warn"
+	lord.move_to = lord.pos + Vector2(120.0, 0.0)
+	var half: float = Boss.band_half(lord)
+	_expect(out, "a charge's band hurts inside it and not just outside it", [Boss.marked(lord, lord.pos + Vector2(60.0, half - 0.5)), Boss.marked(lord, lord.pos + Vector2(60.0, half + 0.5))], [true, false])
+	return out
+
+
+## The night lord's phases, its stagger, the dark it brings: it swallows the torch as it comes and the night is not
+## lost to a dead torch then; below each share of REIGN.phases a new phase begins with a roar; staggered (after a
+## charge, or when a brazier is lit) it takes FINALE.stagger_mult; its fall brings the torch back and clears the
+## journey.
+static func _lord_fight() -> Array:
+	var out := []
+	var F: Dictionary = Config.FINALE
+	var R: Dictionary = Config.REIGN
+	# its coming: it walks to the torch and swallows it
+	var w = _journey_night("heart", Config.REGIONS.heart.nights)
+	w.bosses_due[0].at = w.time + Config.BOSS.warn
+	_play(w, roundi((Config.BOSS.warn + 0.1) / Config.STEP))
+	var lord = w.enemies.filter(func(e): return e.kind == "night_lord")
+	_expect(out, "the night lord comes on the heart's last night, walking to the torch", [lord.size(), lord[0].move if not lord.is_empty() else ""], [1, "intro"])
+	var told := _play(w, roundi(8.0 / Config.STEP))
+	_expect(out, "it swallows the torch: dark, no fuel", [told.has("swallowed"), w.dark, w.fuel], [true, true, 0.0])
+	_play(w, roundi(3.0 / Config.STEP))
+	_expect(out, "with the torch gone the night is not lost to it", w.phase, "night")
+	# phases
+	var f: Array = _finale()
+	w = f[0]
+	lord = f[1]
+	lord.hp = floori(lord.full_hp * R.phases[0]) - 1
+	lord.move_t = Config.STEP * 0.5
+	w.player.pos = lord.pos + Vector2(0.0, 30.0)
+	told = _play(w, 1)
+	_expect(out, "below its first share it enters its second phase with a roar", [lord.phase_n, lord.move, told.has("boss"), told.has("wave")], [1, "roar", true, true])
+	lord.hp = floori(lord.full_hp * R.phases[1]) - 1
+	lord.move = ""
+	lord.move_t = Config.STEP * 0.5
+	_play(w, 1)
+	_expect(out, "below its second share, its third", lord.phase_n, 2)
+	lord.move = ""
+	lord.move_t = Config.STEP * 0.5
+	var pool: Array = R.pools[2]
+	_play(w, 1)
+	_expect(out, "in its third phase it draws from the third pool", pool.has(lord.act), true)
+	# stagger
+	f = _finale()
+	w = f[0]
+	lord = f[1]
+	w.player.pos = lord.pos + Vector2(0.0, lord.T.radius + 10.0)
+	w.player.face = Vector2.UP
+	var hp: int = lord.hp
+	_play(w, SWING, "attack")
+	var plain: int = hp - lord.hp
+	lord.stagger(w, 5.0)
+	hp = lord.hp
+	w.player.attack_t = -1.0
+	_play(w, SWING, "attack")
+	_expect(out, "staggered, a blow on it does %d times as much" % F.stagger_mult, [plain, hp - lord.hp], [Config.PLAYER.damage, Config.PLAYER.damage * F.stagger_mult])
+	# after a charge it stands staggered
+	f = _finale()
+	w = f[0]
+	lord = f[1]
+	w.player.invuln = NEVER
+	lord.act = "charge"
+	lord.move = "charge"
+	lord.aim = Vector2.RIGHT
+	lord.move_to = lord.pos + Vector2(20.0, 0.0)
+	_play(w, 10)
+	_expect(out, "at a charge's end it stands staggered", lord.move, "stagger")
+	# its fall
+	f = _finale()
+	w = f[0]
+	lord = f[1]
+	w._damage(lord, 100000, lord.pos + Vector2.DOWN)
+	told = _play(w, 1)
+	_expect(out, "its fall brings the torch back and clears the journey", [told.has("relit") or w.fuel > 0.0, w.dark, w.phase], [true, false, "clear"])
+	return out
+
+
+## The lantern and the braziers of the dark (Config.FINALE): the lantern burns down over lantern.time and its light
+## shrinks with it; empty, it costs a heart every starve seconds; a blow on the lord refills hit of it and spills a
+## glow that lights the ground; a log carried to a brazier lights it, fills the lantern and staggers the lord; the
+## lord's snuff puts a lit brazier out, and a log lights it again; its drain wave takes lantern and dims the
+## braziers from a keeper outside their rings, and nothing from one inside a lit ring.
+static func _lantern() -> Array:
+	var out := []
+	var F: Dictionary = Config.FINALE
+	var R: Dictionary = Config.REIGN
+	var f: Array = _finale()
+	var w = f[0]
+	var lord = f[1]
+	w.player.pos = Config.TORCH.pos + Vector2(0.0, 80.0)
+	var r0: float = Realm.lantern_radius(w)
+	_play(w, roundi(5.0 / Config.STEP))
+	_expect(out, "the lantern burns down over its time", snappedf(w.lantern, 0.001), snappedf(1.0 - 5.0 / F.lantern.time, 0.001))
+	_expect(out, "and its light shrinks", Realm.lantern_radius(w) < r0, true)
+	_expect(out, "the lantern lights round the keeper in the dark", [w.in_light(w.player.pos + Vector2(Realm.lantern_radius(w) - 1.0, 0.0)), w.in_light(w.player.pos + Vector2(Realm.lantern_radius(w) + 1.0, 0.0))], [true, false])
+	w.lantern = 0.0
+	var hp: int = w.player.hp
+	_play(w, roundi(F.lantern.starve / Config.STEP) + 1)
+	_expect(out, "empty, it costs a heart every starve seconds, and the night goes on", [w.player.hp, w.phase], [hp - 1, "night"])
+	w.lantern = 0.5
+	w.player.pos = lord.pos + Vector2(0.0, lord.T.radius + 10.0)
+	w.player.face = Vector2.UP
+	_play(w, SWING, "attack")
+	_expect(out, "a blow on the lord refills the lantern and spills a glow", [snappedf(w.lantern, 0.01) >= snappedf(0.5 + F.lantern.hit - 0.01, 0.01), w.glows.size() > 0], [true, true])
+	if not w.glows.is_empty():
+		_expect(out, "the glow lights the ground round it", w.in_light(w.glows[0].pos + Vector2(F.glow.radius - 1.0, 0.0)), true)
+	# a brazier lit
+	f = _finale(Vector2(0.0, -90.0))
+	w = f[0]
+	lord = f[1]
+	var b: Dictionary = w.braziers[0]
+	w.lantern = 0.3
+	w.player.pos = b.pos + Vector2(F.brazier.reach + 2.0, 0.0)
+	w.player.take_log(1)
+	var told := _play(w, 1)
+	_expect(out, "a log carried to a brazier lights it, fills the lantern, staggers the lord", [b.lit, w.lantern, lord.move, w.player.held, told.has("kindled")], [1.0, 1.0, "stagger", 0, true])
+	_expect(out, "a lit brazier lights its ring", [w.in_light(b.pos + Vector2(F.brazier.ring - 1.0, 0.0)), Realm.in_ring(w, b.pos + Vector2(F.brazier.ring - 1.0, 0.0))], [true, true])
+	_expect(out, "and widens the lantern for good", Realm.lantern_radius(w), F.lantern.radius[1] + F.lantern.grow)
+	# the snuff, and lighting it again
+	lord.move = "snuff"
+	lord.target = 0
+	lord.move_t = Config.STEP * 0.5
+	told = _play(w, 1)
+	_expect(out, "its snuff puts the lit brazier out", [b.lit, told.has("faded")], [0.0, true])
+	w.player.take_log(1)
+	_play(w, 1)
+	_expect(out, "a log lights it again, and the lord staggers again", [b.lit, lord.move], [1.0, "stagger"])
+	# the drain wave: inside a lit ring nothing, outside it the lantern and the braziers
+	for inside in [true, false]:
+		f = _finale(Vector2(0.0, -90.0))
+		w = f[0]
+		lord = f[1]
+		var br: Dictionary = w.braziers[0]
+		br.lit = 1.0
+		w.player.pos = br.pos + (Vector2(4.0, 0.0) if inside else Vector2(F.brazier.ring + 20.0, 0.0))
+		w.lantern = 1.0
+		lord.move = "wave"
+		lord.wave_r = 0.0
+		told = _play(w, roundi(2.5 / Config.STEP))
+		var lantern_want: float = 1.0 if inside else 1.0 - R.drain.lantern
+		_expect(out, "a drain wave reaching a keeper %s a lit ring" % ("inside" if inside else "outside"), [snappedf(w.lantern, 0.05) >= snappedf(lantern_want - 0.06, 0.05) and snappedf(w.lantern, 0.05) <= snappedf(lantern_want + 0.06, 0.05), br.lit, told.has("drained")], [true, 1.0 if inside else 1.0 - R.drain.dim, not inside])
+	# the bot steps out of a mark under it
+	f = _finale()
+	w = f[0]
+	lord = f[1]
+	lord.move = "slam"
+	lord.move_t = 1.0
+	lord.marks = [w.player.pos]
+	var bot = Bot.new(1)
+	for i in 30:
+		w.step(bot.frame(w))
+	_expect(out, "the bot steps out of the slam marked under it", Boss.slam_hits(lord, w.player.pos), false)
 	return out
 
 

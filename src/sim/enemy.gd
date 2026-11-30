@@ -20,7 +20,10 @@ const Config := preload("res://src/sim/config.gd")
 const E := Config.ENEMY
 const KNOCK_KEEP: float = pow(E.knock_decay, Config.STEP) # share of its knockback a body keeps from one step to the next
 ## The patterns a row can give (a kind has at most one), each with the key of the time it first waits (move_t).
-const PATTERNS := { "leap": "every", "lunge": "every", "charge": "every", "spit": "every", "drum": "beat" }
+const PATTERNS := { "leap": "every", "lunge": "every", "charge": "every", "spit": "every", "drum": "beat",
+	"bow": "every", "shield": "every", "statue": "range", "cling": "bite" }
+const Foes := preload("res://src/sim/foes.gd")
+const Boss := preload("res://src/sim/boss.gd")
 
 var kind: String
 var tier := 1 # how strong it is, from 1 (Config.TIERS); T is its kind's row made that strong
@@ -56,6 +59,14 @@ var runs_left := 0 # a charger's charges still to come in this set, the one unde
 var steps_off := false # a charger whose charge is due but has no line for it by the torch: it walks out from the fire
 var drum = null # the drummer whose beat it last heard, while that beat carries it
 var drum_t := 0.0 # time that beat still carries it
+var guard := Vector2.ZERO # a shieldman's shield: the way it faces (src/sim/foes.gd)
+var clinging := false # a leech on the keeper
+var cling_at := Vector2.ZERO # where on the keeper it clings, from the keeper's middle
+var phase_n := 0 # the night lord's phase, from 0 (src/sim/boss.gd)
+var marks: Array = [] # the night lord's slam circles, marked and not landed yet
+var act := "" # the night lord's pattern drawn last
+var wave_r := 0.0 # how far its drain wave has rolled out
+var target := -1 # the brazier its snuff is aimed at
 
 
 static var _rows := {} # "kind~tier" -> row(), made once
@@ -79,6 +90,9 @@ func _init(kind_: String, pos_: Vector2, tier_: int = 1) -> void:
 		if T.has(key):
 			pattern = key
 			move_t = T[key][PATTERNS[key]]
+	if T.get("reign", false): # the night lord: src/sim/boss.gd, from its walk to the torch
+		pattern = "reign"
+		move = "intro"
 
 
 ## A kind's row in Config.ENEMY_TYPES at a tier: the row itself at tier 1, made stronger by Config.TIERS above it.
@@ -107,9 +121,18 @@ func step(world) -> void:
 		if life_t <= 0.0 or lord.dead or lord.gone:
 			fade(world)
 			return
+	if pattern == "reign":
+		Boss.step(self, world)
+		return
+	if clinging:
+		Foes.leech(self, world)
+		return
 	var flying := move == "air" # through the step it lands on, too
 	if pattern != "":
 		match pattern:
+			"bow": Foes.bow(self, world)
+			"shield": Foes.shield(self, world)
+			"cling": Foes.leech(self, world)
 			"leap": _leap(world)
 			"lunge": _lunge(world)
 			"charge": _charge(world)
@@ -138,7 +161,16 @@ func step(world) -> void:
 		return
 	var goal: Vector2 = _goal(world)
 	var to: Vector2 = (goal - pos).normalized()
+	var walks: bool = not world.walls.is_empty() and not T.get("flies", false)
+	if walks: # the ruins' rubble: round it, not into it
+		to = (world.detour(pos, goal, T.radius) - pos).normalized()
 	var speed: float = T.speed * (world.mod("glow_slow", 1.0) if world.in_light(pos) else T.get("dark_speed_mult", 1.0))
+	if pattern == "bow" and Foes.bow_flees(self, world):
+		speed *= T.bow.flee
+	if move == "bash":
+		speed = T.shield.speed
+		to = aim
+		knock = Vector2.ZERO
 	if drum != null:
 		drum_t -= Config.STEP
 		if drum_t <= 0.0 or drum.dead or drum.gone:
@@ -159,11 +191,22 @@ func step(world) -> void:
 		halt = halt or spits_from_here(world)
 	elif pattern == "drum":
 		halt = halt or pos.distance_to(goal) < E.drum_slack
+	elif pattern == "bow":
+		halt = halt or Foes.bow_holds(self, world)
+	elif pattern == "shield":
+		halt = halt or move == "open"
+	elif pattern == "statue":
+		halt = halt or Foes.watched(self, world)
 	vel = knock if knock != Vector2.ZERO else (Vector2.ZERO if halt else to * speed)
 	knock *= KNOCK_KEEP
 	if knock.length() < E.knock_stop:
 		knock = Vector2.ZERO
 	pos += vel * Config.STEP
+	if walks and move != "air":
+		var was := pos
+		pos = world.push_out(pos, T.radius)
+		if move == "charge" and pos != was: # a charge into the rubble stops there, as at the trees
+			_daze()
 	if move == "charge" and T.charge.has("plough"):
 		_plough(world)
 	if move == "charge" and not Config.FIELD.has_point(pos): # it runs into the trees at the edge and stops there
@@ -477,6 +520,8 @@ func charge_end() -> Vector2:
 ## rushing the torch. A charger stepping off the fire heads straight out from it. A thief goes for the nearest log, shadows the player when there is none, and once it has
 ## one runs straight away from the torch.
 func _goal(world) -> Vector2:
+	if pattern == "bow":
+		return Foes.bow_goal(self, world)
 	if pattern == "lunge" and move == "":
 		var out: Vector2 = pos - Config.TORCH.pos
 		var r: float = world.light_radius() + T.lunge.ring + T.radius
@@ -523,6 +568,12 @@ func _thieve(world) -> void:
 	if p.carrying and not p.dead and touches(p):
 		p.lose_log()
 		carrying = true
+
+
+## The night lord stands staggered for t seconds (a brazier lit, src/sim/realm.gd); nothing for any other kind.
+func stagger(world, t: float) -> void:
+	if pattern == "reign":
+		Boss.stagger(self, world, t)
 
 
 ## Up in the air during a leap: it touches nothing until it lands. A decoy touches nothing at all.
