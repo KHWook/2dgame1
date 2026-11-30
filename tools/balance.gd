@@ -26,6 +26,7 @@ const LONG_STEPS := 60 * 60 * 20
 ## the head start's small upgrade takes a slot a later card wanted). What the swamp is tuned for.
 const TYPICAL := { "vigor": 1, "kindling": 1, "haul": 1 }
 const LATE_FROM := 10
+const CLIMB_LEG := 45.0 # seconds a journey run is given for each walk up the heart's road on top of its nights
 const LATE_STEPS := 60 * 60 * 12 # twelve nights: past the twentieth
 
 
@@ -98,6 +99,8 @@ static func run(late := false, character := "knight", region := "", meta := {}, 
 static func _journey(character: String, region: String, meta: Dictionary, mastery := 0) -> String:
 	var reg: Dictionary = Config.REGIONS[region]
 	var steps: int = roundi(reg.nights * (Config.NIGHT.length + 30.0) * 60.0) # every night, and time for its last boss
+	if reg.get("climb", false): # and the walks up the road between the heart's outposts
+		steps += roundi((reg.nights - 1) * CLIMB_LEG * 60.0)
 	var tag := "%s%s %s%s" % [region, " mastery %d" % mastery if mastery > 0 else "", character, _meta_tag(meta)]
 	var lines := []
 	var cleared_all := 0
