@@ -109,7 +109,7 @@ func _initialize() -> void:
 	for line in records:
 		printerr("records: " + line)
 	if records.is_empty():
-		print("records: kept best first, once per run, and read back as saved; what is open, the wins and the music setting kept; nothing in a file lost")
+		print("records: kept best first, once per run, and read back as saved; what is open, the wins and the music and numbers settings kept; nothing in a file lost")
 	else:
 		failed = true
 	var goals: Array = GoalsTest.run()

@@ -13,7 +13,8 @@
 ## meta and mastery give the same run. With no region and no meta, nothing here differs from the game without them.
 ##
 ## events is how the world tells whoever shows it what happened in the last step. The rules only add to it and
-## never read it. Kinds: "hit" and "kill" { pos, dir (away from the blow), enemy (its kind), tier }; "passed", the same
+## never read it. Kinds: "hit" and "kill" { pos, dir (away from the blow), enemy (its kind), tier, dmg (the hp the blow
+## took), big (it took more than the plain blow: a bonus such as the light's, a staggered lord's) }; "passed", the same
 ## for a blow that went through an enemy the dark protects; "banished", the same for an enemy the dawn clears
 ## away; "fed" { pos } for a log put on the torch; "healed" { pos } for a berry eaten or a blade that drank enough;
 ## "warded" { pos } for a hit the knight's camp ward or the woodcutter's log guard turned aside; "revived" { pos } where
@@ -208,7 +209,9 @@ static func _char_item(out: Dictionary, item: String, row: Dictionary) -> void:
 			out.bolt.range += value
 		"first_pierce": out.first_pierce = true
 		"vigil": out.dawn_heal = value
-		"bane": out.bane = value
+		"bane":
+			out.bane = value
+			out.bane_damage = row.damage
 		"log_guard": out.log_guard = value
 		"quick_chop":
 			for key in Config.ATTACK_TIMES:
@@ -538,12 +541,12 @@ func carry() -> int:
 	return stats.carry + mod("carry_bonus", 0)
 
 
-## The hearts the keeper has gained by tonight (Config.HARDEN): hp_first on night from and one every hp_every nights after.
+## The hp the keeper has gained by tonight (Config.HARDEN): hp_first on night from and hp_step every hp_every nights after.
 func hardened_hp() -> int:
 	var H: Dictionary = Config.HARDEN
 	if night < H.from:
 		return 0
-	return mini(H.hp_most, H.hp_first + (night - H.from) / H.hp_every)
+	return mini(H.hp_most, H.hp_first + H.hp_step * ((night - H.from) / H.hp_every))
 
 
 ## How long a hit keeps the keeper from the next tonight (Config.HARDEN): longer night by night from from.
@@ -1096,18 +1099,19 @@ func _torch() -> void:
 		return
 	fuel -= burn_rate() * Config.STEP
 	var ring: float = mod("ember_radius", 0.0)
+	var burn_hp: int = mod("ember_damage", 0)
 	if ring > 0.0 and time >= next_ember:
 		next_ember = time + mod("ember_every", 1.0)
 		for e in enemies:
-			# The ring scorches but never kills: the last point is left for you to strike (or for scorch, below).
-			if not e.dead and e.hp > 1 and e.pos.distance_to(torch) <= ring:
-				_damage(e, 1, torch)
+			# The ring scorches but never kills: the last of it is left for you to strike (or for scorch, below).
+			if not e.dead and e.hp > burn_hp and e.pos.distance_to(torch) <= ring:
+				_damage(e, burn_hp, torch)
 	var finish: float = mod("scorch_every", 0.0)
 	if ring > 0.0 and finish > 0.0 and time >= next_scorch:
 		next_scorch = time + finish
 		for e in enemies:
-			if not e.dead and e.hp <= 1 and not e.T.get("boss", false) and e.pos.distance_to(torch) <= ring:
-				_damage(e, 1, torch)
+			if not e.dead and e.hp <= burn_hp and not e.T.get("boss", false) and e.pos.distance_to(torch) <= ring:
+				_damage(e, burn_hp, torch)
 	var every: float = mod("spark_every", stats.get("spark_every", 0.0)) # the upgrade, or the gear's hungry ring
 	if every > 0.0 and time >= next_spark and _spark_at(_nearest(light_radius())):
 		next_spark = time + every
@@ -1151,7 +1155,7 @@ func _prickle() -> void:
 	var reach: float = stats.radius + mod("thorn_reach", 0.0)
 	for e in enemies:
 		if not e.dead and e.pos.distance_to(player.pos) < e.T.radius + reach:
-			_damage(e, 1, player.pos)
+			_damage(e, mod("prickle", 0), player.pos)
 
 
 ## Sparks fly straight and burn the first enemy they touch.
@@ -1197,15 +1201,16 @@ func aim(from: Vector2, face: Vector2) -> Vector2:
 ## The player's swing lands, on every step from PLAYER.attack_hit_at to attack_hit_until: hit everything in it
 ## (in_blow: the swing, or a chop's round) that this swing has not hit yet.
 func melee(p) -> void:
-	var dmg: int = stats.damage + (mod("lit_damage", 0) if in_light(p.pos) else 0)
+	var lit: int = mod("lit_damage", 0) if in_light(p.pos) else 0
 	for e in enemies:
 		if not e.dead and not p.struck.has(e) and in_blow(e.pos, e.T.radius):
 			p.struck.append(e)
 			var more := 0
 			if stats.has("bane") and e.T.get("boss", false) and not e.decoy and (not e.T.get("dark_proof", false) or in_light(e.pos)):
 				boss_blows += 1 # the knight's camp bane: every so many blows that land on a boss cut deeper
-				more = 1 if boss_blows % stats.bane == 0 else 0
-			_damage(e, dmg + more + Gear.blow_more(self, p, e), p.pos, true, stats.push)
+				more = stats.bane_damage if boss_blows % stats.bane == 0 else 0
+			more += lit + Gear.blow_more(self, p, e)
+			_damage(e, stats.damage + more, p.pos, true, stats.push, false, more)
 	Gear.after_blow(self, p)
 	for b in blobs:
 		if b.left > 0.0 and in_blow(b.pos, b.radius):
@@ -1283,7 +1288,8 @@ func _bolts() -> void:
 				continue
 			b.hit.append(e)
 			var lit: bool = lit_for_keeper(e.pos, e.T.radius)
-			_damage(e, B.damage + ((B.lit_bonus + mod("lit_damage", 0)) if lit else 0), e.pos - b.dir, true, B.push, true)
+			var more: int = (B.lit_bonus + mod("lit_damage", 0)) if lit else 0
+			_damage(e, B.damage + more, e.pos - b.dir, true, B.push, true, more)
 			if e.dead and stats.has("chain_burst"): # the gear's cinder rod: an ember's kill bursts once more
 				_splash(e)
 			if b.hit.size() > b.pierce + (B.lit_pierce if lit else 0):
@@ -1315,8 +1321,9 @@ func _splash(e) -> void:
 ## A blow of n lands on e, struck from from (by the sword when blade). The dark protects some enemies; a thief drops
 ## its log when it dies; a big slime breaks into smaller ones, which join the fight at the end of the step; with the
 ## vampire upgrade enough sword kills heal you (vamp_need(); kills made at full health wait for the next hurt).
-## fire: an ember (the keeper's, its burst, the torch's sparks), which a shieldman's shield does not stop.
-func _damage(e, n: int, from: Vector2, blade := false, push := 1.0, fire := false) -> void:
+## fire: an ember (the keeper's, its burst, the torch's sparks), which a shieldman's shield does not stop. more: the
+## share of n that is a bonus on the plain blow (the light's, the bane's, the spear's tip...), which only the screen reads.
+func _damage(e, n: int, from: Vector2, blade := false, push := 1.0, fire := false, more := 0) -> void:
 	if e.dead:
 		return
 	var dir: Vector2 = (e.pos - from).normalized()
@@ -1331,10 +1338,11 @@ func _damage(e, n: int, from: Vector2, blade := false, push := 1.0, fire := fals
 		return
 	if e.T.get("final", false): # the night lord: embers spill where it is struck; staggered, it takes more
 		if e.move == "stagger":
+			more = n * Config.FINALE.stagger_mult - n + more
 			n *= Config.FINALE.stagger_mult
 		Realm.spill(self, e.pos - dir * e.T.radius)
 	e.hit(n, from, push)
-	events.append({ "kind": "kill" if e.dead else "hit", "pos": e.pos, "dir": dir, "enemy": e.kind, "tier": e.tier })
+	events.append({ "kind": "kill" if e.dead else "hit", "pos": e.pos, "dir": dir, "enemy": e.kind, "tier": e.tier, "dmg": n, "big": more > 0 })
 	if blade:
 		_beacon(e)
 	if not e.dead:
@@ -1359,7 +1367,7 @@ func _damage(e, n: int, from: Vector2, blade := false, push := 1.0, fire := fals
 		blade_kills = mini(blade_kills + 1, thirst)
 		if blade_kills >= thirst and player.hp < max_hp() and not player.dead:
 			blade_kills = 0
-			player.hp += 1
+			player.hp = mini(max_hp(), player.hp + mod("vamp_heal", 0))
 			events.append({ "kind": "healed", "pos": player.pos })
 	if e.carrying:
 		logs.append(e.pos)
@@ -1630,12 +1638,13 @@ func boss_strength(kind: String) -> float:
 	return minf(S.most, S.first + S.grow * before) * (S.opens[kind] if before == 0 else 1.0)
 
 
-## A boss of kind coming out of the dark at at, as strong as tonight makes it (boss_strength): its hp rounded up,
+## A boss of kind coming out of the dark at at, as strong as tonight makes it (boss_strength): its hp rounded up to a
+## whole Config.HEART (Enemy.scaled_hp),
 ## the enemies it calls and those it breaks into rounded, never under one. Its row, and so its score, stays as it is.
 func _boss(kind: String, at: Vector2):
 	var boss = Enemy.new(kind, at)
 	var k := boss_strength(kind)
-	boss.full_hp = ceili(boss.T.hp * k)
+	boss.full_hp = Enemy.scaled_hp(boss.T.hp, k)
 	boss.hp = boss.full_hp
 	if boss.T.has("summon"):
 		boss.summons = maxi(1, roundi(boss.T.summon.count * k))

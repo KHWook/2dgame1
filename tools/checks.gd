@@ -95,6 +95,37 @@ static func run() -> Array:
 		out.append_array(scan(path, FileAccess.get_file_as_string(path)))
 		out.append_array(broken(path))
 	out.append_array(art())
+	var juice: GDScript = Juice
+	out.append_array(shake_problems(Juice.SHAKE, juice.get_script_constant_map()))
+	return out
+
+
+## J1 (docs/PRINCIPLES.md): the view moves for the rare big events only, and a little. The same mistake came twice:
+## players found the field wobbling on every chop too much, and later the view's kick on every blow and cast and the
+## shake on three kills at once (docs/DECISIONS.md). So the bounds live here, not in juice.gd beside the numbers: every
+## row of Juice.SHAKE is a SHAKE_ALLOWED kind, at most SHAKE_MOST pixels and SHAKE_LONGEST frames, and juice.gd keeps
+## no kick of the view (no constant named for one). A blow's weight goes in the keeper's body (src/art/motion.gd).
+const Juice := preload("res://src/art/juice.gd")
+const SHAKE_ALLOWED := ["boss_kill", "landed"]
+const SHAKE_MOST := 2.0
+const SHAKE_LONGEST := 20
+const SHAKE_RULES := {
+	"bad": [[{ "hit": [1.0, 4] }, {}], [{ "boss_kill": [3.0, 24] }, {}], [{ "landed": [1.0, 40] }, {}], [{ "landed": [1.0, 12] }, { "KICK": {} }]],
+	"good": [{ "boss_kill": [2.0, 18], "landed": [1.0, 12] }, { "SHAKE_MOST": 2.0 }],
+}
+
+
+static func shake_problems(shake: Dictionary, constants: Dictionary) -> Array:
+	var out := []
+	for kind in shake:
+		var s: Array = shake[kind]
+		if not SHAKE_ALLOWED.has(kind):
+			out.append("res://src/art/juice.gd:1 [J1] \"%s\" shakes the field, but only %s may. Fix: give it weight in the keeper's body (src/art/motion.gd) or an effect (src/art/effects.gd), not the view." % [kind, SHAKE_ALLOWED])
+		elif s[0] > SHAKE_MOST or s[1] > SHAKE_LONGEST:
+			out.append("res://src/art/juice.gd:1 [J1] \"%s\" shakes %s px for %d frames. Fix: at most %s px and %d frames." % [kind, s[0], s[1], SHAKE_MOST, SHAKE_LONGEST])
+	for name in constants:
+		if String(name).contains("KICK"):
+			out.append("res://src/art/juice.gd:1 [J1] %s kicks the view with blows. Fix: lunge the keeper instead (src/art/motion.gd)." % name)
 	return out
 
 
@@ -124,6 +155,11 @@ static func selftest() -> Array:
 	if scan("res://src/sim/x.gd", "extends Object").filter(func(v): return v.contains("[S1]")).is_empty():
 		fails.append("[S1] missed a sim file that is not RefCounted")
 	fails.append_array(art_selftest())
+	for bad in SHAKE_RULES.bad:
+		if shake_problems(bad[0], bad[1]).is_empty():
+			fails.append("[J1] missed a view that moves too much or too often: %s %s" % [bad[0], bad[1].keys()])
+	if not shake_problems(SHAKE_RULES.good[0], SHAKE_RULES.good[1]).is_empty():
+		fails.append("[J1] flagged a small shake of a big event")
 	return fails
 
 

@@ -16,6 +16,8 @@ const Looks := preload("res://src/art/looks.gd")
 const Bot := preload("res://src/bot.gd")
 const Effects := preload("res://src/art/effects.gd")
 const Juice := preload("res://src/art/juice.gd")
+const Motion := preload("res://src/art/motion.gd")
+const Pixels := preload("res://src/art/pixels.gd")
 const SimRng := preload("res://src/sim/rng.gd")
 const Replay := preload("res://tools/replay_test.gd")
 const Balance := preload("res://tools/balance.gd")
@@ -28,12 +30,14 @@ const Climb := preload("res://src/sim/climb.gd")
 const TerrainTest := preload("res://tools/terrain_test.gd")
 const BossPainter := preload("res://src/art/boss_painter.gd")
 const Sfx := preload("res://src/audio/sfx.gd")
+const Numbers := preload("res://src/art/numbers.gd")
 
 const SWING := 10 # steps: long enough for a swing to land (PLAYER.attack_hit_at)
 const LIT := Vector2(30.0, 0.0) # from the torch: well inside its light
 const DARK := Vector2(110.0, 0.0) # from the torch: well outside its light
 const NEAR := Vector2(16.0, 0.0) # from the player: in front, within the sword's reach, not touching
 const NEVER := 1.0e9 # a time that does not come: keeps the night from adding things of its own to a scene
+const HEART: int = Config.HEART # hp in what was a heart: the hp, blows and heals below are counted in it
 
 
 ## Every failure as a message; empty when all scenes hold.
@@ -124,10 +128,16 @@ static func run() -> Array:
 	out.append_array(_hit_stop())
 	out.append_array(_hit_stop_budget())
 	out.append_array(_big_shakes())
-	out.append_array(_kicks())
+	out.append_array(_still_view())
+	out.append_array(_keeper_motion())
+	out.append_array(_fx_waves())
 	out.append_array(_combo())
 	out.append_array(_deaths())
 	out.append_array(_new_sounds())
+	out.append_array(_hp_scale())
+	out.append_array(_hp_numbers())
+	out.append_array(_hp_bars())
+	out.append_array(_hp_cap())
 	out.append_array(GearTest.rules()) # the equipment's scenes, in a file of their own
 	return out
 
@@ -194,7 +204,7 @@ static func _swing_area() -> Array:
 	w.player.struck = []
 	w.player.invuln = NEVER # the bat at its back would hurt it and knock it about
 	_play(w, SWING)
-	_expect(out, "a big slime whose side is in the arc is struck", edge.hp, hp - 1)
+	_expect(out, "a big slime whose side is in the arc is struck", edge.hp, hp - HEART)
 	_expect(out, "a bat pressed against the keeper's back is struck", behind.dead, true)
 	_expect(out, "a big slime just past the reach is not struck", far.hp, hp)
 	_expect(out, "a slime behind, not touching, is not struck", back.hp, Config.ENEMY_TYPES.slime.hp)
@@ -213,19 +223,19 @@ static func _swing_area() -> Array:
 		w.enemies.append(later)
 		later.pos = w.player.pos + NEAR
 		_play(w, SWING)
-		_expect(out, "a big slime that comes into the swing %d steps in: hit" % at, later.hp, hp - (1 if at == into else 0))
+		_expect(out, "a big slime that comes into the swing %d steps in: hit" % at, later.hp, hp - (HEART if at == into else 0))
 	w = _night(DARK)
 	var front = _add(w, "slime", NEAR)
 	var biter = _add(w, "bat", Vector2(-9.0, 0.0)) # hurts the keeper the step the swing begins
 	_play(w, SWING, "attack")
-	_expect(out, "hurt as the swing begins, the keeper still lands it", [w.player.hp, front.hp], [Config.PLAYER.hp - 1, Config.ENEMY_TYPES.slime.hp - 1])
+	_expect(out, "hurt as the swing begins, the keeper still lands it", [w.player.hp, front.hp], [Config.PLAYER.hp - HEART, Config.ENEMY_TYPES.slime.hp - HEART])
 	w = _night(DARK)
 	var twice = _add(w, "big_slime", NEAR + Vector2(6.0, 0.0)) # not touching, so it does not hurt the keeper
 	_play(w, SWING * 2, "attack")
-	_expect(out, "a swing hits an enemy once however long it stays in it", twice.hp, hp - 1)
-	w = _night(LIT, ["fire_blade", "fire_blade"]) # 3 per blow: one blow breaks a big slime of 3, its halves land in the arc
+	_expect(out, "a swing hits an enemy once however long it stays in it", twice.hp, hp - HEART)
+	w = _night(LIT, ["fire_blade", "fire_blade"]) # 3 hearts' worth a blow: one blow breaks a big slime of as much, its halves land in the arc
 	var big = _add(w, "big_slime", NEAR + Vector2(6.0, 0.0))
-	big.hp = 3
+	big.hp = 3 * HEART
 	_play(w, 1, "attack")
 	var told: Array = []
 	for i in SWING:
@@ -331,7 +341,7 @@ static func _shade() -> Array:
 	w = _night(LIT)
 	shade = _add(w, "shade", NEAR)
 	told = _play(w, SWING, "attack")
-	_expect(out, "a shade struck in the light loses hp", shade.hp, Config.ENEMY_TYPES.shade.hp - 1)
+	_expect(out, "a shade struck in the light loses hp", shade.hp, Config.ENEMY_TYPES.shade.hp - HEART)
 	_expect(out, "a blow on a shade in the light is told as a hit", told.has("hit"), true)
 	return out
 
@@ -383,10 +393,10 @@ static func _thief() -> Array:
 static func _berry() -> Array:
 	var out := []
 	var w = _night(DARK)
-	w.player.hp = 3
+	w.player.hp = 3 * HEART
 	w.berries.append(w.player.pos)
 	var told := _play(w, 1)
-	_expect(out, "a hurt player eats the berry and heals", [w.player.hp, w.berries.size()], [3 + Config.BERRY.heal, 0])
+	_expect(out, "a hurt player eats the berry and heals", [w.player.hp, w.berries.size()], [3 * HEART + Config.BERRY.heal, 0])
 	_expect(out, "eating a berry is told as healed", told.has("healed"), true)
 	w = _night(DARK)
 	w.berries.append(w.player.pos)
@@ -400,23 +410,23 @@ static func _upgrades() -> Array:
 	var w = World.new(1)
 	w.offer = ["sturdy"]
 	_play(w, 1, "pick_1")
-	_expect(out, "sturdy raises max hp and heals by one", [w.max_hp(), w.player.hp], [Config.PLAYER.hp + 1, Config.PLAYER.hp + 1])
+	_expect(out, "sturdy raises max hp and heals by as much", [w.max_hp(), w.player.hp], [Config.PLAYER.hp + HEART, Config.PLAYER.hp + HEART])
 	w = _night(DARK, ["thorns"])
 	w.next_thorn = NEVER # only the blow back, not the prickling (that has its own scene)
 	var slime = _add(w, "slime", Vector2(8.0, 0.0))
 	_play(w, 1)
-	_expect(out, "with thorns the enemy that hurts you is hurt too", [w.player.hp, slime.hp], [Config.PLAYER.hp - 1, Config.ENEMY_TYPES.slime.hp - 1])
+	_expect(out, "with thorns the enemy that hurts you is hurt too", [w.player.hp, slime.hp], [Config.PLAYER.hp - HEART, Config.ENEMY_TYPES.slime.hp - HEART])
 	for wide in [false, true]:
 		w = _night(DARK, ["wide_swing"] if wide else [])
 		_add(w, "slime", NEAR)
 		var beside = _add(w, "slime", Vector2(-4.0, -18.0)) # a little behind the side: its body is clear of the usual arc
 		_play(w, SWING, "attack")
-		_expect(out, "a swing reaches an enemy at its side only with wide swing (%s)" % wide, beside.hp, Config.ENEMY_TYPES.slime.hp - (1 if wide else 0))
+		_expect(out, "a swing reaches an enemy at its side only with wide swing (%s)" % wide, beside.hp, Config.ENEMY_TYPES.slime.hp - (HEART if wide else 0))
 	for at in [LIT, DARK]:
 		w = _night(at, ["fire_blade"])
 		slime = _add(w, "slime", NEAR)
 		_play(w, SWING, "attack")
-		_expect(out, "the fire blade adds a point of damage only in the light (%s)" % ("lit" if at == LIT else "dark"), slime.hp, Config.ENEMY_TYPES.slime.hp - (2 if at == LIT else 1))
+		_expect(out, "the fire blade adds a heart's worth of damage only in the light (%s)" % ("lit" if at == LIT else "dark"), slime.hp, Config.ENEMY_TYPES.slime.hp - (2 * HEART if at == LIT else HEART))
 	return out
 
 
@@ -440,10 +450,10 @@ static func _levels() -> Array:
 	_expect(out, "an upgrade with a next level can be offered again", seen, true)
 	w = World.new(1)
 	w.picks = ["sturdy"]
-	w.player.hp = 3
+	w.player.hp = 3 * HEART
 	w.offer = ["sturdy"]
 	_play(w, 1, "pick_1")
-	_expect(out, "sturdy at level 2 adds one more max hp and heals by one", [w.max_hp(), w.player.hp], [Config.PLAYER.hp + 2, 4])
+	_expect(out, "sturdy at level 2 adds one more heart's worth of max hp and heals by it", [w.max_hp(), w.player.hp], [Config.PLAYER.hp + 2 * HEART, 4 * HEART])
 	return out
 
 
@@ -488,15 +498,15 @@ static func _new_upgrades() -> Array:
 		_expect(out, "the torch shoots a spark only at an enemy in its light (%s)" % ("lit" if at == LIT else "dark"), [told.has("shot"), e.hp < e.T.hp], [at == LIT, at == LIT])
 	# vampire
 	w = _night(DARK, ["vampire"])
-	w.player.hp = 3
+	w.player.hp = 3 * HEART
 	var healed := false
 	for i in Config.UPGRADES.vampire.vamp_kills:
-		_expect(out, "the vampire blade heals only on its %dth kill" % Config.UPGRADES.vampire.vamp_kills, w.player.hp, 3)
+		_expect(out, "the vampire blade heals only on its %dth kill" % Config.UPGRADES.vampire.vamp_kills, w.player.hp, 3 * HEART)
 		var bat = _add(w, "bat", NEAR)
 		bat.T = bat.T.duplicate()
 		bat.T.speed = 0.0
 		healed = _play(w, SWING + 10, "attack").has("healed")
-	_expect(out, "the vampire blade heals after enough sword kills, and says so", [w.player.hp, healed], [4, true])
+	_expect(out, "the vampire blade heals after enough sword kills, and says so", [w.player.hp, healed], [4 * HEART, true])
 	# the kills it wants grow with the night: vamp_kills up to night vamp_from, vamp_grow times as many each night
 	# after it; no rest
 	var V: Dictionary = Config.UPGRADES.vampire
@@ -509,24 +519,24 @@ static func _new_upgrades() -> Array:
 	w.night = 9
 	_expect(out, "one night less wants fewer", w.vamp_need() < need, true)
 	w.night = 10
-	w.player.hp = 3
+	w.player.hp = 3 * HEART
 	w.blade_kills = 0
 	w.time = 0.0 # each run of kills below fits in one night
 	w.fuel = 1.0e6 # and the torch outlasts them all
 	for i in need:
-		_expect(out, "on night 10 it heals only on its %dth kill" % need, w.player.hp, 3)
+		_expect(out, "on night 10 it heals only on its %dth kill" % need, w.player.hp, 3 * HEART)
 		var bat = _add(w, "bat", NEAR)
 		bat.T = bat.T.duplicate()
 		bat.T.speed = 0.0
 		_play(w, SWING + 10, "attack")
-	_expect(out, "on night 10 it heals after %d sword kills" % need, w.player.hp, 4)
+	_expect(out, "on night 10 it heals after %d sword kills" % need, w.player.hp, 4 * HEART)
 	w.time = 0.0
 	for i in need: # straight after a heal: kills count at once, there is no rest
 		var bat = _add(w, "bat", NEAR)
 		bat.T = bat.T.duplicate()
 		bat.T.speed = 0.0
 		_play(w, SWING + 10, "attack")
-	_expect(out, "right after a heal the next kills count at once (no rest)", w.player.hp, 5)
+	_expect(out, "right after a heal the next kills count at once (no rest)", w.player.hp, 5 * HEART)
 	w.player.hp = w.max_hp()
 	w.blade_kills = 0
 	w.time = 0.0
@@ -567,18 +577,18 @@ static func _still(e):
 static func _rebalanced() -> Array:
 	var out := []
 	var er: Dictionary = Config.UPGRADES.ember_ring
-	# ember ring: scorches down to 1 hp, never kills, once every ember_every
+	# ember ring: scorches down to a heart's worth (ember_damage), never kills, once every ember_every
 	var w = _night(Vector2(0.0, 60.0), ["ember_ring"])
 	var big = _still(Enemy.new("big_slime", Config.TORCH.pos + Vector2(20.0, 0.0)))
 	var slime = _still(Enemy.new("slime", Config.TORCH.pos + Vector2(-20.0, 0.0)))
 	w.enemies.append_array([big, slime])
 	w.fuel = 1.0e6 # the big slime smothers the torch the whole time; keep it lit
 	_play(w, 1)
-	_expect(out, "the ember ring scorches what is beside the torch", [big.hp, slime.hp], [Config.ENEMY_TYPES.big_slime.hp - 1, 1])
+	_expect(out, "the ember ring scorches what is beside the torch", [big.hp, slime.hp], [Config.ENEMY_TYPES.big_slime.hp - HEART, HEART])
 	_play(w, int(er.ember_every / Config.STEP) - 2)
-	_expect(out, "the ember ring waits ember_every before it scorches again", big.hp, Config.ENEMY_TYPES.big_slime.hp - 1)
+	_expect(out, "the ember ring waits ember_every before it scorches again", big.hp, Config.ENEMY_TYPES.big_slime.hp - HEART)
 	_play(w, int(10.0 / Config.STEP))
-	_expect(out, "the ember ring never kills: the last point is left to you", [big.hp, slime.hp, big.dead or slime.dead, w.score, w.phase], [1, 1, false, 0, "night"])
+	_expect(out, "the ember ring never kills: the last point is left to you", [big.hp, slime.hp, big.dead or slime.dead, w.score, w.phase], [HEART, HEART, false, 0, "night"])
 	# ember ring: smotherers at the torch smother less
 	for has in [false, true]:
 		w = _night(DARK, ["ember_ring"] if has else [])
@@ -602,13 +612,13 @@ static func _rebalanced() -> Array:
 		w = _night(DARK, ["thorns"] if has else [])
 		var gap: float = Config.ENEMY_TYPES.slime.radius + Config.PLAYER.radius + th.thorn_reach * 0.5
 		slime = _still(_add(w, "slime", Vector2(gap, 0.0)))
-		slime.hp = 99
+		slime.hp = 99 * HEART
 		_play(w, 1)
-		_expect(out, "the thorn cloak pricks an enemy close by without being hit (%s)" % has, [slime.hp, w.player.hp], [98 if has else 99, Config.PLAYER.hp])
+		_expect(out, "the thorn cloak pricks an enemy close by without being hit (%s)" % has, [slime.hp, w.player.hp], [(98 if has else 99) * HEART, Config.PLAYER.hp])
 		_play(w, int(th.thorn_every / Config.STEP) - 2)
-		_expect(out, "the thorn cloak waits thorn_every before it pricks again (%s)" % has, slime.hp, 98 if has else 99)
+		_expect(out, "the thorn cloak waits thorn_every before it pricks again (%s)" % has, slime.hp, (98 if has else 99) * HEART)
 		_play(w, 3)
-		_expect(out, "the thorn cloak pricks again after thorn_every (%s)" % has, slime.hp, 97 if has else 99)
+		_expect(out, "the thorn cloak pricks again after thorn_every (%s)" % has, slime.hp, (97 if has else 99) * HEART)
 	w = _night(DARK, ["thorns"])
 	slime = _still(_add(w, "slime", Vector2(Config.ENEMY_TYPES.slime.radius + Config.PLAYER.radius + th.thorn_reach + 2.0, 0.0)))
 	_play(w, 1)
@@ -699,7 +709,7 @@ static func _patterns() -> Array:
 		_expect(out, "the slime king does not touch you while in the air (flee %s)" % flee, king.touches(w.player), false)
 		told = _play(w, 3, "", "up" if flee else "")
 		_expect(out, "the slime king lands on the mark and says so (flee %s)" % flee, [king.move, king.pos, told.has("landed"), king.pos != took_off], ["", mark, true, true])
-		_expect(out, "the landing hurts you only if you stayed in the shock (flee %s)" % flee, w.player.hp, Config.PLAYER.hp - (0 if flee else 1))
+		_expect(out, "the landing hurts you only if you stayed in the shock (flee %s)" % flee, w.player.hp, Config.PLAYER.hp - (0 if flee else HEART))
 		_expect(out, "fleeing gets you out of the shock in time", (not flee) or w.player.pos.distance_to(mark) > L.shock + Config.PLAYER.radius, true)
 		told = _play(w, int(L.every / Config.STEP) - 5)
 		_expect(out, "the slime king waits leap.every before it leaps again (flee %s)" % flee, told.has("warn"), false)
@@ -759,7 +769,7 @@ static func _patterns() -> Array:
 	_play(w, int(ring / R.speed / Config.STEP) + 10)
 	_expect(out, "the shade lord rushes to the torch and stays there smothering it, in the light", [lord.move, lord.at_torch, w.in_light(lord.pos)], ["stay", true, true])
 	_damage_once(w, lord)
-	_expect(out, "at the torch the shade lord can be cut", lord.hp, SL.hp - 1)
+	_expect(out, "at the torch the shade lord can be cut", lord.hp, SL.hp - HEART)
 	_play(w, int(R.stay / Config.STEP) + int(3.0 / Config.STEP))
 	_expect(out, "after staying a while the shade lord goes back out into the dark", [lord.move, lord.at_torch, w.in_light(lord.pos)], ["", false, false])
 	# a boss's coming is told ahead, from the edge it comes from
@@ -843,7 +853,7 @@ static func _boss_nights() -> Array:
 		var king = w._boss("slime_king", w.player.pos + Vector2(60.0, 0.0))
 		hp_on[night] = [king.full_hp, king.hp, king.summons, king.splits]
 	var gentle: float = S.first * S.opens.slime_king
-	_expect(out, "the first boss night's king is gentle: hp, summons and what it breaks into multiplied by strength.first (and its opens)", hp_on[every], [ceili(K.hp * gentle), ceili(K.hp * gentle), maxi(1, roundi(K.summon.count * gentle)), maxi(1, roundi(K.split_count * gentle))])
+	_expect(out, "the first boss night's king is gentle: hp, summons and what it breaks into multiplied by strength.first (and its opens)", hp_on[every], [Enemy.scaled_hp(K.hp, gentle), Enemy.scaled_hp(K.hp, gentle), maxi(1, roundi(K.summon.count * gentle)), maxi(1, roundi(K.split_count * gentle))])
 	_expect(out, "a later boss night's king is stronger", hp_on[every * 5][0] > hp_on[every][0], true)
 	w = _night(DARK)
 	w.night = every * 30
@@ -854,7 +864,7 @@ static func _boss_nights() -> Array:
 		w.night = every
 		var opener = w._boss(kind, w.player.pos + Vector2(60.0, 0.0))
 		_expect(out, "%s opening a run is strength.first times its own opens strong: hp, summons" % kind, [opener.full_hp, opener.summons],
-			[ceili(B.hp * S.first * S.opens[kind]), maxi(1, roundi(B.summon.count * S.first * S.opens[kind]))])
+			[Enemy.scaled_hp(B.hp, S.first * S.opens[kind]), maxi(1, roundi(B.summon.count * S.first * S.opens[kind]))])
 		w.night = every * 2
 		_expect(out, "%s on the second boss night is as strong as any boss is then: opens is for the first only" % kind, snappedf(w.boss_strength(kind), 0.001), snappedf(S.first + S.grow, 0.001))
 	w = _night(DARK)
@@ -908,7 +918,7 @@ static func _hops() -> Array:
 			near = near and marks[j][1].distance_to(marks[j][2]) <= H.reach + 0.01
 		_expect(out, "each hop lands on its mark hops.warn + hops.air after it was marked (flee %s)" % flee, apart, true)
 		_expect(out, "each hop goes at most hops.reach (flee %s)" % flee, near, true)
-		_expect(out, "standing still a hop lands on you; fleeing, none does (flee %s)" % flee, w.player.hp, Config.PLAYER.hp - (0 if flee else 1))
+		_expect(out, "standing still a hop lands on you; fleeing, none does (flee %s)" % flee, w.player.hp, Config.PLAYER.hp - (0 if flee else HEART))
 		_expect(out, "after its hops the king walks again (flee %s)" % flee, [king.move, king.hops_left], ["", 0])
 		told = _play(w, int(L.every / Config.STEP) - 5)
 		_expect(out, "after its hops the king waits leap.every (flee %s)" % flee, told.has("warn"), false)
@@ -1035,7 +1045,7 @@ static func _split() -> Array:
 	return out
 
 
-## The keeper hardens late (Config.HARDEN): three more hearts on night 10, one more on nights 12, 14 and 16, no more
+## The keeper hardens late (Config.HARDEN): three hearts' worth more on night 10, one more on nights 12, 14 and 16, no more
 ## after; from night 10 dawn heals fully (and the night's new hearts come full), before it only DAWN.heal; and a hit
 ## keeps the next off longer night by night from night 10, up to invuln_most.
 static func _harden() -> Array:
@@ -1048,17 +1058,17 @@ static func _harden() -> Array:
 		w.night = night
 		hearts.append(w.hardened_hp())
 		shield.append(snappedf(w.keeper_invuln(), 0.001))
-	_expect(out, "the keeper gains hearts on nights 10, 12, 14 and 16 (3, 1, 1, 1)", hearts, [0, 3, 3, 4, 6, 6])
+	_expect(out, "the keeper gains hearts on nights 10, 12, 14 and 16 (3, 1, 1, 1)", hearts, [0, 3 * HEART, 3 * HEART, 4 * HEART, 6 * HEART, 6 * HEART])
 	_expect(out, "the keeper's shield after a hit grows from night 10, up to invuln_most", shield,
 		[Config.PLAYER.invuln, snappedf(Config.PLAYER.invuln + H.invuln_grow, 0.001), snappedf(Config.PLAYER.invuln + H.invuln_grow * 2, 0.001), snappedf(Config.PLAYER.invuln + H.invuln_grow * 3, 0.001), snappedf(minf(H.invuln_most, Config.PLAYER.invuln + H.invuln_grow * 7), 0.001), H.invuln_most])
-	_expect(out, "the max hp counts the hearts", w.max_hp(), Config.PLAYER.hp + 6)
+	_expect(out, "the max hp counts the hearts", w.max_hp(), Config.PLAYER.hp + 6 * HEART)
 	for night in [8, 9, 11]:
 		w = _night(LIT)
 		w.night = night
-		w.player.hp = 2
+		w.player.hp = 2 * HEART
 		w.time = Config.NIGHT.length - Config.STEP * 0.5
 		_play(w, 1)
-		var want: int = w.max_hp() if night + 1 >= H.from else 2 + Config.DAWN.heal
+		var want: int = w.max_hp() if night + 1 >= H.from else 2 * HEART + Config.DAWN.heal
 		_expect(out, "the dawn after night %d heals the keeper to %d" % [night, want], [w.night, w.player.hp], [night + 1, want])
 	# the longer shield holds off a hit the usual one would let through
 	w = _night(LIT)
@@ -1073,15 +1083,15 @@ static func _harden() -> Array:
 	bat.T.speed = 0.0
 	var hp: int = w.player.hp
 	_play(w, 1)
-	_expect(out, "a hit on night 12 shields the keeper for keeper_invuln()", [w.player.hp, snappedf(w.player.invuln, 0.001)], [hp - 1, snappedf(w.keeper_invuln(), 0.001)])
+	_expect(out, "a hit on night 12 shields the keeper for keeper_invuln()", [w.player.hp, snappedf(w.player.invuln, 0.001)], [hp - HEART, snappedf(w.keeper_invuln(), 0.001)])
 	bat.pos = w.player.pos + Vector2(4.0, 0.0)
 	_play(w, int((Config.PLAYER.invuln + 0.05) / Config.STEP))
 	bat.pos = w.player.pos + Vector2(4.0, 0.0)
 	_play(w, 1)
-	_expect(out, "past the usual shield, the night's longer one still holds", w.player.hp, hp - 1)
+	_expect(out, "past the usual shield, the night's longer one still holds", w.player.hp, hp - HEART)
 	w = World.new(3)
 	w.begin_at(12, 1)
-	_expect(out, "a run begun at night 12 has its hearts full and its shield set", [w.player.hp, w.max_hp() >= Config.PLAYER.hp + 4, w.player.invuln_for], [w.max_hp(), true, w.keeper_invuln()])
+	_expect(out, "a run begun at night 12 has its hearts full and its shield set", [w.player.hp, w.max_hp() >= Config.PLAYER.hp + 4 * HEART, w.player.invuln_for], [w.max_hp(), true, w.keeper_invuln()])
 	return out
 
 
@@ -1107,7 +1117,7 @@ static func _charger() -> Array:
 		_expect(out, "the boar stands pawing and has hurt no one before it charges (dodge %s)" % dodge, [boar.move, boar.pos.distance_to(from) < 0.01, w.player.hp], ["warn", true, Config.PLAYER.hp])
 		_play(w, 2 + int(run_steps / 2.0), "", "up" if dodge else "")
 		_expect(out, "the boar charges along the line it showed (dodge %s)" % dodge, [boar.move, absf(boar.pos.y - from.y) < 0.01, boar.pos.x - from.x > C.dist * 0.4], ["charge", true, true])
-		_expect(out, "the charge hurts you only if you stayed in its lane (dodge %s)" % dodge, w.player.hp, Config.PLAYER.hp - (0 if dodge else 1))
+		_expect(out, "the charge hurts you only if you stayed in its lane (dodge %s)" % dodge, w.player.hp, Config.PLAYER.hp - (0 if dodge else HEART))
 		_play(w, run_steps - int(run_steps / 2.0) + 1)
 		_expect(out, "the charge ends after charge.dist and the boar is dazed (dodge %s)" % dodge, [boar.move, absf(boar.pos.distance_to(from) - C.dist) < C.speed * Config.STEP * 1.5], ["rest", true])
 		var dazed_at: Vector2 = boar.pos
@@ -1125,7 +1135,7 @@ static func _charger() -> Array:
 	var before: Vector2 = boar.pos
 	_damage_once(w, boar)
 	_play(w, 1)
-	_expect(out, "a blow hurts a charging boar but does not stop or turn it", [boar.hp, boar.move, (boar.pos - before).normalized().is_equal_approx(Vector2.RIGHT), boar.pos.distance_to(before) > C.speed * Config.STEP * 0.9], [B.hp - 1, "charge", true, true])
+	_expect(out, "a blow hurts a charging boar but does not stop or turn it", [boar.hp, boar.move, (boar.pos - before).normalized().is_equal_approx(Vector2.RIGHT), boar.pos.distance_to(before) > C.speed * Config.STEP * 0.9], [B.hp - HEART, "charge", true, true])
 	# it stops at the edge of the field
 	w = _night(Vector2(0.0, 0.0))
 	w.player.pos = Vector2(Config.FIELD.end.x - 20.0, Config.TORCH.pos.y)
@@ -1173,7 +1183,7 @@ static func _charge_band() -> Array:
 		var end: Vector2 = boar.charge_end()
 		_play(w, warn_steps + run_steps + 2)
 		_expect(out, "the band ends where the charge does (%s)" % ("hit" if inside else "missed"), [boar.move, boar.pos.distance_to(end) < C.speed * Config.STEP * 1.5], ["rest", true])
-		_expect(out, "the charge hurts a keeper a pixel %s the band's edge" % ("inside" if inside else "outside"), w.player.hp, Config.PLAYER.hp - (1 if inside else 0))
+		_expect(out, "the charge hurts a keeper a pixel %s the band's edge" % ("inside" if inside else "outside"), w.player.hp, Config.PLAYER.hp - (HEART if inside else 0))
 	_expect(out, "the band is as wide as the charge hurts: the boar's body and the keeper's", Enemy.new("boar", Vector2.ZERO).lane_half(), Config.ENEMY_TYPES.boar.radius + Config.PLAYER.radius)
 	# at the field's edge the band ends where the boar stops
 	var w = _night(Vector2(0.0, 0.0))
@@ -1188,9 +1198,9 @@ static func _charge_band() -> Array:
 	return out
 
 
-## One blow of 1 on e from beside it, by the torch's own world rules (_damage), without a swing.
+## One blow of a heart's worth (HEART) on e from beside it, by the torch's own world rules (_damage), without a swing.
 static func _damage_once(w, e) -> void:
-	w._damage(e, 1, e.pos + Vector2(4.0, 0.0))
+	w._damage(e, HEART, e.pos + Vector2(4.0, 0.0))
 
 
 static func _logs() -> Array:
@@ -1224,14 +1234,14 @@ static func _nights() -> Array:
 	_add(w, "slime", Vector2(40.0, 0.0))
 	var thief = _add(w, "thief", Vector2(60.0, 0.0))
 	thief.carrying = true
-	w.player.hp = 3
+	w.player.hp = 3 * HEART
 	w.fuel = 20.0
 	w.time = Config.NIGHT.length - Config.STEP * 0.5
 	var told := _play(w, 1)
 	_expect(out, "dawn starts the next night", [w.night, w.time], [2, 0.0])
 	_expect(out, "the next night begins with the torch's offer", [w.phase, w.offer.size()], ["pick", Config.NIGHT.offer_size])
 	_expect(out, "dawn clears the field, and a thief's log is left behind", [w.enemies.size(), w.logs.size()], [0, 1])
-	_expect(out, "dawn heals and tops the torch up", [w.player.hp, w.fuel], [3 + Config.DAWN.heal, Config.TORCH.start_fuel])
+	_expect(out, "dawn heals and tops the torch up", [w.player.hp, w.fuel], [3 * HEART + Config.DAWN.heal, Config.TORCH.start_fuel])
 	_expect(out, "dawn scores and is told", [w.score, told.has("dawn"), told.has("banished")], [Config.SCORE.dawn, true, true])
 	for night in [1, Config.NIGHTS.size(), Config.NIGHTS.size() + 3]:
 		w = _night(DARK)
@@ -1802,7 +1812,7 @@ static func _tier_stats() -> Array:
 			var up: Dictionary = Config.TIERS[t]
 			var r: Dictionary = Enemy.row(kind, t + 2)
 			_expect(out, "%s tier %d: hp, speed, smother, score" % [kind, t + 2], [r.hp, snappedf(r.speed, 0.001), snappedf(r.smother, 0.001), r.score],
-				[base.hp if frail else ceili(base.hp * up.hp), snappedf(base.speed * up.speed, 0.001), snappedf(base.get("smother", 1.0) * up.smother, 0.001), ceili(base.get("score", Config.SCORE.kill) * up.score)])
+				[base.hp if frail else Enemy.scaled_hp(base.hp, up.hp), snappedf(base.speed * up.speed, 0.001), snappedf(base.get("smother", 1.0) * up.smother, 0.001), ceili(base.get("score", Config.SCORE.kill) * up.score)])
 		_expect(out, "%s: each tier is tougher than the one below, unless the kind is frail" % kind, base.hp <= Enemy.row(kind, 2).hp and Enemy.row(kind, 2).hp <= Enemy.row(kind, 3).hp and Enemy.row(kind, 3).hp > base.hp, not frail)
 	var e = Enemy.new("slime", Vector2.ZERO, 3)
 	_expect(out, "an enemy made at a tier has its tier's row and hp", [e.tier, e.hp, is_same(e.T, Enemy.row("slime", 3))], [3, Enemy.row("slime", 3).hp, true])
@@ -2039,7 +2049,7 @@ static func _woodcutter() -> Array:
 		_play(k, 1)
 		if sword_knock == 0.0 and kbig.hp < kbig.full_hp:
 			sword_knock = kbig.knock.length()
-	_expect(out, "the sword does 1", kbig.hp, Config.ENEMY_TYPES.big_slime.hp - 1)
+	_expect(out, "the sword does its damage", kbig.hp, Config.ENEMY_TYPES.big_slime.hp - Config.PLAYER.damage)
 	_expect(out, "the axe knocks back push times as far as the sword", snappedf(axe_knock / maxf(sword_knock, 0.001), 0.01), C.push)
 	_play(w, roundi(C.attack_time / Config.STEP))
 	_expect(out, "the axe's swing is over after its attack_time", w.player.attack_t, -1.0)
@@ -2163,7 +2173,7 @@ static func _stack() -> Array:
 	return out
 
 
-## The ember mage: 3 hearts; the attack shoots an ember along World.aim() at attack_hit_at (once a shot); it flies
+## The ember mage: 60 hp (3 hearts' worth); the attack shoots an ember along World.aim() at attack_hit_at (once a shot); it flies
 ## bolt.speed and burns the first enemy it touches, bolt.damage, lit_bonus more to one in the torch's light; a shade
 ## in the dark lets it through; the ember is drawn (Painter.bolt_discs) where it is and as big as what it hits; the
 ## spin upgrade as the mage has it fans three embers out every few shots; the bot as the mage shoots and backs off.
@@ -2171,7 +2181,7 @@ static func _mage() -> Array:
 	var out := []
 	var B: Dictionary = World.character_stats("mage").bolt
 	var w = _night(DARK, [], "mage")
-	_expect(out, "the mage has 3 hearts", [w.max_hp(), w.player.hp], [3, 3])
+	_expect(out, "the mage has 3 hearts' worth of hp", [w.max_hp(), w.player.hp], [3 * HEART, 3 * HEART])
 	var slime = _add(w, "big_slime", Vector2(40.0, 0.0))
 	slime.T = slime.T.duplicate()
 	slime.T.speed = 0.0
@@ -2198,7 +2208,7 @@ static func _mage() -> Array:
 	lit.T = lit.T.duplicate()
 	lit.T.speed = 0.0
 	_play(w, 40, "attack")
-	_expect(out, "the fire upgrade as the mage has it: 1 more in the light", lit.hp, Config.ENEMY_TYPES.big_slime.hp - B.damage - B.lit_bonus - 1)
+	_expect(out, "the fire upgrade as the mage has it: lit_damage more in the light", lit.hp, Config.ENEMY_TYPES.big_slime.hp - B.damage - B.lit_bonus - Config.UPGRADES.fire_blade.lit_damage)
 	# A shade in the dark lets it through (the ember is spent on it all the same).
 	w = _night(DARK, [], "mage")
 	var shade = _add(w, "shade", Vector2(40.0, 0.0))
@@ -2508,8 +2518,8 @@ static func _attack_fx() -> Array:
 ## The woodcutter's chop is drawn where and as big as it strikes: the swing sweeps no smear (a spin still does); while
 ## the blow lands, and only then, the dent's ring is world.chop_radius() about world.chop_centre() and every crack lies
 ## inside the round; the dust Effects throws out on each landing (one ring, struck or not) ends at the round's edge
-## about the same centre; and the axe's head, down flat, lies on that centre. A single blow never shakes the field;
-## a chop that kills three at once jolts it a pixel, and not again until Juice.SHAKE_APART's multi frames have gone by.
+## about the same centre; and the axe's head, down flat, lies on that centre. No chop shakes the field: one that kills
+## three at once throws a ring of light (Effects.CRUSH) instead.
 static func _chop_fx() -> Array:
 	var out := []
 	var painter = Painter.new(1)
@@ -2564,36 +2574,27 @@ static func _chop_fx() -> Array:
 		if not painter.chop_marks(spun).is_empty():
 			out.append("a spin draws a chop's dent")
 	_expect(out, "the woodcutter's spin sweeps a smear round", swept > 0, true)
-	# Three slimes in the round, killed by one chop: a pixel's jolt, once; again at once: none; after apart frames: one.
-	var apart: int = Juice.SHAKE_APART.multi
-	var juice = Juice.new(1)
+	# Slimes in the round, killed by one chop: three never shake the field, they throw one crush wave (Effects.CRUSH);
+	# two throw none.
 	var crushes := []
-	for wait in [0, 0, apart]:
+	for n in [3, 2]:
 		var w = _night(DARK, [], "woodcutter")
-		w.player.invuln = NEVER # a hurt shakes the field too
-		for a in [-0.4, 0.0, 0.4]:
-			_planted(w, "slime", Vector2(w.chop_ahead(), 0.0) + Vector2.from_angle(a * 4.0) * 4.0)
-		for i in wait:
-			juice.frame()
+		w.player.invuln = NEVER # a hurt would flash the edge
+		for i in n:
+			_planted(w, "slime", Vector2(w.chop_ahead(), 0.0) + Vector2.from_angle((i - 1) * 1.6) * 4.0)
+		var juice = Juice.new(1)
+		var fx = Effects.new(1)
 		var shook := false
+		var waves := 0
 		for i in SWING:
 			_play(w, 1, "attack" if i == 0 else "")
 			juice.step(w)
-			shook = shook or juice.shake_left == Juice.SHAKE.multi[1] # a new one: the last may still be running
+			fx.step(w)
+			shook = shook or juice.shake_left > 0
+			waves += fx.waves.filter(func(v): return v.kind == "crush" and v.age == 1).size()
 			juice.frame()
-		crushes.append([w.enemies.filter(func(e): return not e.dead).size(), shook])
-	_expect(out, "three killed at once jolt the field; at once again not; after the wait again", crushes, [[0, true], [0, false], [0, true]])
-	var two = _night(DARK, [], "woodcutter")
-	two.player.invuln = NEVER
-	var j2 = Juice.new(1)
-	for a in [-0.5, 0.5]:
-		_planted(two, "slime", Vector2(two.chop_ahead(), 0.0) + Vector2(0.0, a * 6.0))
-	var two_shook := false
-	for i in SWING:
-		_play(two, 1, "attack" if i == 0 else "")
-		j2.step(two)
-		two_shook = two_shook or j2.shake_left > 0
-	_expect(out, "two killed at once do not shake the field", [two.enemies.filter(func(e): return not e.dead).size(), two_shook], [0, false])
+		crushes.append([w.enemies.filter(func(e): return not e.dead).size(), shook, waves])
+	_expect(out, "three killed at once throw a ring of light, two none; neither shakes the field", crushes, [[0, false, 1], [0, false, 0]])
 	return out
 
 
@@ -3185,14 +3186,14 @@ static func _fillers() -> Array:
 		var row: Dictionary = Config.FILLERS[id]
 		w = _holding(1, done, 30)
 		w.fuel = 20.0
-		w.player.hp = 1
+		w.player.hp = HEART
 		w.logs = []
 		w.offer = [id]
 		var steps_before: int = w.steps
 		var told := _play(w, 1, "pick_1")
 		_expect(out, "filler %s taken: the night goes on, the build is as it was, and the screen is told" % id, [w.phase, w.picks, w.offer, told.has("took"), w.steps], ["night", done, [], true, steps_before + 1])
 		_expect(out, "filler %s gives the fuel its row says, now" % id, w.fuel, 20.0 + row.get("fuel", 0.0))
-		_expect(out, "filler %s heals the hearts its row says, now" % id, w.player.hp, 1 + row.get("heal", 0))
+		_expect(out, "filler %s heals the hp its row says, now" % id, w.player.hp, HEART + row.get("heal", 0))
 		_expect(out, "filler %s drops the logs its row says" % id, w.logs.size(), row.get("logs", 0))
 		_expect(out, "filler %s adds the score its row says, now" % id, w.score, row.get("score", 0))
 		for l in w.logs:
@@ -3225,7 +3226,7 @@ static func _fillers() -> Array:
 			[w.offer.size(), each.size(), w.phase, w.offer.all(func(id): return Config.FILLERS.has(id) and w.can_fill(id))], [Config.NIGHT.offer_size, Config.NIGHT.offer_size, "pick", true])
 		_press(w, "reroll")
 		unhurt += w.offer.filter(func(id): return healers.has(id)).size()
-		w.player.hp -= 1
+		w.player.hp -= HEART
 		w._offer()
 		hurt += w.offer.filter(func(id): return healers.has(id)).size()
 	_expect(out, "a filler that only heals is never offered to an unhurt keeper (100 offers, each rerolled)", unhurt, 0)
@@ -3233,13 +3234,13 @@ static func _fillers() -> Array:
 	_expect(out, "the fuel filler's card says it stops at a full torch", Config.FILLERS.values().filter(func(row): return row.has("fuel")).all(func(row): return "가득" in row.text), true)
 	w = _holding(1, done, 30)
 	w.fuel = 20.0
-	w.player.hp = 1
+	w.player.hp = HEART
 	w.logs = []
 	var skipped := []
 	w.play_offers(3, func(cards: Array) -> int:
 		skipped.append(cards[0])
 		return 0)
-	_expect(out, "fillers taken by play_offers give no fuel, no hearts and no logs", [skipped.size(), skipped.all(func(id): return Config.FILLERS.has(id)), w.fuel, w.player.hp, w.logs, w.picks], [3, true, 20.0, 1, [], done])
+	_expect(out, "fillers taken by play_offers give no fuel, no hearts and no logs", [skipped.size(), skipped.all(func(id): return Config.FILLERS.has(id)), w.fuel, w.player.hp, w.logs, w.picks], [3, true, 20.0, HEART, [], done])
 	# A late start (begin_at) past a done build takes fillers on its way and still starts rested, the torch at its
 	# start share, no logs lying.
 	for slot in [1, 2, 3]:
@@ -3633,7 +3634,7 @@ static func _own_rows() -> Array:
 			[34.0 < World.upgrade("guard", 1).guard_reach + near.T.radius, 46.0 < World.upgrade("guard", 1).guard_reach + mid.T.radius, 46.0 < World.upgrade("guard", 2).guard_reach + mid.T.radius, 70.0 < World.upgrade("guard", 2).guard_reach + far.T.radius], [true, false, true, false])
 		var told := _play(w, 1)
 		_expect(out, "guard at level %d: a hit costs a heart and keeps the knight from the next for its invuln more" % n,
-			[w.player.hp, snappedf(w.player.invuln, 0.001)], [Config.PLAYER.hp - 1, snappedf(w.keeper_invuln() + (G.guard_invuln if n > 0 else 0.0), 0.001)])
+			[w.player.hp, snappedf(w.player.invuln, 0.001)], [Config.PLAYER.hp - HEART, snappedf(w.keeper_invuln() + (G.guard_invuln if n > 0 else 0.0), 0.001)])
 		var dmg: int = G.guard_damage if n > 0 else 0
 		_expect(out, "guard at level %d: the hit throws back the enemies within its reach, away from the knight, and does them its damage" % n,
 			[near.knock.y > 0.0, mid.knock.y < 0.0, far.knock != Vector2.ZERO, told.count("wave"), hitter.hp, near.hp, mid.hp, far.hp],
@@ -3769,20 +3770,20 @@ static func _combined_rows() -> Array:
 		var w = _night(DARK, ["ember_ring", "warm_glow"] + (["scorch"] if with else []))
 		var e = Enemy.new("slime", Config.TORCH.pos + Vector2(20.0, 0.0))
 		var king = Enemy.new("slime_king", Config.TORCH.pos + Vector2(-20.0, 0.0))
-		king.hp = 2
+		king.hp = 2 * HEART
 		var beyond = Enemy.new("slime", Config.TORCH.pos + Vector2(0.0, w.mod("ember_radius", 0.0) + 2.0))
-		beyond.hp = 1
+		beyond.hp = HEART
 		for foe in [e, king, beyond]:
 			w.enemies.append(_still(foe))
 		w.next_scorch = finish # as if the ring had just finished what it could
 		var told := _play(w, roundi(finish / Config.STEP) - 2)
-		_expect(out, "the ember ring %s: until scorch_every is up, a slime and a boss in it are burnt down to 1 and left there" % ("with scorch" if with else "alone"),
-			[e.hp, king.hp, told.has("kill")], [1, 1, false])
+		_expect(out, "the ember ring %s: until scorch_every is up, a slime and a boss in it are burnt down to a heart's worth and left there" % ("with scorch" if with else "alone"),
+			[e.hp, king.hp, told.has("kill")], [HEART, HEART, false])
 		told = _play(w, 4)
-		_expect(out, "the ember ring %s: when scorch_every is up, the slime at 1 %s; the boss at 1 and the slime outside the ring are left" % ["with scorch" if with else "alone", "is burnt away, and scored" if with else "is left too"],
-			[e.dead, told.count("kill"), w.score, king.hp, king.dead, beyond.hp], [with, 1 if with else 0, Config.SCORE.kill if with else 0, 1, false, 1])
+		_expect(out, "the ember ring %s: when scorch_every is up, the slime at a heart's worth %s; the boss at as much and the slime outside the ring are left" % ["with scorch" if with else "alone", "is burnt away, and scored" if with else "is left too"],
+			[e.dead, told.count("kill"), w.score, king.hp, king.dead, beyond.hp], [with, 1 if with else 0, Config.SCORE.kill if with else 0, HEART, false, HEART])
 		_play(w, roundi(finish * 3.0 / Config.STEP))
-		_expect(out, "the ember ring %s never finishes a boss, however long it stands in it" % ("with scorch" if with else "alone"), [king.hp, king.dead], [1, false])
+		_expect(out, "the ember ring %s never finishes a boss, however long it stands in it" % ("with scorch" if with else "alone"), [king.hp, king.dead], [HEART, false])
 	for who in Config.CHARACTERS:
 		var every: float = World.upgrade("beacon", 1, who).beacon_every
 		var stand := Vector2(-70.0, 0.0) if who == "mage" else Vector2(40.0, 0.0)
@@ -3793,10 +3794,10 @@ static func _combined_rows() -> Array:
 			var by_torch = _still(_add(w, "big_slime", Vector2.ZERO))
 			by_torch.pos = Config.TORCH.pos + Vector2(0.0, 24.0) # nearer the torch than the one the keeper strikes
 			var struck = _still(_add(w, "big_slime", Vector2(w.chop_ahead() if who == "woodcutter" else 40.0 if who == "mage" else NEAR.x, 0.0)))
-			struck.hp = 99
+			struck.hp = 99 * HEART
 			var swing: int = roundi(w.stat("attack_time") / Config.STEP) + 1
 			var shots := _blow(w, struck)
-			_expect(out, "%s's blow lands on the enemy in the light and leaves it alive (the beacon scene)" % who, [struck.hp < 99, struck.dead, w.in_light(struck.pos)], [true, false, true])
+			_expect(out, "%s's blow lands on the enemy in the light and leaves it alive (the beacon scene)" % who, [struck.hp < 99 * HEART, struck.dead, w.in_light(struck.pos)], [true, false, true])
 			_expect(out, "%s %s: a blow on an enemy in the light makes the torch fire %s" % [who, "with beacon" if with else "without", "one spark at once, at that enemy" if with else "nothing"],
 				[shots.size(), _one_shot_at(shots, struck.pos)], [1 if with else 0, with])
 			_expect(out, "%s %s: the torch's own sparks come when they would have" % [who, "with beacon" if with else "without"], w.next_spark, NEVER)
@@ -3913,7 +3914,7 @@ static func _moth_packs() -> Array:
 					burned.append(w.time)
 		tiers[tier] = true
 		var name := "a pack of %d moths (of %d a pack, tier %d)" % [size, scene[1], tier]
-		_expect(out, "%s holds min(size, own.most), each of 1 hp" % name, [size, came.size(), hps.keys()], [mini(scene[1], own.most), size, [1]])
+		_expect(out, "%s holds min(size, own.most), each of one heart's worth of hp" % name, [size, came.size(), hps.keys()], [mini(scene[1], own.most), size, [HEART]])
 		var even := true
 		for i in range(1, came.size()):
 			even = even and absf(came[i][0] - came[i - 1][0] - own.apart) < 1.5 * Config.STEP
@@ -3971,7 +3972,7 @@ static func _moth() -> Array:
 		var told := _play(w, steps)
 		_expect(out, "a tier %d moth that reaches the flame burns up and takes burns of the fuel, no more: it smothers nothing" % tier,
 			[moth.gone, moth.dead, w.enemies.size(), snappedf(plain.fuel - w.fuel, 0.001), told.count("burned")], [true, false, 0, snappedf(M.burns, 0.001), 1])
-		_expect(out, "a tier %d moth has 1 hp and is faster than the tier below" % tier, [moth.hp, tier == 1 or moth.T.speed > Enemy.row("moth", tier - 1).speed], [1, true])
+		_expect(out, "a tier %d moth has one heart's worth of hp and is faster than the tier below" % tier, [moth.hp, tier == 1 or moth.T.speed > Enemy.row("moth", tier - 1).speed], [HEART, true])
 		_expect(out, "a tier %d moth burning up is no kill" % tier, [w.score, told.has("kill")], [0, false])
 	_expect(out, "a moth takes a fifth of a log", M.burns, Config.TORCH.log_fuel / 5.0)
 	var plain = _night(DARK)
@@ -4043,7 +4044,7 @@ static func _spitter() -> Array:
 				strayed = maxf(strayed, absf((b.pos - from).dot(line.orthogonal())))
 				furthest = maxf(furthest, (b.pos - from).dot(line))
 		_expect(out, "the blob keeps to its line (dodge %s)" % dodge, strayed < 0.01, true)
-		_expect(out, "the blob hurts a keeper who stayed on the line, and misses one who stepped off it (dodge %s)" % dodge, w.player.hp, Config.PLAYER.hp - (0 if dodge else 1))
+		_expect(out, "the blob hurts a keeper who stayed on the line, and misses one who stepped off it (dodge %s)" % dodge, w.player.hp, Config.PLAYER.hp - (0 if dodge else HEART))
 		_expect(out, "the blob is gone (dodge %s)" % dodge, w.blobs.size(), 0)
 		if dodge:
 			_expect(out, "a blob that meets no one flies spit.reach and no further", [furthest <= S.reach + 0.01, furthest > S.reach - S.speed * Config.STEP * 1.5], [true, true])
@@ -4225,7 +4226,7 @@ static func _chief() -> Array:
 		_play(w, warn_steps - 2, "", "up" if dodge else "")
 		_expect(out, "the chief has hurt no one while it paws (dodge %s)" % dodge, [chief.move, w.player.hp], ["warn", Config.PLAYER.hp])
 		_play(w, int(210.0 / C.speed / Config.STEP), "", "up" if dodge else "")
-		_expect(out, "its charge hurts a keeper who stayed in its lane, and misses one who left it (dodge %s)" % dodge, w.player.hp, Config.PLAYER.hp - (0 if dodge else 1))
+		_expect(out, "its charge hurts a keeper who stayed in its lane, and misses one who left it (dodge %s)" % dodge, w.player.hp, Config.PLAYER.hp - (0 if dodge else HEART))
 	w = _night(Vector2(-150.0, 80.0))
 	w.fuel = 1.0e6
 	w.player.pos = Vector2(Config.FIELD.position.x + 4.0, Config.TORCH.pos.y + 80.0)
@@ -4259,7 +4260,7 @@ static func _chief() -> Array:
 			w.player.take_log(w.carry())
 		_play(w, int(round(runner.T.charge.warn / Config.STEP)) + int(110.0 / runner.T.charge.speed / Config.STEP))
 		var dropped: bool = kind == "boar_chief"
-		_expect(out, "a keeper run down by a %s %s the logs it carries" % [kind, "drops" if dropped else "keeps"], [w.player.hp, w.player.held, w.player.carrying, w.logs.size()], [w.stats.hp - 1, 0 if dropped else 3, not dropped, 3 if dropped else 0])
+		_expect(out, "a keeper run down by a %s %s the logs it carries" % [kind, "drops" if dropped else "keeps"], [w.player.hp, w.player.held, w.player.carrying, w.logs.size()], [w.stats.hp - HEART, 0 if dropped else 3, not dropped, 3 if dropped else 0])
 		if dropped:
 			_expect(out, "the logs knocked out of its arms land beside the lane, out of its reach, on the field",
 				w.logs.all(func(l): return absf((l - runner.pos).dot(runner.aim.orthogonal())) >= runner.lane_half() and l.distance_to(w.player.pos) > w.stats.grab and Config.FIELD.has_point(l)), true)
@@ -4612,7 +4613,7 @@ static func _journey_bosses() -> Array:
 				_expect(out, "%s night %d spawns at its table's pace (before surges and omens)" % [id, n], w._gap_at(0.0), reg.get("nights_table", Config.NIGHTS)[n - 1].spawn[0])
 				continue
 			var boss = w._boss(want[0], Config.TORCH.pos + DARK)
-			_expect(out, "%s night %d's boss is as strong as its row" % [id, n], boss.full_hp, ceili(Config.ENEMY_TYPES[want[0]].hp * reg.bosses[n].strength))
+			_expect(out, "%s night %d's boss is as strong as its row" % [id, n], boss.full_hp, Enemy.scaled_hp(Config.ENEMY_TYPES[want[0]].hp, reg.bosses[n].strength))
 	var king = _journey_night("swamp", 6)._boss("slime_king", Config.TORCH.pos + DARK)
 	_expect(out, "the swamp's slime king calls poison slimes", king.summon_kind, "poison_slime")
 	var w = _journey_night("swamp", 6)
@@ -4735,7 +4736,7 @@ static func _poison() -> Array:
 	var e = _add(w, "poison_slime", Vector2(Config.PLAYER.radius + e_radius("poison_slime") - 1.0, 0.0))
 	var hp: int = w.player.hp
 	w.step(InputFrame.new())
-	_expect(out, "it hurts and poisons the keeper it touches", [w.player.hp, w.player.poison_t], [hp - 1, P.time])
+	_expect(out, "it hurts and poisons the keeper it touches", [w.player.hp, w.player.poison_t], [hp - HEART, P.time])
 	w.enemies.clear()
 	var hurt_steps := roundi(Config.PLAYER.hurt_time / Config.STEP) + 2
 	_play(w, hurt_steps, "", "down")
@@ -4933,7 +4934,7 @@ static func _mastery() -> Array:
 		var b = _journey_night("forest", 5, {})
 		b.mastery = n
 		var boss = b._boss("shade_lord", Config.TORCH.pos + DARK)
-		_expect(out, "mastery %d: the last night's boss" % n, boss.full_hp, ceili(Config.ENEMY_TYPES.shade_lord.hp * Config.REGIONS.forest.bosses[5].strength * (1.0 + M.boss_strength * n)))
+		_expect(out, "mastery %d: the last night's boss" % n, boss.full_hp, Enemy.scaled_hp(Config.ENEMY_TYPES.shade_lord.hp, Config.REGIONS.forest.bosses[5].strength * (1.0 + M.boss_strength * n)))
 		b.phase = "clear"
 		b.score = 2000
 		b.bosses_killed = 2
@@ -5010,7 +5011,7 @@ static func _char_camp() -> Array:
 	var told := _play(g, 1)
 	_expect(out, "ward: the first hit costs no heart, says so, and leaves the keeper unhurtable a while", [g.player.hp, told.has("warded"), g.player.invuln > 0.0, g.player.wards], [hp, true, true, 0])
 	_play(g, roundi(g.player.invuln_for / Config.STEP) + 2)
-	_expect(out, "ward: the next hit hurts", g.player.hp, hp - 1)
+	_expect(out, "ward: the next hit hurts", g.player.hp, hp - HEART)
 	g.enemies.clear()
 	g.time = Config.NIGHT.length
 	g.step(InputFrame.new())
@@ -5229,23 +5230,23 @@ static func _char_camp_more() -> Array:
 	# knight: vigil
 	for n in range(0, C.knight.vigil.levels.size() + 1):
 		var w = _camp_night(DARK, { "knight": { "vigil": n } } if n > 0 else {})
-		w.player.hp = 1
+		w.player.hp = HEART
 		w.time = Config.NIGHT.length
 		w.step(InputFrame.new())
 		var more: int = C.knight.vigil.levels[n - 1].value if n > 0 else 0
-		_expect(out, "vigil %d: dawn heals %d" % [n, Config.DAWN.heal + more], w.player.hp, 1 + Config.DAWN.heal + more)
+		_expect(out, "vigil %d: dawn heals %d" % [n, Config.DAWN.heal + more], w.player.hp, HEART + Config.DAWN.heal + more)
 	# knight: bane
 	for n in range(0, C.knight.bane.levels.size() + 1):
 		var w = _camp_night(Vector2(0.0, 30.0), { "knight": { "bane": n } } if n > 0 else {})
 		var king = _planted(w, "slime_king", NEAR)
-		king.hp = 100
+		king.hp = 100 * HEART
 		var slime = _planted(w, "slime", NEAR + Vector2(0.0, 6.0))
-		slime.hp = 100
+		slime.hp = 100 * HEART
 		for i in 4:
 			w.player.struck = []
 			w.melee(w.player)
 		var every: int = C.knight.bane.levels[n - 1].value if n > 0 else 0
-		_expect(out, "bane %d: four blows on a boss do %d, on a slime 4" % [n, 4 + (4 / every if every > 0 else 0)], [100 - king.hp, 100 - slime.hp], [4 + (4 / every if every > 0 else 0), 4])
+		_expect(out, "bane %d: four blows on a boss do %d hearts' worth, on a slime 4" % [n, 4 + (4 / every if every > 0 else 0)], [100 * HEART - king.hp, 100 * HEART - slime.hp], [(4 + (4 / every if every > 0 else 0)) * HEART, 4 * HEART])
 	var dark = _camp_night(DARK, { "knight": { "bane": 2 } })
 	var lord = _planted(dark, "shade_lord", NEAR)
 	lord.hp = 100
@@ -5285,7 +5286,7 @@ static func _char_camp_more() -> Array:
 		w.player.invuln = 0.0
 		_add(w, "bat", Vector2(Config.PLAYER.radius + e_radius("bat") - 1.0, 0.0))
 		_play(w, 1)
-		_expect(out, "log guard %d: the next hit tonight costs a heart" % n, [w.player.hp, w.player.held], [hp - 1, held - n])
+		_expect(out, "log guard %d: the next hit tonight costs a heart" % n, [w.player.hp, w.player.held], [hp - HEART, held - n])
 		w.enemies.clear()
 		w.time = Config.NIGHT.length
 		w.step(InputFrame.new())
@@ -5294,7 +5295,7 @@ static func _char_camp_more() -> Array:
 	var bare_hp: int = bare.player.hp
 	_add(bare, "bat", Vector2(Config.PLAYER.radius + e_radius("bat") - 1.0, 0.0))
 	_play(bare, 1)
-	_expect(out, "log guard: with empty hands a hit costs a heart and keeps the guard", [bare.player.hp, bare.player.log_guards], [bare_hp - 1, 1])
+	_expect(out, "log guard: with empty hands a hit costs a heart and keeps the guard", [bare.player.hp, bare.player.log_guards], [bare_hp - HEART, 1])
 	# mage: hand lamp
 	var B: Dictionary = Config.CHARACTERS.mage.stats.bolt
 	for n in range(1, C.mage.hand_lamp.levels.size() + 1):
@@ -5325,7 +5326,7 @@ static func _char_camp_more() -> Array:
 		far.hp = 100
 		_add(w, "bat", Vector2(Config.PLAYER.radius + e_radius("bat") - 1.0, 0.0))
 		var told := _play(w, 1)
-		_expect(out, "flare %d: a hit that costs a heart burns %d within %s, none past it, and shows it" % [n, row.value, row.reach], [w.player.hp, 100 - near.hp, 100 - far.hp, told.has("wave"), near.knock.length() > 0.0], [hp - 1, row.value, 0, true, true])
+		_expect(out, "flare %d: a hit that costs a heart burns %d within %s, none past it, and shows it" % [n, row.value, row.reach], [w.player.hp, 100 - near.hp, 100 - far.hp, told.has("wave"), near.knock.length() > 0.0], [hp - HEART, row.value, 0, true, true])
 		near.hp = 100
 		var guarded = _play(w, 1)
 		_expect(out, "flare %d: no burst while no heart is lost" % n, [100 - near.hp, guarded.has("wave")], [0, false])
@@ -5336,7 +5337,7 @@ static func _char_camp_more() -> Array:
 static func _finale(at := Vector2(0.0, -60.0)) -> Array:
 	var w = _journey_night("heart", Config.REGIONS.heart.nights)
 	w.bosses_due = []
-	w.player.hp = 5
+	w.player.hp = 5 * HEART
 	w.player.pos = Config.TORCH.pos + Vector2(0.0, 40.0)
 	var lord = w._boss("night_lord", Config.TORCH.pos + at)
 	w.enemies.append(lord)
@@ -5439,7 +5440,7 @@ static func _archer() -> Array:
 	w.arrows = [{ "pos": w.player.pos + Vector2(20.0, 0.0), "dir": Vector2.LEFT, "left": 100.0, "radius": B.radius, "speed": B.speed, "fuel": B.fuel }]
 	var hp: int = w.player.hp
 	_play(w, roundi(0.5 / Config.STEP))
-	_expect(out, "an arrow that reaches the keeper hurts it and is gone", [w.player.hp, w.arrows.size()], [hp - 1, 0])
+	_expect(out, "an arrow that reaches the keeper hurts it and is gone", [w.player.hp, w.arrows.size()], [hp - HEART, 0])
 	w = _night(Vector2(0.0, 120.0))
 	e = _add(w, "archer", Vector2(0.0, -B.far + 1.0)) # the keeper further than torch_from from it, the torch between
 	e.pos = Config.TORCH.pos + Vector2(60.0, 0.0)
@@ -5476,13 +5477,13 @@ static func _shieldman() -> Array:
 	var hp: int = e.hp
 	var told := _play(w, SWING, "attack")
 	_expect(out, "a blow at its shield is blocked", [e.hp, told.has("blocked")], [hp, true])
-	w._damage(e, 1, e.pos + e.guard * 10.0, true, 1.0, true)
-	_expect(out, "an ember from its front burns past the shield", e.hp, hp - 1)
+	w._damage(e, HEART, e.pos + e.guard * 10.0, true, 1.0, true)
+	_expect(out, "an ember from its front burns past the shield", e.hp, hp - HEART)
 	hp = e.hp
 	e.guard = Vector2.RIGHT # its back to the keeper
 	w.player.attack_t = -1.0
 	_play(w, SWING, "attack")
-	_expect(out, "a blow at its back lands", e.hp, hp - 1)
+	_expect(out, "a blow at its back lands", e.hp, hp - HEART)
 	var g = _night(LIT)
 	var t = _add(g, "shieldman", Vector2(0.0, 60.0))
 	t.guard = Vector2.DOWN # away from the keeper, above it
@@ -5503,7 +5504,7 @@ static func _shieldman() -> Array:
 	b.player.attack_t = -1.0
 	var shp: int = s.hp
 	_play(b, SWING, "attack")
-	_expect(out, "open, a blow from the front lands", s.hp, shp - 1)
+	_expect(out, "open, a blow from the front lands", s.hp, shp - HEART)
 	return out
 
 
@@ -5537,7 +5538,7 @@ static func _leech() -> Array:
 	_expect(out, "it rides on the keeper", e.pos.distance_to(w.player.pos) < Config.PLAYER.radius + 4.0, true)
 	var hp: int = w.player.hp
 	_play(w, roundi(C.bite / Config.STEP))
-	_expect(out, "after bite seconds it bites and drops off", [w.player.hp, e.gone, w.clung], [hp - 1, true, 0])
+	_expect(out, "after bite seconds it bites and drops off", [w.player.hp, e.gone, w.clung], [hp - HEART, true, 0])
 	w = _night(DARK)
 	e = _add(w, "leech", Vector2(Config.PLAYER.radius + 3.0, 0.0))
 	_play(w, 1)
@@ -5678,7 +5679,7 @@ static func _lord_fight() -> Array:
 
 
 ## The lantern and the braziers of the dark (Config.FINALE): the lantern burns down over lantern.time and its light
-## shrinks with it; empty, it costs a heart every starve seconds; a blow on the lord refills hit of it and spills a
+## shrinks with it; empty, it costs starve_hp every starve seconds; a blow on the lord refills hit of it and spills a
 ## glow that lights the ground; a log carried to a brazier lights it, fills the lantern and staggers the lord; the
 ## lord's snuff puts a lit brazier out, and a log lights it again; its drain wave takes lantern and dims the
 ## braziers from a keeper outside their rings, and nothing from one inside a lit ring.
@@ -5698,7 +5699,7 @@ static func _lantern() -> Array:
 	w.lantern = 0.0
 	var hp: int = w.player.hp
 	_play(w, roundi(F.lantern.starve / Config.STEP) + 1)
-	_expect(out, "empty, it costs a heart every starve seconds, and the night goes on", [w.player.hp, w.phase], [hp - 1, "night"])
+	_expect(out, "empty, it costs starve_hp every starve seconds, and the night goes on", [w.player.hp, w.phase], [hp - F.lantern.starve_hp, "night"])
 	w.lantern = 0.5
 	w.player.pos = lord.pos + Vector2(0.0, lord.T.radius + 10.0)
 	w.player.face = Vector2.UP
@@ -5853,18 +5854,22 @@ static func _told(w, juice, events: Array) -> void:
 	juice.step(w)
 
 
-## The field shakes for the big events only: the slime king landing, a boss killed, three or more killed at once by
-## the keeper's own attack. A blow, a kill, a hurt, a boss's arrival, a feeding never shake it. Each kind waits
-## Juice.SHAKE_APART frames before it shakes again.
+## The field shakes for a boss's fall and the slime king's landing only, and a little. A blow, a kill, two or three
+## killed at once, a hurt, a boss's arrival, a feeding, a cast never shake it. Each kind waits Juice.SHAKE_APART frames
+## before it shakes again, never moves the field more than Juice.SHAKE_MOST pixels and is still within
+## Juice.SHAKE_LONGEST frames.
 static func _big_shakes() -> Array:
 	var out := []
+	var kill := { "kind": "kill", "enemy": "slime", "pos": Vector2.ZERO, "dir": Vector2.RIGHT, "tier": 1 }
 	var quiet := [
 		[{ "kind": "hit", "enemy": "slime", "pos": Vector2.ZERO, "dir": Vector2.RIGHT, "tier": 1 }],
-		[{ "kind": "kill", "enemy": "slime", "pos": Vector2.ZERO, "dir": Vector2.RIGHT, "tier": 1 }],
+		[kill],
 		[{ "kind": "kill", "enemy": "bat", "pos": Vector2.ZERO, "dir": Vector2.RIGHT, "tier": 1 }, { "kind": "kill", "enemy": "bat", "pos": Vector2.ZERO, "dir": Vector2.RIGHT, "tier": 1 }],
+		[{ "kind": "burst", "pos": Vector2.ZERO, "radius": 10.0 }, kill, kill, kill],
 		[{ "kind": "boss", "enemy": "slime_king", "pos": Vector2.ZERO }],
 		[{ "kind": "fed", "pos": Vector2.ZERO }],
 		[{ "kind": "burst", "pos": Vector2.ZERO, "radius": 10.0 }],
+		[{ "kind": "cast", "pos": Vector2.ZERO }],
 	]
 	for events in quiet:
 		var w = _night(DARK)
@@ -5878,49 +5883,184 @@ static func _big_shakes() -> Array:
 	hurt.player.hp -= 1
 	_told(hurt, ouch, [])
 	_expect(out, "a hurt does not shake the field, it flashes the edge red", [ouch.shake_left, ouch.hurt_flash > 0], [0, true])
-	var kill := { "kind": "kill", "enemy": "slime", "pos": Vector2.ZERO, "dir": Vector2.RIGHT, "tier": 1 }
 	var big := {
-		"landed": [{ "kind": "landed", "enemy": "slime_king", "pos": Vector2.ZERO, "shock": 30.0 }],
 		"boss_kill": [{ "kind": "kill", "enemy": "slime_king", "pos": Vector2.ZERO, "dir": Vector2.RIGHT, "tier": 1 }],
-		"multi": [{ "kind": "burst", "pos": Vector2.ZERO, "radius": 10.0 }, kill, kill, kill],
+		"landed": [{ "kind": "landed", "enemy": "slime_king", "pos": Vector2.ZERO, "shock": 30.0 }],
 	}
+	_expect(out, "only these may shake the field", big.keys(), Juice.SHAKE_KINDS)
 	for kind in big:
 		var w = _night(DARK)
 		var juice = Juice.new(1)
 		juice.seen(w)
 		var starts := []
+		var most := 0.0
+		var moving := 0 # the last frame of the first shake with the field off its place
 		for frame in Juice.SHAKE_APART[kind] * 2 + 2:
 			if frame == 0 or frame == 1 or frame == Juice.SHAKE_APART[kind] - 1 or frame == Juice.SHAKE_APART[kind] + 1:
 				var before: int = juice.shake_left
 				_told(w, juice, big[kind])
 				starts.append(juice.shake_left == Juice.SHAKE[kind][1] and before != juice.shake_left)
 			juice.frame()
+			most = maxf(most, maxf(absf(juice.offset.x), absf(juice.offset.y)))
+			if juice.offset != Vector2.ZERO and frame < Juice.SHAKE_APART[kind] - 1:
+				moving = frame + 1
 		_expect(out, "%s shakes the field, not again within Juice.SHAKE_APART, and again after it" % kind, starts, [true, false, false, true])
-	var two = _night(DARK)
-	var j2 = Juice.new(1)
-	j2.seen(two)
-	_told(two, j2, [{ "kind": "burst", "pos": Vector2.ZERO, "radius": 10.0 }, kill, kill])
-	_expect(out, "two killed at once by an ember do not shake the field", j2.shake_left, 0)
+		_expect(out, "%s moves the field, at most Juice.SHAKE_MOST pixels" % kind, [most <= Juice.SHAKE_MOST, most >= 1.0], [true, true])
+		_expect(out, "%s's shake is over within Juice.SHAKE_LONGEST frames" % kind, moving <= Juice.SHAKE_LONGEST, true)
 	return out
 
 
-## The kick: the knight's blade striking and the mage's cast jolt the view a pixel toward the blow for a few frames;
-## the woodcutter's chop never does (nor shakes it).
-static func _kicks() -> Array:
+## No blow moves the view: the knight's swing, the woodcutter's chop, the mage's cast leave the field where it is
+## (players found the view's kick on every blow too much). The body carries the blow instead (src/art/motion.gd):
+## before the blow lands it draws back a pixel, as it lands it lunges toward it, and once the swing is over it stands
+## where it was.
+static func _still_view() -> Array:
 	var out := []
 	for who in ["knight", "woodcutter", "mage"]:
 		var w = _night(DARK, [], who)
 		var juice = Juice.new(1)
+		var painter = Painter.new(1)
 		juice.seen(w)
-		var kicks := []
-		for i in 40:
+		var moved := []
+		var before := []
+		var strike := []
+		var after := Vector2.ONE
+		for i in 50:
 			_play(w, 1, "attack" if i == 0 else "")
 			juice.step(w)
+			painter.effects.step(w)
 			juice.frame()
 			if juice.offset != Vector2.ZERO:
-				kicks.append(juice.offset)
-		var want: Array = [] if who == "woodcutter" else [Vector2.RIGHT, Vector2.RIGHT, Vector2.RIGHT]
-		_expect(out, "the %s's blow kicks the view %s" % [who, "never" if want.is_empty() else "a pixel toward it for a few frames"], kicks, want)
+				moved.append(juice.offset)
+			var at: Vector2 = Motion.keeper(painter, w).at
+			var t: float = w.player.attack_t
+			var since: float = (t - w.stat("attack_hit_at")) / Config.STEP
+			if t >= 0.0 and since < -0.001:
+				before.append(at.dot(w.player.face))
+			elif t >= 0.0 and since < Motion.STRIKE_STEPS - 0.5:
+				strike.append(at.dot(w.player.face))
+			elif t < 0.0 and i > 2:
+				after = at
+		_expect(out, "the %s's blow does not move the view" % who, moved, [])
+		_expect(out, "the %s draws back first, before the blow" % who, [before.size() > 1, not before.is_empty() and before[0] < 0.0], [true, true])
+		_expect(out, "the %s lunges into the blow as it lands" % who, not strike.is_empty() and strike.all(func(x): return x >= 1.0 and x <= Motion.MOST), true)
+		_expect(out, "the %s stands where it was once the swing is over" % who, after, Vector2.ZERO)
+	return out
+
+
+## The keeper's body outside a swing (src/art/motion.gd): it bobs a pixel as it walks; carrying logs, its head sinks
+## a pixel at a step and the logs with it; a hit crumples it a moment; a dash lunges it low along the dash; it hops as
+## it falls, and Effects counts the steps it has been down and throws its ring and spark once. Every pose is whole
+## pixels, at most Motion.MOST off its place, its head within Motion.RISE.
+static func _keeper_motion() -> Array:
+	var out := []
+	var painter = Painter.new(1)
+	var w = _night(DARK)
+	var bobs := {}
+	var poses := []
+	for i in Motion.WALK_STEPS * 4:
+		_play(w, 1, "", "right")
+		var pose: Dictionary = Motion.keeper(painter, w)
+		bobs[pose.at.y] = true
+		poses.append(pose)
+	_expect(out, "walking bobs a pixel", bobs.keys().size(), 2)
+	var c = _night(DARK)
+	c.player.carrying = true
+	c.player.held = 1
+	var sinks := {}
+	for i in Motion.WALK_STEPS * 4:
+		_play(c, 1, "", "right")
+		var pose: Dictionary = Motion.keeper(painter, c)
+		sinks[pose.rise] = pose.load.y
+		poses.append(pose)
+	_expect(out, "carrying, the head sinks a pixel at a step and the logs with it", sinks, { 0: 0.0, -1: 1.0 })
+	var h = _night(DARK)
+	h.player.hurt(h.player.pos + Vector2(-10.0, 0.0))
+	_expect(out, "a hit crumples the keeper", Motion.keeper(painter, h).rise, -1)
+	var d = _night(DARK)
+	d.player.dash_t = 0.1
+	d.player.dash_dir = Vector2.LEFT
+	_expect(out, "a dash lunges low along it", [Motion.keeper(painter, d).at, Motion.keeper(painter, d).rise], [Vector2.LEFT, -1])
+	var fx = Effects.new(1)
+	var down = _night(DARK)
+	fx.step(down)
+	down.player.dead = true
+	var hops := []
+	for i in Motion.DEATH_HOP.size() + 1:
+		fx.step(down)
+		hops.append(-Motion.keeper(painter, down, fx.dead_steps).at.y)
+		poses.append(Motion.keeper(painter, down, fx.dead_steps))
+	_expect(out, "falling, it hops and comes down", [hops.max() >= 1.0, hops[-1]], [true, 0.0])
+	_expect(out, "the fallen keeper throws its ring and spark once", [fx.waves.filter(func(v): return v.kind == "fell").size(), fx.wisps.size()], [1, 1])
+	for who in ["knight", "woodcutter", "mage"]:
+		var s = _night(DARK, [], who)
+		for i in 50:
+			_play(s, 1, "attack" if i == 0 else "")
+			poses.append(Motion.keeper(painter, s))
+	var bad := poses.filter(func(p): return p.at != p.at.round() or absf(p.at.x) > Motion.MOST or absf(p.at.y) > Motion.MOST or p.rise < Motion.RISE[0] or p.rise > Motion.RISE[1])
+	_expect(out, "every pose is whole pixels, near its place", bad, [])
+	return out
+
+
+## The waves and wisps answer what happened (src/art/effects.gd), each once: a kill flashes white the size of its
+## body and a wisp rises off it in its death's colours (a shade's is a pale soul); a blow on a boss throws a bigger
+## ring; a cast a ring at the hand; an ember bursting a ring out to its splash; the fed torch a ring and embers; a
+## taken upgrade two rings, the second after TOOK_AGAIN steps, and sparkles. However many die at once, the waves and
+## wisps stay within their caps; the rings are whole pixels, round and closed (src/art/pixels.gd).
+static func _fx_waves() -> Array:
+	var out := []
+	var told := {
+		"kill": [{ "kind": "kill", "enemy": "slime", "pos": Vector2(100.0, 100.0), "dir": Vector2.RIGHT, "tier": 1 }],
+		"shade": [{ "kind": "kill", "enemy": "shade", "pos": Vector2(100.0, 100.0), "dir": Vector2.RIGHT, "tier": 1 }],
+		"boss_hit": [{ "kind": "hit", "enemy": "slime_king", "pos": Vector2(100.0, 100.0), "dir": Vector2.RIGHT, "tier": 1 }],
+		"cast": [{ "kind": "cast", "pos": Vector2(100.0, 100.0) }],
+		"burst": [{ "kind": "burst", "pos": Vector2(100.0, 100.0), "radius": 12.0 }],
+		"fed": [{ "kind": "fed", "pos": Config.TORCH.pos }],
+		"took": [{ "kind": "took", "id": "bright" }],
+	}
+	var want := {
+		"kill": [["flash"], 1], "shade": [["flash"], 1], "boss_hit": [["boss_hit"], 0], "cast": [["muzzle"], 0],
+		"burst": [["shock"], 0], "fed": [["fed"], Effects.WISPS.fed[0]], "took": [["took", "took"], Effects.WISPS.took[0]],
+	}
+	for name in told:
+		var w = _night(DARK)
+		var fx = Effects.new(1)
+		fx.step(w)
+		w.events = told[name]
+		fx.step(w)
+		_expect(out, "%s throws its waves and wisps" % name, [fx.waves.map(func(v): return v.kind), fx.wisps.size()], want[name])
+		if name == "took":
+			_expect(out, "a taken upgrade's second ring starts later", fx.waves.map(func(v): return v.age), [1, 1 - Effects.TOOK_AGAIN])
+		if name == "shade":
+			_expect(out, "a shade's wisp is a pale soul", fx.wisps[0].head, Sprites.PALETTE[Effects.DEATHS.smoke.wisp[0]])
+	var many = _night(DARK)
+	var crowd = Effects.new(1)
+	for i in 30:
+		many.events = []
+		for j in 12:
+			many.events.append({ "kind": "kill", "enemy": "slime", "pos": Vector2(50.0 + j * 9.0, 100.0), "dir": Vector2.RIGHT, "tier": 1 })
+		many.events.append({ "kind": "fed", "pos": Config.TORCH.pos })
+		many.events.append({ "kind": "took", "id": "bright" })
+		crowd.step(many)
+		_expect(out, "the waves and wisps stay within their caps", [crowd.waves.size() <= Effects.MAX_WAVES, crowd.wisps.size() <= Effects.MAX_WISPS], [true, true])
+	for r in [1, 2, 5, 9, 16]:
+		var img: Image = Pixels.ring_image(r)
+		var lit := 0
+		var holes := 0
+		for i in 64: # walk round it: every step lands on (or next to) a lit pixel
+			var at: Vector2 = Vector2(r, r) + Vector2.from_angle(TAU * i / 64.0) * r
+			var near := false
+			for d in [Vector2.ZERO, Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+				var p: Vector2i = Vector2i((at + d).round())
+				if p.x >= 0 and p.y >= 0 and p.x < img.get_width() and p.y < img.get_height() and img.get_pixel(p.x, p.y).a > 0.0:
+					near = true
+			holes += 0 if near else 1
+		for y in img.get_height():
+			for x in img.get_width():
+				lit += 1 if img.get_pixel(x, y).a > 0.0 else 0
+				if img.get_pixel(x, y) != img.get_pixel(img.get_width() - 1 - x, y):
+					holes += 1
+		_expect(out, "a ring of %d px is closed, round and only a line" % r, [holes, lit <= roundi(TAU * r) + 8], [0, true])
 	return out
 
 
@@ -6034,4 +6174,254 @@ static func _new_sounds() -> Array:
 	end.phase = "clear"
 	_told(end, ear, [])
 	_expect(out, "the step that ends the journey plays its fanfare and not the game over", [ear.sounds.has("journey"), ear.sounds.has("over")], [true, false])
+	return out
+
+
+
+## Health counted in hp (Config.HEART hp a heart, docs/DECISIONS.md) keeps every outcome the hearts gave. Every hp,
+## blow and heal the tables hold is a whole number of hearts' worth; a tier's and a boss night's hp round up to whole
+## hearts, as the hearts did. So a slime still takes two of the knight's blows and a big slime five (the woodcutter's
+## three), a stronger bat two and a red slime four; the knight falls to the fifth hit, the mage to the third and a
+## knight with the glass charm to the third. A blow is exact: the same blow takes the same hp and draws nothing from
+## the rng (no spread).
+static func _hp_scale() -> Array:
+	var out := []
+	var found := []
+	for table in [["PLAYER", Config.PLAYER], ["CHARACTERS", Config.CHARACTERS], ["SPARK", Config.SPARK], ["BERRY", Config.BERRY],
+			["DAWN", Config.DAWN], ["HARDEN", Config.HARDEN], ["ENEMY_TYPES", Config.ENEMY_TYPES], ["UPGRADES", Config.UPGRADES],
+			["FILLERS", Config.FILLERS], ["FINALE", Config.FINALE], ["GEAR", Config.GEAR]]:
+		_hp_numbers_in(table[1], table[0], HP_KEYS, found)
+	for id in ["vigor", "sweet_berry", "second_wind"]:
+		for row in Config.CAMP[id].levels:
+			found.append(["CAMP.%s.value" % id, row.value])
+	for item in [["knight", "vigil", "value"], ["knight", "bane", "damage"], ["mage", "flare", "value"]]:
+		for row in Config.CAMP_CHARACTERS[item[0]][item[1]].levels:
+			found.append(["CAMP_CHARACTERS.%s.%s.%s" % item, row[item[2]]])
+	_expect(out, "the tables name hp, blows and heals (%d of them)" % found.size(), found.size() > 60, true)
+	_expect(out, "every hp, blow and heal in the tables is a whole number of hearts' worth (Config.HEART)",
+		found.filter(func(f): return typeof(f[1]) != TYPE_INT or f[1] % HEART != 0), [])
+	for kind in Config.ENEMY_TYPES:
+		for tier in ([1] if Config.ENEMY_TYPES[kind].get("boss", false) else [1, 2, 3]):
+			_expect(out, "%s at tier %d has whole hearts' worth of hp" % [kind, tier], Enemy.row(kind, tier).hp % HEART, 0)
+	for k in [0.5, 0.6, 0.7, 1.4, 1.6, 1.5 * 1.3]:
+		for kind in ["slime_king", "shade_lord", "boar_chief", "night_lord"]:
+			var hearts: int = Config.ENEMY_TYPES[kind].hp / HEART
+			_expect(out, "%s at strength %.2f: as many hearts' worth of hp as it had hearts" % [kind, k], Enemy.scaled_hp(Config.ENEMY_TYPES[kind].hp, k), ceili(hearts * k) * HEART)
+	# blows to fell, as with hearts
+	for case in [["knight", "slime", 1, 2], ["knight", "big_slime", 1, 5], ["woodcutter", "big_slime", 1, 3], ["woodcutter", "slime", 1, 1],
+			["knight", "bat", 2, 2], ["knight", "slime", 3, 4], ["knight", "moth", 3, 1], ["knight", "shieldman", 1, 3]]:
+		var w = _night(DARK, [], case[0])
+		var e = _planted(w, case[1], Vector2(60.0, 0.0))
+		e.tier = case[2]
+		e.T = Enemy.row(case[1], case[2])
+		e.hp = e.T.hp
+		var state = w.rng.state()
+		var blows := 0
+		var took := []
+		while not e.dead and blows < 20:
+			var before: int = e.hp
+			w._damage(e, w.stats.damage, e.pos + Vector2(4.0, 0.0), false, 0.0, true)
+			took.append(before - e.hp if not e.dead else w.stats.damage)
+			blows += 1
+		_expect(out, "the %s fells a tier %d %s in %d blows, as with hearts" % [case[0], case[2], case[1], case[3]], blows, case[3])
+		_expect(out, "the %s's blows on a %s are exact and draw nothing from the rng" % [case[0], case[1]], [took.all(func(t): return t == w.stats.damage), w.rng.state()], [true, state])
+	# hits to fall, as with hearts
+	for case in [["knight", {}, 5], ["mage", {}, 3], ["woodcutter", {}, 5], ["knight", { "gear": { "knight": { "glass_charm": 0 } } }, 3]]:
+		var w = World.new(1, case[0], "forest" if case[1].has("gear") else "", case[1])
+		var hits := 0
+		while not w.player.dead and hits < 20:
+			w.player.invuln = 0.0
+			w.player.hurt(w.player.pos + Vector2.RIGHT)
+			hits += 1
+		_expect(out, "the %s%s falls to hit %d, as with hearts" % [case[0], " with the glass charm" if case[1].has("gear") else "", case[2]], hits, case[2])
+	return out
+
+
+## The keys of the tables whose numbers are hp: health, blows, heals, what a hit costs.
+const HP_KEYS := ["hp", "damage", "hurt_hp", "heal", "lit_bonus", "splash_damage", "hp_bonus", "thorns", "prickle", "lit_damage",
+	"guard_damage", "dash_damage", "ember_damage", "vamp_heal", "hp_first", "hp_step", "hp_most", "starve_hp", "tip_damage",
+	"charge_damage", "hurt_more"]
+
+
+## Every number under one of keys in table (dictionaries and arrays, all the way down), as [where, value].
+static func _hp_numbers_in(table, path: String, keys: Array, found: Array) -> void:
+	if typeof(table) == TYPE_DICTIONARY:
+		for k in table:
+			var v = table[k]
+			if keys.has(k) and (typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT):
+				found.append(["%s.%s" % [path, k], v])
+			else:
+				_hp_numbers_in(v, "%s.%s" % [path, k], keys, found)
+	elif typeof(table) == TYPE_ARRAY:
+		for i in table.size():
+			_hp_numbers_in(table[i], "%s[%d]" % [path, i], keys, found)
+
+
+## Plays steps as _play does, showing each to nums: returns [text, kind] of every number that went up on the way.
+static func _shown(w, nums, steps: int, press: String = "") -> Array:
+	var up := []
+	for i in steps:
+		_play(w, 1, press if i == 0 else "")
+		nums.step(w)
+		for n in nums.live:
+			if n.on and n.age == 0:
+				up.append([n.text, n.kind])
+	return up
+
+
+## The numbers that rise off a blow (src/art/numbers.gd): one for each blow the world tells of, saying the hp it took,
+## white for a plain blow and gold, in the bigger digits, for one with a bonus on it (the fire blade in the light, the
+## mage's ember there, a staggered lord); the keeper's own hurt in red with its minus, a heal in green with its plus;
+## several blows at once each have their own, none covering another; nothing for a new run's hp, and nothing at all
+## with the setting off.
+static func _hp_numbers() -> Array:
+	var out := []
+	_expect(out, "the numbers' colours", [Numbers.COLOURS.hit, Numbers.COLOURS.big, Numbers.COLOURS.hurt, Numbers.COLOURS.heal], ["W", "Y", "i", "g"])
+	var w = _night(DARK)
+	var slime = _still(_add(w, "slime", NEAR))
+	var nums = Numbers.new()
+	nums.step(w)
+	var up := _shown(w, nums, SWING + 10, "attack")
+	_expect(out, "a plain blow on a slime: one white number of what it took", [up, slime.hp], [[[str(Config.PLAYER.damage), "hit"]], Config.ENEMY_TYPES.slime.hp - Config.PLAYER.damage])
+	up = _shown(w, nums, SWING + 10, "attack")
+	_expect(out, "the blow that fells it has its number too", [up, slime.dead], [[[str(Config.PLAYER.damage), "hit"]], true])
+	w = _night(LIT, ["fire_blade"])
+	_planted(w, "big_slime", NEAR)
+	nums = Numbers.new()
+	nums.step(w)
+	up = _shown(w, nums, SWING, "attack")
+	_expect(out, "the fire blade in the light: one gold number, the blow and its bonus", up, [[str(Config.PLAYER.damage + Config.UPGRADES.fire_blade.lit_damage), "big"]])
+	w = _night(Vector2(-40.0, 0.0), [], "mage")
+	_planted(w, "big_slime", Vector2(40.0, 0.0))
+	nums = Numbers.new()
+	nums.step(w)
+	var B: Dictionary = World.character_stats("mage").bolt
+	up = _shown(w, nums, 40, "attack")
+	_expect(out, "the mage's ember on an enemy in the light: gold, damage and lit_bonus", up, [[str(B.damage + B.lit_bonus), "big"]])
+	# several at once: one each, none covering another
+	w = _night(DARK)
+	for at in [NEAR, NEAR + Vector2(0.0, -3.0), NEAR + Vector2(1.0, 3.0)]:
+		_planted(w, "big_slime", at)
+	nums = Numbers.new()
+	nums.step(w)
+	var told := 0
+	var shown := 0
+	for i in SWING:
+		_play(w, 1, "attack" if i == 0 else "")
+		told += w.events.filter(func(ev): return ev.kind == "hit" or ev.kind == "kill").size()
+		nums.step(w)
+		shown += nums.live.filter(func(n): return n.on and n.age == 0).size()
+	var rects: Array = nums.live.filter(func(n): return n.on).map(func(n): return nums.rect(n))
+	var covered := false
+	for i in rects.size():
+		for j in range(i + 1, rects.size()):
+			covered = covered or rects[i].intersects(rects[j])
+	_expect(out, "three slimes in one swing: three blows told, three numbers, none covering another", [told, shown, covered], [3, 3, false])
+	# the keeper: hurt in red, healed in green
+	w = _night(DARK)
+	nums = Numbers.new()
+	nums.step(w)
+	_planted(w, "bat", Vector2(4.0, 0.0))
+	up = _shown(w, nums, 1)
+	_expect(out, "the keeper hurt: one red number with its minus", up, [["-%d" % Config.PLAYER.hurt_hp, "hurt"]])
+	w = _night(DARK)
+	w.player.hp = 3 * HEART
+	nums = Numbers.new()
+	nums.step(w)
+	w.berries.append(w.player.pos)
+	up = _shown(w, nums, 1)
+	_expect(out, "a berry eaten: one green number with its plus", up, [["+%d" % Config.BERRY.heal, "heal"]])
+	# a staggered lord takes stagger_mult and says it is a bigger blow
+	var f: Array = _finale()
+	w = f[0]
+	var lord = f[1]
+	w.player.pos = lord.pos + Vector2(0.0, lord.T.radius + 10.0)
+	w.player.face = Vector2.UP
+	lord.stagger(w, 5.0)
+	nums = Numbers.new()
+	nums.step(w)
+	up = _shown(w, nums, SWING, "attack")
+	_expect(out, "a blow on the staggered lord: gold, stagger_mult times the blow", up, [[str(Config.PLAYER.damage * Config.FINALE.stagger_mult), "big"]])
+	# a new run is no hurt nor heal; the setting off shows none
+	nums = Numbers.new()
+	w = _night(DARK)
+	w.player.hp = HEART
+	nums.step(w)
+	var fresh = _night(DARK)
+	_play(fresh, 1)
+	nums.step(fresh)
+	_expect(out, "a new run's full hp is not told as a heal", nums.count(), 0)
+	w = _night(DARK)
+	slime = _still(_add(w, "slime", NEAR))
+	nums = Numbers.new()
+	nums.shown = false
+	nums.step(w)
+	up = _shown(w, nums, SWING, "attack")
+	_expect(out, "with the setting off no number rises, and the struck slime's bar shows all the same", [up, nums.count(), nums.bar_shows(slime)], [[], 0, true])
+	return out
+
+
+## The bar over a struck enemy: none until it is hurt; once hurt, its health's share over its picture, clear of it,
+## as wide as its body (within BAR_WIDTH); gone BAR_STEPS after its last hurt, or when it dies. One blow that fells
+## shows none; a boss has its big bar instead.
+static func _hp_bars() -> Array:
+	var out := []
+	var w = _night(DARK)
+	var slime = _still(_add(w, "slime", NEAR))
+	var nums = Numbers.new()
+	nums.step(w)
+	_play(w, 3)
+	nums.step(w)
+	_expect(out, "an unhurt slime has no bar", nums.bar_shows(slime), false)
+	_shown(w, nums, SWING + 10, "attack")
+	var r: Rect2 = nums.bar_rect(slime)
+	_expect(out, "struck once, it has a bar", nums.bar_shows(slime), true)
+	_expect(out, "the bar is as wide as its body and clear above its picture", [r.size.x, r.end.y + 1.0 <= slime.pos.y - nums.top("slime")],
+		[clampf(roundf(slime.T.radius * 2.0), Numbers.BAR_WIDTH[0], Numbers.BAR_WIDTH[1]), true])
+	_shown(w, nums, Numbers.BAR_STEPS - SWING - 12)
+	_expect(out, "it still shows a little before BAR_STEPS", nums.bar_shows(slime), true)
+	_shown(w, nums, SWING + 4)
+	_expect(out, "BAR_STEPS after its last hurt the bar is gone", nums.bar_shows(slime), false)
+	_shown(w, nums, SWING + 10, "attack")
+	_expect(out, "its death takes the bar too", [slime.dead, nums.bar_shows(slime)], [true, false])
+	w = _night(DARK)
+	var bat = _planted(w, "bat", NEAR)
+	nums = Numbers.new()
+	nums.step(w)
+	var ever := false
+	for i in SWING + 10:
+		_shown(w, nums, 1, "attack" if i == 0 else "")
+		ever = ever or nums.bar_shows(bat)
+	_expect(out, "a bat one blow fells never shows a bar", [bat.dead, ever], [true, false])
+	w = _night(DARK)
+	var king = _planted(w, "slime_king", Vector2(22.0, 0.0))
+	nums = Numbers.new()
+	nums.step(w)
+	_shown(w, nums, SWING + 10, "attack")
+	_expect(out, "a struck boss has its big bar, not a small one", [king.hp < king.full_hp, nums.bar_shows(king)], [true, false])
+	return out
+
+
+## At most Numbers.MOST numbers are up at once, however many blows land: a new one takes the oldest's place, so the
+## newest always shows. The health bar's notches, a heart's worth apart, never crowd closer than HP_NOTCH.
+static func _hp_cap() -> Array:
+	var out := []
+	var nums = Numbers.new()
+	for i in Numbers.MOST * 2 + 3:
+		nums.add(Vector2(100.0 + i * 20.0, 100.0), str(i), "hit")
+	_expect(out, "%d numbers put up: %d show" % [Numbers.MOST * 2 + 3, Numbers.MOST], nums.count(), Numbers.MOST)
+	_expect(out, "the newest are the ones that show", nums.live.filter(func(n): return n.on).map(func(n): return int(n.text)).all(func(t): return t >= Numbers.MOST + 3), true)
+	var w = _night(DARK)
+	nums = Numbers.new()
+	nums.step(w)
+	_play(w, 1)
+	for i in 50:
+		w.events.append({ "kind": "hit", "pos": w.player.pos + Vector2(i * 7.0, 0.0), "dir": Vector2.RIGHT, "enemy": "slime", "tier": 1, "dmg": HEART, "big": false })
+	nums.step(w)
+	_expect(out, "fifty blows in one step: %d numbers" % Numbers.MOST, nums.count(), Numbers.MOST)
+	var many: Array = Painter.hp_notches(17 * HEART)
+	var apart := true
+	for i in range(1, many.size()):
+		apart = apart and many[i] - many[i - 1] >= Painter.HP_NOTCH - 1.0
+	_expect(out, "the health bar's notches: one each heart's worth at 100 hp; fewer, never crowded, at 340", [Painter.hp_notches(Config.PLAYER.hp), many.size() < 16, apart], [[27.0, 39.0, 51.0, 63.0], true, true])
 	return out

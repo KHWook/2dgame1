@@ -1,8 +1,9 @@
 ## How hard the last step hit: a short hold of the whole game when the keeper's own blow lands, on a kill or when
-## the keeper is hurt (hit-stop), a slowed moment after a boss falls, a shake of the field for the few big events
-## only, a pixel's kick of the view with the knight's and the mage's blows, the run of kills told as a combo, the red
-## edge of danger and the white of a boss's fall, and which sounds to play (src/audio/sfx.gd) and how high. It reads
-## world.events, and the keeper's health, swing and upgrades, which no event tells.
+## the keeper is hurt (hit-stop), a slowed moment after a boss falls, a small shake of the field for a boss's fall
+## and the slime king's landing only (no blow moves the view: the keeper's body and weapon carry a blow,
+## src/art/motion.gd), the run of kills told as a combo, the red edge of danger and the white of a boss's fall, and
+## which sounds to play (src/audio/sfx.gd) and how high. It reads world.events, and the keeper's health, swing and
+## upgrades, which no event tells.
 ## View only (D4): it reads the world and never writes to it. main.gd asks gate() every physics frame whether to step
 ## the world, and does not step it while it is held, the way it waits for the demo bot to read an offer: the world
 ## never knows, so a held step is the same step a moment later, with the same input (what was pressed while it was
@@ -33,17 +34,18 @@ const BUDGET := { "most": 6.0, "refill": 6.0 }
 ## After a boss's hold, the game runs at half speed for this many frames (a step every other frame): a moment to see
 ## it fall. The effects run on steps, so they slow with it.
 const SLOW := { "boss_kill": 36 }
-## How far the field shakes (pixels, at its start) and for how long (frames). Whole pixels only, at 480x270. Only big
-## events shake it: the slime king coming down, a boss falling, and a blow of the keeper's that kills MULTI or more
-## at once. A blow, a kill and a hurt never do (players found the screen wobbling on every chop too much: the weight
-## is in the hit-stop, the struck enemy's flash and squash, and the chips and dust). Each kind shakes again only after
-## SHAKE_APART frames.
-const SHAKE := { "boss_kill": [3.0, 24], "landed": [2.0, 16], "multi": [1.0, 6] }
-const SHAKE_APART := { "boss_kill": 60, "landed": 90, "multi": 90 }
-const MULTI := 3
-## The kick: the view jumps this many pixels toward the blow for this many frames as the knight's blade strikes and
-## as the mage casts. Not a shake (one jolt one way), and not the woodcutter's: its weight is the hold and the dust.
-const KICK := { "knight": [1.0, 4], "mage": [1.0, 4] }
+## How far the field shakes (pixels, at its start) and for how long (frames). Whole pixels only, at 480x270. Only a
+## boss falling and the slime king coming down shake it, and a little: players found the field wobbling on every chop
+## too much, and later the view's kick on every blow and cast and the shake on three kills at once still too much.
+## The weight of a blow is in the hit-stop, the keeper's own body (src/art/motion.gd), the struck enemy's flash and
+## squash, and the sparks; three kills at once throw a ring of light instead (src/art/effects.gd's crush). Each kind
+## shakes again only after SHAKE_APART frames. tools/checks.gd (J1) holds every row to SHAKE_KINDS, SHAKE_MOST pixels
+## and SHAKE_LONGEST frames.
+const SHAKE := { "boss_kill": [2.0, 18], "landed": [1.0, 12] }
+const SHAKE_APART := { "boss_kill": 60, "landed": 90 }
+const SHAKE_KINDS := ["boss_kill", "landed"] # the only things that may shake the field: none comes every few seconds
+const SHAKE_MOST := 2.0
+const SHAKE_LONGEST := 20
 ## The run of kills: one after another, each within COMBO_STEPS simulation steps (1.2 s) of the last. Shown from
 ## COMBO_SHOWN kills on (src/ui.gd); each kill of the run sounds COMBO_PITCH higher than the last, at most
 ## COMBO_PITCH_MOST steps up.
@@ -52,9 +54,9 @@ const COMBO_SHOWN := 3
 const COMBO_PITCH := 0.03
 const COMBO_PITCH_MOST := 8
 const COMBO_SOUNDS := ["kill", "squelch"]
-## The red edge of the screen: it pulses while the keeper has LOW_HP hearts or fewer (PULSE: [least, most alpha,
+## The red edge of the screen: it pulses while the keeper has LOW_HP hp or fewer (PULSE: [least, most alpha,
 ## frames per beat]), and flashes for HURT_FLASH frames (from HURT_MOST) when they are hurt.
-const LOW_HP := 1
+const LOW_HP := 20
 const PULSE := [0.18, 0.42, 66]
 const HURT_FLASH := 24
 const HURT_MOST := 0.6 # how solid the hurt's red edge is as it strikes
@@ -89,9 +91,7 @@ var shake_size := 0.0
 var shake_left := 0
 var shake_frames := 1
 var since_shake := {} # SHAKE kind -> frames since it last shook
-var kick := Vector2.ZERO # where the kick has the field, while kick_left runs
-var kick_left := 0
-var offset := Vector2.ZERO # where the field is drawn, against the HUD which stays put: the shake plus the kick
+var offset := Vector2.ZERO # where the field is drawn, against the HUD which stays put: the shake
 var sounds: Array = [] # what the last step sounded like, each once: names of src/audio/sfx.gd's SOUNDS
 var pitches := {} # sound -> how high it plays for the last step, for those that are not at 1 (COMBO_SOUNDS)
 var stings: Array = [] # the music's sting for the last step, if any (src/audio/music.gd's STINGS): a dawn's, or the win's in its place
@@ -106,7 +106,6 @@ var last_hp := 0
 var low_hp := false # the keeper is down to LOW_HP, at night
 var swinging := false
 var swing_stopped := false # this swing's blow has already held the game
-var last_attack_t := -1.0
 var last_held := 0 # logs in hand
 var last_dash := 0.0
 var last_phase := ""
@@ -129,7 +128,6 @@ func _init(seed_value: int) -> void:
 func seen(w, low := false) -> void:
 	last_hp = w.player.hp
 	swinging = w.player.attack_t >= 0.0
-	last_attack_t = w.player.attack_t
 	last_held = w.player.held
 	last_dash = w.player.dash_t
 	last_phase = w.phase
@@ -171,9 +169,6 @@ func step(w, low := false) -> void:
 		swing_stopped = false
 		if SWING.has(w.character):
 			_sound(SWING[w.character])
-	var hit_at: float = w.stat("attack_hit_at")
-	if KICK.has(w.character) and w.character != "mage" and p.attack_t >= hit_at and last_attack_t < hit_at and not p.dead:
-		_kick(w)
 	if p.hp < last_hp:
 		_sound("hurt")
 		stop = maxi(stop, STOP.hurt)
@@ -200,7 +195,6 @@ func step(w, low := false) -> void:
 	if charging > last_charging:
 		_sound("rush")
 	var burst: bool = w.events.any(func(ev): return ev.kind == "burst")
-	var own_kills := 0
 	combo_left -= 1
 	if combo_left < 0: # COMBO_STEPS steps went by with no kill: the run is over
 		combo = 0
@@ -208,9 +202,6 @@ func step(w, low := false) -> void:
 		if EVENT_SOUNDS.has(ev.kind):
 			_sound(EVENT_SOUNDS[ev.kind])
 		match ev.kind:
-			"cast":
-				if KICK.has(w.character):
-					_kick(w)
 			"burst":
 				if not swing_stopped and STOP_HIT.has(w.character):
 					budgeted = maxi(budgeted, STOP_HIT[w.character])
@@ -227,7 +218,6 @@ func step(w, low := false) -> void:
 				combo_grew = true
 				var mine: bool = burst or (ev.has("dir") and Effects.blow(w, ev))
 				if mine:
-					own_kills += 1
 					if not swing_stopped:
 						budgeted = maxi(budgeted, STOP_HIT.get(w.character, 0))
 						swing_stopped = true
@@ -251,8 +241,6 @@ func step(w, low := false) -> void:
 			"landed":
 				stop = maxi(stop, STOP.landed)
 				_shake("landed")
-	if own_kills >= MULTI:
-		_shake("multi")
 	if combo >= 2:
 		var up := COMBO_PITCH * mini(combo - 1, COMBO_PITCH_MOST)
 		for name in COMBO_SOUNDS:
@@ -266,8 +254,8 @@ func step(w, low := false) -> void:
 	seen(w, low)
 
 
-## Call once every physics frame, held or not (gate() does): the shake, the kick and the red edge run on while the
-## world holds still.
+## Call once every physics frame, held or not (gate() does): the shake and the red edge run on while the world holds
+## still.
 func frame() -> void:
 	frames += 1
 	hold = maxi(0, hold - 1)
@@ -282,11 +270,8 @@ func frame() -> void:
 		beat = lerpf(PULSE[0], PULSE[1], 0.5 - 0.5 * cos(TAU * frames / PULSE[2]))
 	var hurt := float(hurt_flash) / HURT_FLASH
 	danger = maxf(beat, HURT_MOST * hurt * hurt)
-	kick_left = maxi(0, kick_left - 1)
-	if kick_left <= 0:
-		kick = Vector2.ZERO
 	if shake_left <= 0:
-		offset = kick
+		offset = Vector2.ZERO
 		return
 	if shake_left % SHAKE_EVERY == 0:
 		var a := roundf(shake_size * shake_left / shake_frames)
@@ -294,7 +279,6 @@ func frame() -> void:
 	shake_left -= 1
 	if shake_left <= 0:
 		offset = Vector2.ZERO
-	offset += kick
 
 
 ## How solid the white of a boss's fall is this frame, 0 to 1.
@@ -310,12 +294,6 @@ static func _charging(w) -> int:
 func _sound(name: String) -> void:
 	if not sounds.has(name):
 		sounds.append(name)
-
-
-func _kick(w) -> void:
-	var k: Array = KICK[w.character]
-	kick = (w.player.face.normalized() * k[0]).round()
-	kick_left = k[1]
 
 
 func _shake(kind: String) -> void:

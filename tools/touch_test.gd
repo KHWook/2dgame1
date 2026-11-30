@@ -46,6 +46,7 @@ static func run() -> Array:
 	out.append_array(_let_go())
 	out.append_array(_end_boxes())
 	out.append_array(_music_button())
+	out.append_array(_numbers_button())
 	out.append_array(GearTest.screens()) # the equipment screen and the chests (tools/gear_test.gd)
 	return out
 
@@ -395,6 +396,39 @@ static func _music_button() -> Array:
 		out.append("the note button is off the screen or where the thumbs play: %s" % Touch.MUSIC)
 	if Main.MUSIC_KEY != KEY_M or Main.KEYS.has(KEY_M) or Chooser.LONG_KEY == KEY_M or Winbox.GO_KEYS.has(KEY_M) or Winbox.NEW_KEYS.has(KEY_M):
 		out.append("M is not the music's key alone")
+	t.free()
+	return out
+
+
+## The "20" button turns the blows' numbers on and off (as N does), only while paused: while playing the spot is the
+## field's (a tap there swings, as anywhere on the right), and it answers nowhere else. It is on the screen, apart
+## from the note button.
+static func _numbers_button() -> Array:
+	var out := []
+	var t = _fresh()
+	var count := { "numbers": 0, "music": 0, "pause": 0, "help": 0 }
+	t.numbers_pressed.connect(func(): count.numbers += 1)
+	t.music_pressed.connect(func(): count.music += 1)
+	t.pause_pressed.connect(func(): count.pause += 1)
+	t.help_pressed.connect(func(): count.help += 1)
+	t.mode = "paused"
+	_touch(t, 0, Touch.NUMBERS + Vector2(0.0, Touch.NUMBERS_REACH - 1.0))
+	_touch(t, 0, Touch.NUMBERS, false)
+	if count != { "numbers": 1, "music": 0, "pause": 0, "help": 0 }:
+		out.append("a tap on the numbers button while paused is not the numbers' toggle alone: %s" % [count])
+	for mode in ["play", "pick", "ended", "won", "off"]:
+		t.mode = mode
+		t.frame(Touch.REST)
+		_touch(t, 0, Touch.NUMBERS)
+		_touch(t, 0, Touch.NUMBERS, false)
+	if count.numbers != 1:
+		out.append("the numbers button answers where it is not drawn (playing, the cards, an ending, the win, the start screen)")
+	if Touch.NUMBERS.distance_to(Touch.MUSIC) < Touch.NUMBERS_REACH + Touch.MUSIC_REACH:
+		out.append("the numbers button and the note button both answer one tap")
+	if not Rect2(Vector2.ZERO, Touch.VIEW).grow(-Touch.EDGE + 5.0).has_point(Touch.NUMBERS) or Touch.NUMBERS.y > Touch.STICK_TOP:
+		out.append("the numbers button is off the screen or where the thumbs play: %s" % Touch.NUMBERS)
+	if Main.NUMBERS_KEY != KEY_N or Main.KEYS.has(KEY_N) or Main.NUMBERS_KEY == Main.MUSIC_KEY or Chooser.LONG_KEY == KEY_N or Winbox.GO_KEYS.has(KEY_N) or Winbox.NEW_KEYS.has(KEY_N):
+		out.append("N is not the numbers' key alone")
 	t.free()
 	return out
 
