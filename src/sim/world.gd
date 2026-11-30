@@ -486,8 +486,8 @@ func lit_for_keeper(p: Vector2, r: float) -> bool:
 	return in_light(p) or lamp_lit(p, r)
 ## What blocks the way (walls): where something of radius r heading from from to to goes next (never round past the
 ## field's edge), and a body put back outside every wall (src/sim/realm.gd).
-func detour(from: Vector2, to: Vector2, r: float) -> Vector2:
-	return Realm.detour(walls, from, to, r, field)
+func detour(from: Vector2, to: Vector2, r: float, thorough := false) -> Vector2:
+	return Realm.detour(walls, from, to, r, field, thorough)
 
 
 ## The walls an arrow breaks on: all but the low ones (Config.TERRAIN.low: water, a fissure), which it flies over.
@@ -1418,7 +1418,7 @@ func _spawns() -> void:
 				enemies.append(Enemy.new(s.kind, _beside(s.from, i), tier))
 		events.append({ "kind": "pack", "enemy": s.kind, "pos": s.from, "count": s.size })
 	if time >= next_wood:
-		next_wood = time + Config.WOOD.every * minf(1.0, Config.WOOD.pace / burn()) * mod("wood_mult", 1.0)
+		next_wood = time + Config.WOOD.every * minf(1.0, Config.WOOD.pace / burn()) * mod("wood_mult", 1.0) * R.get("wood_mult", 1.0) # a region whose ground slows the hauling grows wood sooner
 		if logs.size() < Config.WOOD.max_on_ground + mod("wood_extra", 0):
 			var spot = _free_spot(Config.WOOD.keep_away, grove if grove != null and rng.chance(Config.TERRAIN.grove_share) else null) # the forest's edge grows most of the wood
 			if spot != null and camp_level(meta, "near_wood") > 0: # the camp's near wood: pulled toward the torch

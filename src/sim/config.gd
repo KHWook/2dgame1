@@ -461,7 +461,9 @@ const ATTACK_TIMES := ["attack_time", "attack_hit_at", "attack_hit_until"]
 ## the run's own order (World.boss_order); a region has bosses only on these nights),
 ## clear_shards (Ember shards for clearing it, SHARDS). Optional: nights_table (its own NIGHTS rows, one per night; the
 ## endless table otherwise), light_mult (the torch's light radius in its fog), bog (mud patches, below), summon (boss
-## kind -> the kind it calls there instead of its own), look (how src/art/painter.gd paints its ground).
+## kind -> the kind it calls there instead of its own), look (how src/art/painter.gd paints its ground), wood_mult
+## (the seconds between logs multiplied: its layouts' obstacles slow the hauling, src/sim/terrain.gd), climb (the heart:
+## a climb up the castle road, Config.CLIMB).
 ## A region is cleared on its last night: at dawn with every boss of that night dead. Until they are, dawn waits.
 ## bog: count patches of mud, round, each of a radius from radius[0] to radius[1], laid from the run's seed at least
 ## keep_away pixels (edge) from the torch, apart pixels from each other and inside the field (tries spots each); the
@@ -496,12 +498,12 @@ const REGIONS := {
 	"forest": {
 		"name": "어두운 숲", "nights": 5, "text": "늘 지키던 숲. 셋째 밤과 다섯째 밤에 보스가 온다", "after": "",
 		"bosses": { 3: { "turn": 0, "strength": 0.6 }, 5: { "turn": 1, "strength": 1.0 } },
-		"clear_shards": 60,
+		"clear_shards": 60, "wood_mult": 0.88,
 	},
 	"swamp": {
 		"name": "안개 늪", "nights": 6, "text": "안개에 빛이 좁고 진흙이 발을 잡는다. 독 슬라임이 산다", "after": "forest",
 		"bosses": { 3: { "kinds": ["shade_lord"], "strength": 0.5 }, 6: { "kinds": ["slime_king"], "strength": 2.4 } },
-		"clear_shards": 100, "nights_table": SWAMP_NIGHTS, "light_mult": 0.82, "look": "swamp",
+		"clear_shards": 100, "nights_table": SWAMP_NIGHTS, "light_mult": 0.82, "look": "swamp", "wood_mult": 0.92,
 		"summon": { "slime_king": "poison_slime" },
 		"bog": { "count": 6, "radius": [13.0, 22.0], "keep_away": 34.0, "apart": 6.0, "tries": 20, "slow": 0.6, "enemy_slow": 0.7 },
 	},
@@ -687,7 +689,7 @@ const RUBBLE := { "around": 4.0, "there": 3.0, "skin": 0.5 }
 ## scatter (kind -> count, each placed keep_away from the torch, apart from the rest, edge in from the field),
 ## grove_scatter (the same, inside the grove).
 const TERRAIN := {
-	"grove_share": 0.6, "keep_away": 46.0, "apart": 26.0, "edge": 14.0, "tries": 30, "start": Vector2(0.0, 30.0),
+	"grove_share": 0.5, "keep_away": 46.0, "apart": 26.0, "edge": 14.0, "tries": 30, "start": Vector2(0.0, 30.0),
 	"kinds": {
 		"log": { "size": Vector2(38.0, 8.0), "turn": true },
 		"bush": { "size": Vector2(16.0, 10.0) },
@@ -703,7 +705,7 @@ const TERRAIN := {
 		"forest": [
 			{ "id": "glade", "torch": Vector2(240.0, 135.0), "jitter": Vector2(16.0, 10.0),
 				"scatter": { "log": 3, "bush": 4, "rock": 2 } },
-			{ "id": "edge", "torch": Vector2(245.0, 138.0), "jitter": Vector2(12.0, 10.0), "grove": Rect2(352.0, 8.0, 120.0, 254.0),
+			{ "id": "edge", "torch": Vector2(272.0, 138.0), "jitter": Vector2(10.0, 10.0), "grove": Rect2(350.0, 8.0, 122.0, 254.0),
 				"grove_scatter": { "bush": 5, "rock": 1 }, "scatter": { "log": 2, "bush": 2, "rock": 1 } },
 			{ "id": "ridge", "torch": Vector2(205.0, 135.0), "jitter": Vector2(12.0, 12.0),
 				"line": { "x": 352.0, "kind": "ridge", "width": 14.0, "gaps": 3, "gap": 34.0, "sway": 10.0, "near_side": true },

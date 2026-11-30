@@ -144,7 +144,7 @@ func frame(w) -> InputFrame:
 	if shooter and not p.carrying and foe != null and p.pos.distance_to(foe.pos) < SHOOT_FROM:
 		f.pressed["attack"] = true # a shooter shoots on its way, whatever it is doing (never while carrying: that drops the logs)
 	if not w.walls.is_empty(): # what blocks the way: round it, to where its body can stand (a log dropped by a wall is in reach from there)
-		goal = w.detour(p.pos, w.push_out(goal, Config.PLAYER.radius + WALL_CLEAR), Config.PLAYER.radius)
+		goal = w.detour(p.pos, w.push_out(goal, Config.PLAYER.radius + WALL_CLEAR), Config.PLAYER.radius, true)
 	var d: Vector2 = goal - p.pos
 	var clear: bool = foe == null or p.pos.distance_to(foe.pos) > FIGHT_RANGE * 2.0
 	if w.dash_every() > 0.0 and clear and d.length() > DASH_FROM:

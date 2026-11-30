@@ -74,8 +74,9 @@ static func crosses(r: Rect2, a: Vector2, b: Vector2) -> bool:
 
 ## Where something of radius r walking from from to to heads next: to itself when no wall stands in the way, else a
 ## corner of the first wall in the way (its body and RUBBLE.around past it) that it can walk to straight and does not
-## stand on already, the one that makes the shorter way (one with the wall still between it and to counts as long).
-static func detour(walls: Array, from: Vector2, to: Vector2, r: float, bounds := Rect2()) -> Vector2:
+## stand on already, the one that makes the shorter way (one with the wall still between it and to counts as long;
+## thorough, as the bot asks, one with another wall on the way to it as well). Never a corner past bounds (the field).
+static func detour(walls: Array, from: Vector2, to: Vector2, r: float, bounds := Rect2(), thorough := false) -> Vector2:
 	var best = null
 	var best_t := INF
 	for wall in walls:
@@ -101,6 +102,11 @@ static func detour(walls: Array, from: Vector2, to: Vector2, r: float, bounds :=
 		var l: float = from.distance_to(c) + c.distance_to(to)
 		if crosses(inner, c, to):
 			l += Config.FIELD.size.length() # from there the wall is still in the way: a corner further round is better
+		if thorough: # the bot: a corner another wall stands in front of is long too (walkers do not look that far)
+			for o in walls:
+				if o != best and crosses(o.grow(r + Config.RUBBLE.skin), from, c):
+					l += Config.FIELD.size.length()
+					break
 		if l < length:
 			length = l
 			pick = c
