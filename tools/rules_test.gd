@@ -2624,6 +2624,19 @@ static func _bog() -> Array:
 				if inside != painted:
 					wrong += 1
 	_expect(out, "every pixel of mud painted is a pixel of mud, and no more", wrong, 0)
+	var rim_out := 0
+	var rim_on := 0
+	for g in a.bogs:
+		var rim: Image = Painter.disc_image(g, Painter.BOG_RIM)
+		var at: Vector2i = Painter.disc_rect(g).position
+		for y in rim.get_height():
+			for x in rim.get_width():
+				if rim.get_pixel(x, y).a > 0.0:
+					rim_on += 1
+					var d: float = Vector2(at.x + x + 0.5, at.y + y + 0.5).distance_to(g.pos)
+					if d >= g.radius or d < g.radius - 1.5:
+						rim_out += 1
+	_expect(out, "the rim seen in the dark is the mud's last pixel and a half, inside it", [rim_on > 0, rim_out], [true, 0])
 	# the keeper at the edge, inside and out
 	var g: Dictionary = a.bogs[0]
 	var out_dir := Vector2.ZERO

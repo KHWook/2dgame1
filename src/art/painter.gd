@@ -50,6 +50,9 @@ const LOOKS := {
 const FOG := { "colour": Color("#c8d6c4"), "alpha": 0.06, "layers": [[1.0, 3], [0.7, 2], [0.4, 2]],
 	"puffs": [[40.0, 60.0, 90.0, 3.0], [300.0, 40.0, 120.0, 2.0], [180.0, 150.0, 110.0, -2.5], [420.0, 200.0, 90.0, 3.5],
 		[90.0, 230.0, 130.0, -2.0], [250.0, 110.0, 70.0, 4.0]] }
+## A bog's rim also shows out in the dark, faintly, on the layer the night does not shade: the mud slows you there too.
+const BOG_RIM := { "fill": ".", "edge": ".", "rim": "~", "speck": ".", "edge_width": 0.0, "specks": 0 }
+const BOG_RIM_ALPHA := 0.22
 const PUDDLE := { "fill": "P", "edge": "p", "rim": "q", "speck": "g", "edge_width": 2.0, "specks": 8 } # a poison puddle (disc_image)
 const PUDDLE_FADE := 1.0 # seconds before it dries that it fades out
 const POISON_BUBBLE := "g" # the bubbles that rise off a poisoned keeper
@@ -318,7 +321,7 @@ var clearing: Texture2D
 var look: Dictionary = LOOKS.forest # how this place's ground looks (set_look)
 var _seed := 1
 var _bogs_for := "" # the bogs the textures below were made for
-var _bog_textures: Array = [] # [texture, top-left] for each of the world's bogs
+var _bog_textures: Array = [] # [texture, rim texture, top-left] for each of the world's bogs
 var _puddle_textures := {} # a puddle's place and size -> its picture
 var hedges := {} # side -> texture: the treetops along each screen edge
 var shake := Vector2.ZERO # set by main.gd: how far the field is drawn off its place right now (src/art/juice.gd)
@@ -505,6 +508,7 @@ func paint(c: CanvasItem, w) -> void:
 
 func paint_overlay(c: CanvasItem, w) -> void:
 	_crowd(w)
+	_bog_rims(c, w)
 	c.draw_set_transform(shake) # what glows in the field shakes with it (main.gd moves the field); the HUD does not
 	_telegraphs(c, w)
 	effects.paint(c)
@@ -1543,9 +1547,18 @@ func _bogs(c: CanvasItem, w) -> void:
 		_bogs_for = key
 		_bog_textures = []
 		for b in w.bogs:
-			_bog_textures.append([ImageTexture.create_from_image(disc_image(b, look.get("bog", LOOKS.swamp.bog))), Vector2(disc_rect(b).position)])
+			_bog_textures.append([ImageTexture.create_from_image(disc_image(b, look.get("bog", LOOKS.swamp.bog))),
+				ImageTexture.create_from_image(disc_image(b, BOG_RIM)), Vector2(disc_rect(b).position)])
 	for t in _bog_textures:
-		c.draw_texture(t[0], t[1])
+		c.draw_texture(t[0], t[2])
+
+
+## The bogs' faint rims over the night (paint_overlay), so the mud can be seen coming in the dark.
+func _bog_rims(c: CanvasItem, w) -> void:
+	if w.bogs.is_empty() or _bogs_for != str(w.bogs):
+		return
+	for t in _bog_textures:
+		c.draw_texture(t[1], t[2] + shake, Color(1.0, 1.0, 1.0, BOG_RIM_ALPHA * (1.0 - daylight(w))))
 
 
 ## Poison puddles, each at exactly its size, fading out in its last PUDDLE_FADE seconds.
