@@ -29,6 +29,7 @@ const Foes := preload("res://src/sim/foes.gd")
 const Climb := preload("res://src/sim/climb.gd")
 const TerrainTest := preload("res://tools/terrain_test.gd")
 const BossPainter := preload("res://src/art/boss_painter.gd")
+const ArtTest := preload("res://tools/art_test.gd")
 const Sfx := preload("res://src/audio/sfx.gd")
 const Numbers := preload("res://src/art/numbers.gd")
 
@@ -141,6 +142,7 @@ static func run() -> Array:
 	out.append_array(_hp_bars())
 	out.append_array(_hp_cap())
 	out.append_array(GearTest.rules()) # the equipment's scenes, in a file of their own
+	out.append_array(ArtTest.run()) # how telegraphs and tiers are drawn, in a file of their own
 	return out
 
 
@@ -1934,7 +1936,7 @@ static func _tier_looks() -> Array:
 				var key: String = grid[y][x]
 				if a.get_pixel(x, y).a != b.get_pixel(x, y).a:
 					wrong += 1
-				elif Sprites.TIER_KEEP.has(key):
+				elif Sprites.TIER_KEEP.has(key) and not Sprites.tier_colours(name).has(key): # a tier may name white: its eyes' glint
 					kept += 0 if a.get_pixel(x, y) == b.get_pixel(x, y) else 1
 				elif a.get_pixel(x, y) != b.get_pixel(x, y) or key in ["e", "i", "l"]: # eyes may keep their colour
 					changed += 1

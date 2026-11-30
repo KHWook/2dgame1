@@ -35,16 +35,16 @@ const ENEMIES := {
 	"boar": { "steps": 7, "turns": true, "bits": ["%", "&", "S"], "in_dark": ["i", "i"] },
 	"moth": { "steps": 4, "anchor": Vector2(8.0, 9.0), "shadow": "shadow_small", "shadow_at": Vector2(-4.0, 5.0), "flies": true, "bits": ["w", "c", "d"], "in_dark": ["w", "f"], "death": "smoke" },
 	"spitter": { "steps": 16, "bits": ["C", "D", "y"], "in_dark": ["e", "e"] },
-	"drummer": { "steps": 15, "anchor": Vector2(8.0, 11.0), "bits": ["F", "O", "w"], "in_dark": ["w", "y"] },
+	"drummer": { "steps": 15, "anchor": Vector2(8.0, 11.0), "bits": ["C", "O", "w"], "in_dark": ["w", "y"] },
 	"boar_chief": { "steps": 7, "turns": true, "anchor": Vector2(12.0, 12.0), "shadow": "shadow_big", "shadow_at": Vector2(-10.0, 4.0), "bits": ["%", "&", "W"], "in_dark": ["i", "i"] },
 	"poison_slime": { "steps": 16, "bits": ["p", "P", "g"], "in_dark": ["W", "g"], "death": "goo" },
 	"slime_king": { "steps": 20, "anchor": Vector2(16.0, 17.0), "shadow": "shadow_huge", "shadow_at": Vector2(-14.0, 5.0), "bits": ["h", "g", "Y"], "in_dark": ["W", "h"], "death": "goo" },
 	"shade_lord": { "steps": 16, "anchor": Vector2(12.0, 14.0), "shadow": "shadow_big", "shadow_at": Vector2(-10.0, 6.0), "bits": ["7", "8", "Y"], "glow": "shade_lord_eyes", "death": "smoke" },
 	"shade_decoy": { "steps": 16, "anchor": Vector2(12.0, 14.0), "shadow": "shadow_big", "shadow_at": Vector2(-10.0, 6.0), "bits": ["7", "8", "9"], "glow": "shade_decoy_eyes", "death": "smoke" },
 	"archer": { "steps": 14, "bits": ["w", "d", "c"], "in_dark": ["i", "i"], "death": "chunks" },
-	"shieldman": { "steps": 12, "bits": ["a", "A", "r"], "in_dark": ["e", "Y"], "death": "chunks" },
+	"shieldman": { "steps": 12, "bits": ["a", "A", "G"], "in_dark": ["e", "Y"], "death": "chunks" },
 	"gargoyle": { "steps": 9, "bits": ["t", "T", "z"], "in_dark": ["e", "e"], "death": "chunks" },
-	"leech": { "steps": 6, "anchor": Vector2(7.0, 11.0), "shadow": "shadow_small", "shadow_at": Vector2(-4.0, 3.0), "flies": true, "turns": true, "bits": ["i", "I", "0"], "in_dark": ["Y", "Y"], "death": "goo" },
+	"leech": { "steps": 6, "anchor": Vector2(7.0, 11.0), "shadow": "shadow_small", "shadow_at": Vector2(-4.0, 3.0), "flies": true, "turns": true, "bits": ["Q", "V", "0"], "in_dark": ["Y", "Y"], "death": "goo" },
 	"night_lord": { "steps": 18, "anchor": Vector2(20.0, 33.0), "shadow": "shadow_giant", "shadow_at": Vector2(-16.0, -1.0), "bits": ["8", "7", "x"], "glow": "night_lord_glow", "death": "smoke" },
 }
 ## What a boss's decoys (its row's split) look like: a look above, drawn as <look>_a and <look>_b. The shade lord's
@@ -76,22 +76,23 @@ const HINTS := {
 }
 
 ## The stronger tiers of each regular kind (Config.TIERS, coloured by TIERS in src/art/sprites.gd): their names,
-## from tier 2, and what the first sighting of one says about it (TIER_HINTS, one per tier from 2).
+## from tier 2, and what the first sighting of one says about it (TIER_HINTS, one per tier from 2). The names say
+## the tier's colour, the same word on every kind: tier 2 is amber (주황), tier 3 red.
 const TIER_NAMES := {
 	"slime": ["주황 슬라임", "빨간 슬라임"],
-	"bat": ["황금 박쥐", "붉은 박쥐"],
-	"shade": ["청록 그림자", "붉은 그림자"],
+	"bat": ["주황 박쥐", "붉은 박쥐"],
+	"shade": ["주황 그림자", "붉은 그림자"],
 	"big_slime": ["큰 주황 슬라임", "큰 빨간 슬라임"],
-	"thief": ["잿빛 도둑 비버", "붉은 도둑 비버"],
-	"boar": ["잿빛 멧돼지", "붉은 멧돼지"],
-	"moth": ["노란 불나방", "붉은 불나방"],
-	"spitter": ["보랏빛 독 두꺼비", "붉은 독 두꺼비"],
-	"drummer": ["푸른 북 도깨비", "붉은 북 도깨비"],
-	"poison_slime": ["누런 독 슬라임", "붉은 독 슬라임"],
-	"archer": ["누런 해골 궁수", "붉은 해골 궁수"],
-	"shieldman": ["황금 투구 방패병", "붉은 방패병"],
-	"gargoyle": ["이끼 낀 돌 석상", "붉은 돌 석상"],
-	"leech": ["보랏빛 거머리", "붉은 거머리"],
+	"thief": ["주황 도둑 비버", "붉은 도둑 비버"],
+	"boar": ["주황 멧돼지", "붉은 멧돼지"],
+	"moth": ["주황 불나방", "붉은 불나방"],
+	"spitter": ["주황 독 두꺼비", "붉은 독 두꺼비"],
+	"drummer": ["주황 북 도깨비", "붉은 북 도깨비"],
+	"poison_slime": ["주황 독 슬라임", "붉은 독 슬라임"],
+	"archer": ["주황 해골 궁수", "붉은 해골 궁수"],
+	"shieldman": ["주황 방패병", "붉은 방패병"],
+	"gargoyle": ["주황 돌 석상", "붉은 돌 석상"],
+	"leech": ["주황 거머리", "붉은 거머리"],
 }
 const TIER_HINTS := ["더 튼튼하고 빠르다", "훨씬 튼튼하고 빠르며, 칼에 덜 밀린다"]
 

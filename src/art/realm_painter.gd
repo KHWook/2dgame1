@@ -8,6 +8,7 @@ const Config := preload("res://src/sim/config.gd")
 const Sprites := preload("res://src/art/sprites.gd")
 const Foes := preload("res://src/sim/foes.gd")
 const Realm := preload("res://src/sim/realm.gd")
+const Pixels := preload("res://src/art/pixels.gd")
 
 ## A wall is painted as flat broken stone: its top in WALL_TOP, a darker lip along its bottom WALL_LIP pixels high
 ## (the light falls from the top, as on every sprite), and a speck of WALL_SPECK in WALL_SPECKS of a hundred pixels.
@@ -21,6 +22,7 @@ const WALL_CRACK := "Z"
 const ARROW := "a" # an arrow's line while it is drawn, and the arrow
 const ARROW_LINE := [0.5, 0.25] # how solid the line is: blinking between
 const ARROW_LENGTH := 6.0 # pixels of shaft behind the tip
+const ARROW_FLETCH := "i" # the feather at its tail: an archer's red
 const BRACE := "A" # a shieldman's brace before its bash
 const SHIELD_AT := 7.0 # pixels from its middle the shield is painted along where it faces
 const STONE := Color(0.62, 0.62, 0.66, 0.55) # the grey laid over a gargoyle that is stone right now
@@ -72,23 +74,23 @@ func overlay(c: CanvasItem, w, day: float) -> void:
 				if Foes.watched(e, w):
 					var look_at: Vector2 = e.pos + Vector2(-5.0, -9.0)
 					c.draw_rect(Rect2(look_at.round(), Vector2(10.0, 12.0)), STONE)
-	for a in w.arrows: # a shaft with a dark fletch and a white tip, along its flight
-		c.draw_line((a.pos - a.dir * ARROW_LENGTH).round(), a.pos.round(), Sprites.PALETTE["k"], 3.0)
-		c.draw_line((a.pos - a.dir * ARROW_LENGTH).round(), a.pos.round(), Sprites.PALETTE[ARROW], 1.0)
-		c.draw_rect(Rect2((a.pos - Vector2.ONE * 0.5).round(), Vector2.ONE * 2.0), Sprites.PALETTE["W"])
+	for a in w.arrows: # a pale shaft in the shared outline (a pixel of it either side), a white tip, along its flight
+		var tail: Vector2 = a.pos - a.dir * ARROW_LENGTH
+		var beside := Vector2(0.0, 1.0) if absf(a.dir.x) > absf(a.dir.y) else Vector2(1.0, 0.0)
+		Pixels.stroke(c, tail - beside, a.pos - beside, Sprites.PALETTE["k"])
+		Pixels.stroke(c, tail + beside, a.pos + beside, Sprites.PALETTE["k"])
+		Pixels.stroke(c, tail - a.dir, a.pos + a.dir, Sprites.PALETTE["k"])
+		Pixels.stroke(c, tail, a.pos, Sprites.PALETTE[ARROW])
+		c.draw_rect(Rect2(a.pos.round(), Vector2.ONE), Sprites.PALETTE["W"])
+		c.draw_rect(Rect2(tail.round(), Vector2.ONE), Sprites.PALETTE[ARROW_FLETCH])
 
 
 static func _ring(c: CanvasItem, at: Vector2, r: float, colour: Color) -> void:
-	for i in RING_DASHES:
-		var a0 := TAU * i / RING_DASHES
-		c.draw_arc(at.round(), r, a0, a0 + TAU / RING_DASHES * 0.55, 4, colour, 1.0)
+	Pixels.dashed_ring(c, at, r, colour, RING_DASHES)
 
 
 static func _dashes(c: CanvasItem, a: Vector2, b: Vector2, colour: Color) -> void:
-	var d := b - a
-	var n := int(d.length() / 8.0)
-	for i in n:
-		c.draw_line((a + d * (i / float(n))).round(), (a + d * ((i + 0.5) / float(n))).round(), colour, 1.0)
+	Pixels.dashes(c, a, b, colour, 4, 4)
 
 
 static func _hash(x: int, y: int) -> int:

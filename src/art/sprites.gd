@@ -26,6 +26,7 @@ const PALETTE := {
 	"i": Color("#ef4b5a"), "I": Color("#a82a45"), # hearts
 	"l": Color("#b5e3ff"), "L": Color("#4a9be8"), # a cool flame for the slow burn icon; the shade's eyes
 	"7": Color("#8f87cc"), "8": Color("#635ba3"), "9": Color("#241f3d"), # shade
+	"`": Color("#4a4282"), # the shade where its dark meets the outline: 9 is so near k that a hem of it melts into its own edge
 	"1": Color("#e8934e"), "5": Color("#b35a2e"), "6": Color("#6e3222"), # the keeper's hair
 	"C": Color("#86b6f2"), "D": Color("#4f84d8"), "E": Color("#2f4f98"), # the keeper's tunic
 	"0": Color("#f4978e"), # the keeper's blush
@@ -89,11 +90,11 @@ const SPRITES := {
 		"...kAkesseskk...",
 		"...kAksssssAk...",
 		"....kkkAAkkk....",
-		"...kRrrrrrrRk...",
-		"..ksRrrYYrrRsk..",
-		"..kskRrrrrRksk..",
+		"...kjGGGGGGjk...",
+		"..ksjGGYYGGjsk..",
+		"..kskjGGGGjksk..",
 		"...k.kZZZZk.k...",
-		"....kRrkkrRk....",
+		"....kjGkkGjk....",
 		"....kZZk.kZZk...",
 		"....kBBk.kBBk...",
 		".....kk...kk....",
@@ -107,11 +108,11 @@ const SPRITES := {
 		"...kAkesseskk...",
 		"...kAksssssAk...",
 		"....kkkAAkkk....",
-		"...kRrrrrrrRk...",
-		"..ksRrrYYrrRsk..",
-		"..kskRrrrrRksk..",
+		"...kjGGGGGGjk...",
+		"..ksjGGYYGGjsk..",
+		"..kskjGGGGjksk..",
 		"...k.kZZZZk.k...",
-		"....kRrkkrRk....",
+		"....kjGkkGjk....",
 		"....kZZkkZZk....",
 		"....kBBk.kk.....",
 		".....kk.........",
@@ -119,9 +120,9 @@ const SPRITES := {
 	"shield_up": [
 		".kkkkkkk.",
 		"kaaaaaaak",
-		"kaRRRRRAk",
-		"kaRaYaRAk",
-		"kaRRRRRAk",
+		"kajjjjjAk",
+		"kajaYajAk",
+		"kajjjjjAk",
 		"kaaaaaaAk",
 		".kaaaaAk.",
 		"..kaaAk..",
@@ -172,11 +173,11 @@ const SPRITES := {
 		"................",
 		"................",
 		".....kkkkk......",
-		"...kkiiiiikk....",
-		"..kiiIiiIiiik...",
-		".kiYkiiiiIiiik..",
-		".kiiiIiiiiIiIk..",
-		"..kIIIIIIIIIk...",
+		"...kkQ00QQkk....",
+		"..kQQVQQVQQQk...",
+		".kQYkQQQQVQQQk..",
+		".kQQQVQQQQVQVk..",
+		"..kVVVVVVVVVk...",
 		"...kkkkkkkkk....",
 		"................",
 		"................",
@@ -190,11 +191,11 @@ const SPRITES := {
 		"................",
 		"................",
 		".......kkkkk....",
-		"....kkkiiiiikk..",
-		"...kiiIiiIiiik..",
-		"..kiYkiiiiIiik..",
-		".kiiiIiiiIiIk...",
-		".kIIIIIIIIIk....",
+		"....kkkQ00QQkk..",
+		"...kQQVQQVQQQk..",
+		"..kQYkQQQQVQQk..",
+		".kQQQVQQQVQVk...",
+		".kVVVVVVVVVk....",
 		"..kkkkkkkkk.....",
 		"................",
 		"................",
@@ -350,8 +351,8 @@ const SPRITES := {
 		"........k8888888kk8888kk8888888k........",
 		".......k888888888888888888888888k.......",
 		".......k899999999999999999999998k.......",
-		"......k89999999999999999999999998k......",
-		"......k9999k9999999999999999k9999k......",
+		"......k8999`9999999999999999`9998k......",
+		"......k````k````````````````k````k......",
 		"......kkkkk.kkkkkkkkkkkkkkkk.kkkkk......",
 		"........................................",
 	],
@@ -389,8 +390,8 @@ const SPRITES := {
 		"........k8888888kk8888kk8888888k........",
 		".......k888888888888888888888888k.......",
 		".......k899999999999999999999998k.......",
-		"......k89999999999999999999999998k......",
-		"......k99999k99999999999999k99999k......",
+		"......k89999`99999999999999`99998k......",
+		"......k`````k``````````````k`````k......",
 		"......kkkkkkk.kkkkkkkkkkkk.kkkkkkk......",
 		"........................................",
 	],
@@ -1085,15 +1086,15 @@ const SPRITES := {
 		"....kgghhhhgggggggggggggggk.....",
 		"...kgghhhggggggggggggggggggk....",
 		"...kghhhgggggggggggggggggggk....",
-		"..kgggggggggggggggggggggggggk...",
-		"..kgggggggggggggggggggggggggk...",
+		"..kgggkkggggggggggggggkkggggk...",
+		"..kgggggkkggggggggggkkggggggk...",
+		".kggggggggkkggggggkkgggggggggk..",
+		".kgggggggWkkggggggWkkggggggggk..",
+		".kgggggggkkkggggggkkkggggggggk..",
+		".kgggggggkkkggggggkkkggggggggk..",
 		".kgggggggggggggggggggggggggggk..",
-		".kggggggggWkggggggggWkgggggggk..",
-		".kggggggggkkggggggggkkgggggggk..",
-		".kgggggggggggggggggggggggggggk..",
-		".kgggggggggggggggggggggggggggk..",
-		"..kGGGGGGGGGGGkkkkGGGGGGGGGGk...",
-		"...kjGGGGGGGGGGiiGGGGGGGGGjk....",
+		"..kGGGGGGGGGkkkkkkGGGGGGGGGGk...",
+		"...kjGGGGGGkGGGGGGkGGGGGGGjk....",
 		"....kGGGGGGGGGGGGGGGGGGGGGk.....",
 		".....kkjjjjjjjjjjjjjjjjjkk......",
 		".......kkjjjjjjjjjjjjjkk........",
@@ -1115,15 +1116,15 @@ const SPRITES := {
 		"....kgghhhhhggggggggggggggk.....",
 		"...kghhhhggggggggggggggggggk....",
 		"..kghhhgggggggggggggggggggggk...",
-		".kgggggggggggggggggggggggggggk..",
-		"kgggggggggggggggggggggggggggggk.",
-		"kgggggggggggggggggggggggggggggk.",
-		"kgggggggggWkggggggggWkggggggggk.",
-		"kgggggggggkkggggggggkkggggggggk.",
-		"kgggggggggggggggggggggggggggggk.",
+		".kggggkkggggggggggggggkkgggggk..",
+		"kgggggggkkggggggggggkkggggggggk.",
+		"kgggggggggkkggggggkkggggggggggk.",
+		"kggggggggWkkggggggWkkgggggggggk.",
+		"kggggggggkkkggggggkkkgggggggggk.",
+		"kggggggggkkkggggggkkkgggggggggk.",
 		".kGGGGGGGGGGGGGGGGGGGGGGGGGGGk..",
-		"..kjGGGGGGGGGGkkkkGGGGGGGGGjk...",
-		"...kGGGGGGGGGGGiiGGGGGGGGGGk....",
+		"..kjGGGGGGGGkkkkkkGGGGGGGGGjk...",
+		"...kGGGGGGGkGGGGGGkGGGGGGGGk....",
 		"....kkkjjjjjjjjjjjjjjjjjkkk.....",
 		".......kkkkjjjjjjjjjkkkk........",
 	],
@@ -1146,10 +1147,10 @@ const SPRITES := {
 		"...k888888888888888k....",
 		"...k888888888888888k....",
 		"..k77777788888888888k...",
-		"..k88888888888899999k...",
-		".k8888888888888999999k..",
-		".k8888888888888999999k..",
-		"k77k77k77k88k88k99k99k..",
+		"..k8888888888889999`k...",
+		".k888888888888899999`k..",
+		".k8888888888888`99`9`k..",
+		"k77k77k77k88k88k``k``k..",
 		".kk.kk.kk.kk.kk.kk.kk...",
 		"........................",
 	],
@@ -1172,10 +1173,10 @@ const SPRITES := {
 		"....k88888888888888k....",
 		"...k8888888888888888k...",
 		"...k7777788888888888k...",
-		"..k888888888888999999k..",
-		"..k8888888888889999999k.",
-		".k88888888888889999999k.",
-		"..k77k77k88k88k99k99k99k",
+		"..k88888888888899999`k..",
+		"..k888888888888999999`k.",
+		".k888888888888899`99``k.",
+		"..k77k77k88k88k``k``k``k",
 		"...kk.kk.kk.kk.kk.kk.kk.",
 		"........................",
 	],
@@ -1477,6 +1478,42 @@ const SPRITES := {
 		"xFfFx",
 		".xFx.",
 	],
+	"arrow_edge": [ # the arrows on the view's edge, pointing up and (_d) up and right: white inside, tinted as drawn
+		"...k...",
+		"..kWk..",
+		".kWWWk.",
+		"kWWWWWk",
+		"kkkkkkk",
+	],
+	"arrow_edge_d": [
+		"kkkkkk",
+		"kWWWWk",
+		".kWWWk",
+		"..kWWk",
+		"...kWk",
+		"....kk",
+	],
+	"arrow_coming": [
+		".....k.....",
+		"....kWk....",
+		"...kWWWk...",
+		"..kWWWWWk..",
+		".kWWWWWWWk.",
+		"kWWWWWWWWWk",
+		"kWWWWWWWWWk",
+		"kkkkkkkkkkk",
+	],
+	"arrow_coming_d": [
+		"kkkkkkkkk",
+		"kWWWWWWWk",
+		"kWWWWWWWk",
+		".kWWWWWWk",
+		"..kWWWWWk",
+		"...kWWWWk",
+		"....kWWWk",
+		".....kWWk",
+		"......kkk",
+	],
 	"shadow": [
 		"..________..",
 		".__________.",
@@ -1604,43 +1641,43 @@ const SPRITES := {
 		"..kvvvvUvvvvvk..",
 		".kvvUvvvvvvUvvk.",
 		".kkkkkkookkkkkk.",
-		".......oo.......",
+		"......kook......",
 		"......kook......",
 		"................",
 	],
 	"node_swamp": [
 		"................",
-		"...n......n.....",
-		"...n..n...n.....",
-		"...4..n..44.....",
-		"..44..4...4..n..",
-		"...4.44...4..n..",
-		"...4..4..4...4..",
-		"..H4..4H.4..44..",
-		".kkkkkkkkkkkkkk.",
-		"k==-====-=====-k",
-		"k=-===--===-===k",
-		"k====-====-====k",
-		".k=-====vv==-=k.",
-		"..kkk==v44v=kk..",
-		".....kkkkkkk....",
+		"....kk..........",
+		"...kook....kk...",
+		"...kOOk...kook..",
+		"...kOOk.k.kOOk..",
+		"....kk.kGkkOOk..",
+		"....j..kGk.kk.j.",
+		"....j..kjk.j.j..",
+		"...kkkkkkkkkk...",
+		".kk==========kk.",
+		"k--~~------~~--k",
+		"k--------------k",
+		"k-~~---kkkk----k",
+		".kk---kG0GGk-kk.",
+		"...kkkkkkkkkk...",
 		"................",
 	],
 	"node_endless": [
 		"................",
 		".....kkkkk......",
-		"...kkYYYYYkk....",
-		"..kYYYYkkkk.....",
+		"...kkffYYYkk....",
+		"..kfYYYkkkk.....",
 		".kYYYYk.........",
-		".kYYYk..........",
-		"kYYYYk......W...",
-		"kYYYYk..........",
-		"kYYYYk..........",
-		"kYYYYk.....W....",
-		".kYYYk..........",
-		".kYYYYk.........",
-		"..kYYYYkkkk.....",
-		"...kkYYYYYkk....",
+		".kYYYk......k...",
+		"kYYYYk.....kWk..",
+		"kYYYYk......k...",
+		"kYYYYk.....k....",
+		"kYYYYk....kWk...",
+		".kYYYk.....k....",
+		".kYYFFk.........",
+		"..kYFFFkkkk.....",
+		"...kkFFFFFkk....",
 		".....kkkkk......",
 		"................",
 	],
@@ -1656,11 +1693,11 @@ const SPRITES := {
 		"kwwwwk..kdddddk.",
 		"kkkkkk..kkkkkkk.",
 		"................",
-		"...........F....",
-		"..........FxF...",
-		".........kxXxk..",
-		".........kookk..",
-		"................",
+		"...........k....",
+		"..........kFk...",
+		".........kxFxk..",
+		".........kOook..",
+		"..........kkk...",
 	],
 	"flag": [
 		"k......",
@@ -2325,12 +2362,12 @@ const SPRITES := {
 		".......kk.......",
 		"......kwwk......",
 		"....kkkwwkkk....",
-		"...kFFFFFFFFk...",
-		"..kFFFFFFFFFFk..",
-		"..kFWkFFFFWkFk..",
-		"y.kFFFFkkFFFFk..",
+		"...kCCCCCCCCk...",
+		"..kCCCCCCCCCCk..",
+		"..kCWkCCCCWkCk..",
+		"y.kDCCCkkCCCDk..",
 		".y.kkkkkkkkkk...",
-		"..FkwwwwwwwwkFy.",
+		"..DkwwwwwwwwkDy.",
 		"...kwwwwwwwwk...",
 		"...kOnOnnOnOk...",
 		"...kOOnOOnOOk...",
@@ -3086,7 +3123,7 @@ const VARIANTS := {
 	"thief_b": ["thief_a", { 13: "..kkkk@@kk@@kk..", 14: "......kkk.kkk..." }],
 	"boar_b": ["boar_a", { 13: "...k&kk&k.k&k...", 14: "...kk.kk...kk..." }],
 	"spitter_b": ["spitter_a", { 10: "kDyyyyyyyyyyyyDk", 11: "kEyyyyyyyyyyyyEk", 12: ".kEkkyyyyyykkEk." }],
-	"drummer_b": ["drummer_a", { 8: "..kFFFFkkFFFFk.y", 9: "...kkkkkkkkkk.y.", 10: ".yFkwwwwwwwwkF.." }],
+	"drummer_b": ["drummer_a", { 8: "..kDCCCkkCCCDk.y", 9: "...kkkkkkkkkk.y.", 10: ".yDkwwwwwwwwkD.." }],
 	"boar_chief_b": ["boar_chief_a", { 15: ".k&&k..k&&k.k&&k.k&&k...", 16: ".k&&k..k&&k.k&&k.k&&k...", 17: ".kkkk..kkkk.kkkk.kkkk..." }],
 	# the shade lord's decoys: its shape under a plain hood, no crown, no eyes (Looks.DECOYS)
 	"shade_decoy_a": ["shade_lord_a", { 0: "........................", 1: "........................", 2: "..........kkkkkk........", 3: "........kk888888kk......", 4: "......kk8888888888k.....", 9: "....k7799999999988k.....", 10: "....k8899999999988k....." }],
@@ -3095,71 +3132,62 @@ const VARIANTS := {
 
 
 ## The stronger tiers of the regular enemy kinds (Config.TIERS) are the same grids in other colours, made when the
-## atlas is: kind -> one map per tier from 2, PALETTE key -> the colour its pixels take there. The outline, the
-## empty pixel and white (TIER_KEEP) stay as they are; a map names every other colour of the kind's frames, so no
-## pixel keeps its tier-1 colour by being forgotten (A1 checks). A tier's picture is its frame's name with "~" and
-## the tier after it: "slime_a~2". Tier 2 is a colour of the kind's own; tier 3 is red for every kind, so the
-## strongest read the same whatever they are.
+## atlas is. Colour says the tier and shape says the kind: tier 1 is the kind's own colours, tier 2 is amber on every
+## kind, tier 3 is red on every kind with yellow eyes (TIER_RAMPS, one ramp per tier from 2). So no kind's own colour
+## is amber or red (the leech is wine, the drummer blue, the shieldman's tunic green), and nobody has to learn
+## fourteen second colours. A kind says only which step of the ramp each of its PALETTE keys takes (TIER_ROLES):
+## its most used colour is main, lighter ones light, darker ones shade and dark, its eyes eye. A kind whose eyes are
+## the white glint of every sprite (no key of their own) gives "W" the role glint: it stays white at tier 2 and is
+## the yellow of the eyes at tier 3, so the strongest of every kind look at you with the same eyes. A role written
+## as a colour ("#c6f04a") is a mark the kind keeps at every tier: the poison slime's drips. The outline and the
+## empty pixel stay as they are (TIER_KEEP, with white unless it is a glint); a kind names every other colour of its
+## frames, so no pixel keeps its tier-1 colour by being forgotten (A1 checks), and checks.gd's A10 measures the
+## pictures that come out. A tier's picture is its frame's name with "~" and the tier after it: "slime_a~2".
 const TIER_KEEP := [".", "_", "k", "W"]
 const TIER_FRAMES := ["%s_a", "%s_b"] # the frames that get tiers: an enemy kind's walking frames (Looks.FRAMES)
-const TIERS := {
-	"archer": [
-		{ "w": "#e8d9a0", "d": "#a8925a", "i": "#9fdc55", "y": "#855030", "a": "#c4b498" }, # old yellow bone, green eyes
-		{ "w": "#ffb4a4", "d": "#bd2f3b", "i": "#ffe04a", "y": "#6e1f1d", "a": "#f2584a" }, # red
-	],
-	"shieldman": [
-		{ "a": "#ffe9a0", "A": "#d0a040", "e": "#2a1e18", "s": "#d0906c", "R": "#2f4f98", "r": "#4f84d8", "Y": "#fff09a", "Z": "#454759", "B": "#2a2238" }, # gold helm, blue
-		{ "a": "#ffb4a4", "A": "#bd2f3b", "e": "#3d1022", "s": "#f0a080", "R": "#7a1a2c", "r": "#f2584a", "Y": "#ffe04a", "Z": "#5a1f1d", "B": "#3d1022" }, # red
-	],
-	"gargoyle": [
-		{ "t": "#9fc0a8", "T": "#5d7e6a", "e": "#ef4b5a" }, # mossy
-		{ "t": "#e08a7a", "T": "#a2443e", "e": "#ffe04a" }, # red
-	],
-	"leech": [
-		{ "i": "#c07ee0", "I": "#8a4fbd", "Y": "#9fdc55" }, # violet
-		{ "i": "#ff6a4a", "I": "#bd2f3b", "Y": "#ffe04a" }, # red
-	],
-	"slime": [
-		{ "h": "#ffe3a3", "g": "#ffa63f", "G": "#d9742a" }, # orange
-		{ "h": "#ffb4a4", "g": "#f2584a", "G": "#bd2f3b" }, # red
-	],
-	"big_slime": [
-		{ "h": "#ffe3a3", "G": "#d9742a", "j": "#97461f" },
-		{ "h": "#ffb4a4", "G": "#d94a40", "j": "#7a1a2c" },
-	],
-	"bat": [
-		{ "p": "#fff09a", "P": "#e3b232", "q": "#8c6219", "e": "#ef4b5a" }, # gold
-		{ "p": "#ff8296", "P": "#e04a5e", "q": "#7c1832", "e": "#ffe04a" }, # red
-	],
-	"shade": [
-		{ "7": "#63b3a6", "8": "#3b7f77", "9": "#173d3a", "l": "#b5e3ff" }, # teal
-		{ "7": "#e07a94", "8": "#b8466a", "9": "#3d1022", "l": "#b5e3ff" }, # red
-	],
-	"thief": [
-		{ "o": "#b3b3bd", "@": "#7f7f8e", "n": "#54546a" }, # ash
-		{ "o": "#e2603f", "@": "#cc4433", "n": "#6e1f1d" }, # red
-	],
-	"poison_slime": [
-		{ "p": "#b7d34a", "P": "#7f9a2a", "g": "#e070ff", "h": "#f2b8ff" }, # bilious
-		{ "p": "#f2584a", "P": "#bd2f3b", "g": "#c6f04a", "h": "#ecffb0" }, # red
-	],
-	"boar": [
-		{ "%": "#9c9caa", "&": "#666677", "S": "#d4a48e", "i": "#ef4b5a" }, # ash
-		{ "%": "#e8664a", "&": "#c8443a", "S": "#f0a080", "i": "#ffd84a" }, # red
-	],
-	"moth": [
-		{ "w": "#fff2a8", "c": "#e8c95a", "d": "#a8862e", "m": "#9a7c34", "Y": "#ef4b5a" }, # yellow
-		{ "w": "#ffb4a4", "c": "#f2584a", "d": "#bd2f3b", "m": "#c8483a", "Y": "#ffe04a" }, # red
-	],
-	"spitter": [
-		{ "C": "#c9a0f0", "D": "#9360c9", "E": "#5b3690", "y": "#f3dcae", "e": "#fff09a" }, # violet
-		{ "C": "#ff8f80", "D": "#d9443c", "E": "#8a1f2c", "y": "#ffd9a0", "e": "#fff6c0" }, # red
-	],
-	"drummer": [
-		{ "F": "#7fb6f0", "w": "#dfe6f2", "y": "#d9c9a0", "O": "#6f6f88", "n": "#45455e" }, # blue
-		{ "F": "#f2584a", "w": "#f6e0d0", "y": "#ffd0a0", "O": "#8a3a30", "n": "#5a1f1d" }, # red
-	],
+const TIER_RAMPS := [
+	{ "light": "#ffe3a3", "main": "#ffb347", "shade": "#d9782a", "dark": "#8f4a1f", "eye": "#fff6c0" }, # tier 2: amber, pale eyes
+	{ "light": "#ffb4a4", "main": "#f2584a", "shade": "#bd2f3b", "dark": "#6e1f2c", "eye": "#ffe04a", "glint": "#ffe04a" }, # tier 3: red, yellow eyes
+]
+const TIER_BODY := ["light", "main", "shade"] # the steps a kind's most used colour may take: dark sinks into the ground (A7)
+const TIER_ROLES := {
+	"slime": { "h": "light", "g": "main", "G": "shade", "W": "glint" },
+	"big_slime": { "h": "light", "G": "main", "j": "shade", "W": "glint" },
+	"poison_slime": { "h": "light", "p": "main", "P": "shade", "g": "#c6f04a", "W": "glint" }, # its drips stay poison green
+	"bat": { "p": "light", "P": "main", "q": "shade", "e": "eye" },
+	"moth": { "m": "light", "w": "main", "c": "shade", "d": "dark", "Y": "eye" }, # its body light: on one frame it is the most used colour
+	"boar": { "S": "light", "%": "main", "&": "main", "i": "eye" }, # its hide one step: the light one over most of it would wash it out
+	"thief": { "o": "light", "@": "main", "n": "shade", "W": "glint" },
+	"spitter": { "y": "light", "C": "main", "D": "main", "E": "shade", "e": "eye" }, # its back one step, as the boar
+	"drummer": { "w": "light", "y": "light", "C": "main", "D": "shade", "O": "shade", "n": "dark", "W": "glint" },
+	"shade": { "7": "light", "8": "main", "9": "dark", "l": "eye" },
+	"archer": { "a": "light", "w": "main", "d": "shade", "y": "dark", "i": "eye" },
+	"shieldman": { "a": "light", "A": "main", "G": "main", "s": "shade", "j": "shade", "Z": "shade", "B": "dark", "e": "eye", "Y": "eye" },
+	"gargoyle": { "t": "main", "T": "shade", "e": "eye" },
+	"leech": { "0": "light", "Q": "main", "V": "shade", "Y": "eye" },
 }
+static var TIERS: Dictionary = _tiers() # kind -> one map per tier from 2, PALETTE key -> the colour its pixels take there
+
+
+## TIER_ROLES through TIER_RAMPS: each kind's colour map at each tier. A role a ramp does not have (glint at tier 2)
+## leaves the key as it is.
+static func _tiers() -> Dictionary:
+	var out := {}
+	for kind in TIER_ROLES:
+		var maps := []
+		for ramp in TIER_RAMPS:
+			var map := {}
+			for key in TIER_ROLES[kind]:
+				var role: String = TIER_ROLES[kind][key]
+				if role.begins_with("#"):
+					map[key] = role
+				elif ramp.has(role):
+					map[key] = ramp[role]
+				elif not TIER_RAMPS.any(func(r): return r.has(role)):
+					map[key] = role # not a role: tier_problems says so
+			maps.append(map)
+		out[kind] = maps
+	return out
 
 
 ## Every picture the game paints comes out of one shared texture, the atlas, packed at the start from the grids
@@ -3422,24 +3450,28 @@ static func grid_problems(sprite: String, grid: Array) -> Array:
 
 ## What is wrong with the colour maps of one kind's tiers, given the grids of the frames they paint: a colour of the
 ## frames that a map does not name (it would keep its tier-1 colour), a key a map names that no frame uses (it was
-## meant for some other picture), or a colour that is not a colour.
+## meant for some other picture), or a colour that is not a colour (a role no ramp has). A map may name a kept key
+## the frames use (white, as a glint).
 static func tier_problems(kind: String, maps: Array, frames: Array) -> Array:
 	var used := {}
+	var kept := {}
 	for grid in frames:
 		for row in grid:
 			for c in row:
 				if not TIER_KEEP.has(c):
 					used[c] = true
+				else:
+					kept[c] = true
 	var out := []
 	for t in maps.size():
 		for c in used:
 			if not maps[t].has(c):
-				out.append("TIERS %s tier %d does not colour '%s', which its frames use. Fix: give '%s' a colour in that map in src/art/sprites.gd." % [kind, t + 2, c, c])
+				out.append("TIERS %s tier %d does not colour '%s', which its frames use. Fix: give '%s' a role in TIER_ROLES in src/art/sprites.gd." % [kind, t + 2, c, c])
 		for c in maps[t]:
-			if not used.has(c):
+			if not used.has(c) and not kept.has(c):
 				out.append("TIERS %s tier %d colours '%s', which none of its frames use. Fix: remove it from that map in src/art/sprites.gd." % [kind, t + 2, c])
 			elif not Color.html_is_valid(maps[t][c]):
-				out.append("TIERS %s tier %d: '%s' is not a colour. Fix: write it as \"#rrggbb\"." % [kind, t + 2, maps[t][c]])
+				out.append("TIERS %s tier %d: '%s' is not a colour. Fix: give it a role of TIER_RAMPS (light, main, shade, dark, eye, glint), or a colour written as \"#rrggbb\"." % [kind, t + 2, maps[t][c]])
 	return out
 
 
