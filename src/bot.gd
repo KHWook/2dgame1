@@ -147,7 +147,7 @@ func frame(w) -> InputFrame:
 		goal = w.detour(p.pos, w.push_out(goal, Config.PLAYER.radius + WALL_CLEAR), Config.PLAYER.radius)
 	var d: Vector2 = goal - p.pos
 	var clear: bool = foe == null or p.pos.distance_to(foe.pos) > FIGHT_RANGE * 2.0
-	if w.mod("dash_every", 0.0) > 0.0 and clear and d.length() > DASH_FROM:
+	if w.dash_every() > 0.0 and clear and d.length() > DASH_FROM:
 		f.pressed["dash"] = true # a long way to go and nothing close: dash (it waits for the dash to be ready)
 	if d.x > DEADZONE: f.held["right"] = true
 	if d.x < -DEADZONE: f.held["left"] = true

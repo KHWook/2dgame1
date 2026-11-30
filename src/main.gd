@@ -23,6 +23,10 @@ const GroundShader := preload("res://src/art/ground.gdshader")
 const Meta := preload("res://src/meta.gd")
 const Journey := preload("res://src/journey.gd")
 const Camp := preload("res://src/camp.gd")
+const Gear := preload("res://src/sim/gear.gd")
+const GearScreen := preload("res://src/gear_screen.gd")
+const ChestScreen := preload("res://src/chest_screen.gd")
+const GearView := preload("res://src/gear_view.gd")
 
 const KEYS := {
 	KEY_LEFT: "left", KEY_A: "left", KEY_RIGHT: "right", KEY_D: "right",
@@ -78,10 +82,14 @@ var choosing := false # the choosing screen is up (src/chooser.gd): the world wa
 var chosen_by_flag := false # --char=ID picked the character: the choosing screen is skipped, as for the bot
 var mapping := false # the journey's map is up (src/journey.gd): the world waits until a place is taken
 var camping := false # the camp is up (src/camp.gd), opened from the map
+var gearing := false # the equipment screen is up (src/gear_screen.gd), opened from the camp
+var chesting := false # a journey run's chests are up (src/chest_screen.gd), over its ending
+var chest_total := 0 # how many offers the run that just ended left (src/meta.gd's last_chests when they came up)
 var meta # src/meta.gd: the ember shards, the camp's levels and the journey's progress on disk
 var region := "" # where the runs go: a region of Config.REGIONS, or "" for endless
 var region_by_flag := false # --region=ID (or --region=endless) picked it, or --char=ID did (endless): the map is skipped
 var meta_flag := "" # --meta=max or --meta=none: a person's runs start with every camp level, or none, whatever is saved
+var gear_flag := "" # --gear=id:level,...: every run wears that gear (journeys only, the bot's too), whatever is saved
 var mastery_flag := -1 # --mastery=N: the journey is played at that mastery level (dev and bot runs); -1: the chosen one
 var start_night := 0 # --night=N: each run (whoever keeps the torch) starts at the dusk of night N
 var start_slot := 1
@@ -128,6 +136,8 @@ func _ready() -> void:
 			meta_flag = a.substr(7)
 		if a.begins_with("--mastery="):
 			mastery_flag = int(a.substr(10))
+		if a.begins_with("--gear="):
+			gear_flag = a.substr(7)
 	perf = OS.get_cmdline_user_args().has("--perf")
 	if OS.get_cmdline_user_args().has("--bot"):
 		bot = Bot.new(slot)
@@ -245,7 +255,19 @@ static func run_levels(bot_playing: bool, flag: String, saved: Dictionary) -> Di
 
 
 func _levels() -> Dictionary:
-	return run_levels(bot != null, meta_flag, meta.all_levels())
+	var out := run_levels(bot != null, meta_flag, meta.all_levels())
+	var worn := run_gear(bot != null, gear_flag, meta.run_gear())
+	if not worn.is_empty():
+		out.gear = worn # the world wears it on a journey only (src/sim/gear.gd)
+	return out
+
+
+## The gear a run wears (src/sim/gear.gd; under the camp's levels as "gear"): with --gear=... that, for anyone; else
+## none for the demo bot (as its camp), and for a person what each character wears (src/meta.gd).
+static func run_gear(bot_playing: bool, flag: String, saved: Dictionary) -> Dictionary:
+	if flag != "":
+		return Gear.from_flag(flag)
+	return {} if bot_playing else saved.duplicate(true)
 
 
 ## The mastery level a run of a region is played at: --mastery=N, else none for the bot, else the one chosen.
@@ -276,6 +298,65 @@ func _set_camping(on: bool) -> void:
 	ui.camping = on
 	if on:
 		ui.camp.show(Camp.SHARED)
+
+
+## The equipment screen, opened from the camp on who's tab; closing it goes back to the camp.
+func _set_gearing(on: bool, who := "knight") -> void:
+	gearing = on
+	ui.gearing = on
+	if on:
+		ui.gear.show(who, meta.wearing(who, "weapon"))
+
+
+## The chests of the run that just ended (meta.last_chests), one offer after another; closing shows its ending.
+func _set_chesting(on: bool) -> void:
+	chesting = on
+	ui.chesting = on
+	if on:
+		chest_total = meta.last_chests.size()
+		ui.chest_region = world.region
+		ui.chests.show(meta.last_chests[0], 1, chest_total)
+
+
+## What the equipment screen or the chests asked for: wear or take off an item, raise one, take a chest, or go back.
+func _gear_act(did: String) -> void:
+	_sound("click")
+	var view = ui.gear_view
+	if did == GearScreen.LEAVE:
+		var tab: int = Camp.tabs().find(ui.gear.who_id())
+		_set_gearing(false)
+		_set_camping(true)
+		ui.camp.tab = maxi(0, tab)
+	elif did.begins_with(GearScreen.WEAR):
+		var who := did.substr(GearScreen.WEAR.length()).get_slice("/", 0)
+		var id := did.substr(GearScreen.WEAR.length()).get_slice("/", 1)
+		var slot := id.substr(1) if id.begins_with("-") else Gear.slot(id)
+		if id.begins_with("-") or (meta.wearing(who, slot) == id and slot != "weapon"):
+			meta.unequip(who, slot)
+			view.told(GearView.TOOK_OFF, true)
+		elif meta.wearing(who, slot) == id:
+			view.told(GearView.ALREADY, true)
+		elif meta.equip(who, id):
+			view.told(GearView.PUT_ON % Config.GEAR[id].name, true)
+		else:
+			view.told(GearView.NOT_YET, false)
+	elif did.begins_with(GearScreen.RAISE_ACT):
+		var id := did.substr(GearScreen.RAISE_ACT.length())
+		var cost: Dictionary = meta.raise_cost(id)
+		if meta.raise(id):
+			view.told(GearView.RAISED % [Config.GEAR[id].name, meta.gear_level(id)], true)
+		elif not meta.owns(id):
+			view.told(GearView.NOT_YET, false)
+		elif cost.is_empty():
+			view.told(GearView.AT_MOST, false)
+		else:
+			view.told(GearView.SHORT_SHARDS if meta.shards < cost.shards else GearView.SHORT_COPIES, false)
+	elif did.begins_with(ChestScreen.TAKEN):
+		meta.take_chest(did.substr(ChestScreen.TAKEN.length()))
+		if meta.last_chests.is_empty():
+			_set_chesting(false)
+		else:
+			ui.chests.show(meta.last_chests[0], chest_total - meta.last_chests.size() + 1, chest_total)
 
 
 ## A place taken on the map: the camp opens, or the next run goes there (from the camp's levels and the mastery as
@@ -562,6 +643,19 @@ func _unhandled_input(event: InputEvent) -> void:
 			if touch.on and OS.has_feature("web"): # a tap on the start button asks for the whole screen
 				JavaScriptBridge.eval(FULL_SCREEN_JS, true)
 		return
+	if gearing or chesting: # the equipment and the chests take every key and click
+		var acted := ""
+		var front = ui.gear if gearing else ui.chests
+		if k != null and k.pressed and not k.echo:
+			acted = front.key(k.keycode)
+		elif click != null and click.button_index == MOUSE_BUTTON_LEFT:
+			if click.pressed:
+				front.press(click.position)
+			else:
+				acted = front.release(click.position)
+		if acted != "":
+			_gear_act(acted)
+		return
 	if mapping or camping: # the map and the camp take every key and click
 		var did := ""
 		var moved := event as InputEventMouseMotion
@@ -584,6 +678,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif did == Camp.LEAVE:
 			_set_camping(false)
 			_set_mapping(true)
+		elif did == Camp.TO_GEAR:
+			_sound("click")
+			var tab: String = Camp.tabs()[ui.camp.tab]
+			_set_camping(false)
+			_set_gearing(true, tab if Config.CHARACTERS.has(tab) else world.character)
 		elif did.begins_with(Camp.BUY):
 			_buy(did.substr(Camp.BUY.length()))
 		return
@@ -657,7 +756,7 @@ func _physics_process(_delta: float) -> void:
 	pending.merge(touch.take())
 	f.pressed = pending
 	pending = {}
-	if mapping or camping: # under the map and the camp the world waits, as under the choosing screen
+	if mapping or camping or gearing or chesting: # under the map, the camp, the equipment and the chests the world waits
 		return
 	var holder := held_by(paused, intro, choosing, touch.upright(), winning)
 	if holder == "screen": # keys still held count again once it goes on
@@ -699,6 +798,8 @@ func _physics_process(_delta: float) -> void:
 	if bot == null: # the demo bot's runs are not the player's records
 		records.step(world, seed_value, Time.get_datetime_string_from_system(false, true))
 		meta.step(world) # the run's ember shards, on the step it ends
+		if not chesting and not meta.last_chests.is_empty() and Ui.ENDINGS.has(world.phase):
+			_set_chesting(true) # its chests come up over its ending
 	painter.step(world)
 	juice.step(world, Painter.fuel_low(world))
 	var stung := [] # the music's stings that play this step
@@ -722,12 +823,12 @@ func _physics_process(_delta: float) -> void:
 func _process(delta: float) -> void:
 	if perf:
 		_perf(delta)
-	touch.mode = "off" if intro or choosing or mapping or camping else "paused" if paused else "won" if winning else "ended" if Ui.ENDINGS.has(world.phase) else world.phase if world.phase == "pick" else "play"
+	touch.mode = "off" if intro or choosing or mapping or camping or gearing or chesting else "paused" if paused else "won" if winning else "ended" if Ui.ENDINGS.has(world.phase) else world.phase if world.phase == "pick" else "play"
 	touch.targets = ui.targets(world)
 	touch.music_on = records.music
 	_music(delta)
 	_ambience()
-	touch.dash_shown = world.mod("dash_every", 0.0) > 0.0
+	touch.dash_shown = world.dash_every() > 0.0
 	touch.attack_icon = Looks.character(world.character).button
 	touch.guide_controls = intro and ui.guide.page == Guide.CONTROLS
 	touch.frame(delta)
@@ -772,7 +873,7 @@ func _music(delta: float) -> void:
 	if not music_makers.is_empty() and music_makers[0].work(Time.get_ticks_usec() + MUSIC_WORK_USEC):
 		var made = music_makers.pop_front()
 		music_players[made.name].stream = made.stream
-	music.frame(delta, Music.state(world, intro or choosing or mapping or camping), Music.urgency(world), records.music)
+	music.frame(delta, Music.state(world, intro or choosing or mapping or camping or gearing or chesting), Music.urgency(world), records.music)
 	if not music.may_play(OS.has_feature("web")):
 		return
 	var layers_made: bool = Music.LAYERED.all(func(name): return music_players[name].stream != null)

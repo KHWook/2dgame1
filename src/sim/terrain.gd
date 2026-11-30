@@ -66,7 +66,7 @@ static func _layout(w, row: Dictionary) -> void:
 		_scatter(w, row.grove_scatter, row.grove)
 	if row.has("scatter"):
 		var open: Rect2 = w.field
-		if w.grove != null: # the rest is scattered outside the grove
+		if row.has("grove"): # the rest is scattered outside the forest's edge
 			open = Rect2(w.field.position, Vector2(w.grove.position.x - w.field.position.x, w.field.size.y))
 		_scatter(w, row.scatter, open)
 
@@ -157,16 +157,13 @@ static func _line(w, L: Dictionary) -> void:
 
 
 ## Rubble walls round the torch, its half size off it each way, each side broken by a gate in its middle and open at
-## the corners wide enough to walk round (separate walls, so what walks goes round each one by its corners). Most of
-## the wood falls in the courtyard (World.grove).
+## the corners wide enough to walk round (separate walls, so what walks goes round each one by its corners).
 static func _court(w, C: Dictionary) -> void:
 	var c: Vector2 = w.torch
 	var h: Vector2 = C.half
 	var g: float = C.gate / 2.0
 	var k: float = C.corner / 2.0
 	var t: float = C.width
-	if C.get("yard_wood", false):
-		w.grove = Rect2(c - h, h * 2.0) # inside the walls the wood falls, as in the forest's grove
 	for y in [c.y - h.y - t / 2.0, c.y + h.y - t / 2.0]:
 		w.walls.append(Rect2(c.x - h.x + k, y, h.x - k - g, t))
 		w.looks.append("rubble")

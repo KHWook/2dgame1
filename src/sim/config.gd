@@ -797,3 +797,98 @@ const REIGN := {
 	"snuff": { "warn": 1.3 },
 	"roar": { "time": 1.5, "reach": 70.0, "push": 2.0 },
 }
+
+## Equipment (장비, src/sim/gear.gd): what a keeper wears into a journey, chosen before it departs; unlike the camp it
+## is a trade, every item an upside and a downside. Three slots (GEAR_SLOTS): a weapon (its character's own, who), the
+## clothes and a trinket (every keeper's). Each character's starting weapon (GEAR_STARTERS, starter) is always owned,
+## does nothing and cannot be raised. An item is found at +0 and raised to +5 (GEAR_RAISE); its upside grows with the
+## level (up: the level's values, from +0 to +5; shown: the number up's words show at that level), its downside (down)
+## stays, and at +3 its special (special) wakes. rarity: 1 흔함, 2 드묾, 3 귀함 (what chests draw by, GEAR_CHESTS).
+## region: the region whose first clear guarantees it. look: the weapon sprite it is drawn as (src/art/sprites.gd).
+## What each other key does is in src/sim/gear.gd (apply), by item. Journey runs only: endless never wears gear.
+const GEAR_SLOTS := { "weapon": "무기", "clothes": "옷", "trinket": "장신구" }
+const GEAR_STARTERS := { "knight": "knight_sword", "woodcutter": "woodcutter_axe", "mage": "mage_hand" }
+const GEAR_RARITY := ["", "흔함", "드묾", "귀함"]
+const GEAR := {
+	"knight_sword": { "name": "곧은 칼", "slot": "weapon", "who": "knight", "starter": true, "rarity": 1, "look": "sword",
+		"up": "늘 쓰던 칼", "down": "없음", "special": "" },
+	"woodcutter_axe": { "name": "벌목 도끼", "slot": "weapon", "who": "woodcutter", "starter": true, "rarity": 1, "look": "axe",
+		"up": "늘 쓰던 도끼", "down": "없음", "special": "" },
+	"mage_hand": { "name": "맨손 불씨", "slot": "weapon", "who": "mage", "starter": true, "rarity": 1, "look": "",
+		"up": "늘 쓰던 손", "down": "없음", "special": "" },
+	"spear": { "name": "긴 창", "slot": "weapon", "who": "knight", "rarity": 2, "look": "spear",
+		"up": "베기 거리 +%s", "values": [6.0, 7.0, 8.0, 9.0, 10.0, 11.0], "shown": [6, 7, 8, 9, 10, 11],
+		"down": "베는 폭이 좁다 (앞쪽만)", "arc": 0.65,
+		"special": "창끝(끝 10)에 맞은 적은 피해 +1", "tip": 10.0 },
+	"rapier": { "name": "가벼운 세검", "slot": "weapon", "who": "knight", "rarity": 1, "look": "rapier",
+		"up": "베기 간격 -%s%%", "values": [0.82, 0.8, 0.78, 0.76, 0.74, 0.72], "shown": [18, 20, 22, 24, 26, 28],
+		"down": "거리 -3, 덜 밀쳐 낸다", "reach": -3.0, "push": 0.4,
+		"special": "처치하면 다음 베기 피해 +1" },
+	"heavy_axe": { "name": "무거운 도끼", "slot": "weapon", "who": "woodcutter", "rarity": 2, "look": "heavy_axe",
+		"up": "도끼 피해 +1, 찍는 자리 +%s", "values": [4.0, 5.0, 6.0, 7.0, 8.0, 9.0], "shown": [4, 5, 6, 7, 8, 9],
+		"down": "도끼질이 25% 느리다", "slow": 1.25,
+		"special": "찍으면 충격파: 곁 34 안의 적에게 피해 1", "quake": { "reach": 34.0, "damage": 1, "push": 1.2 } },
+	"hatchet": { "name": "날랜 손도끼", "slot": "weapon", "who": "woodcutter", "rarity": 1, "look": "hatchet",
+		"up": "도끼질 간격 -%s%%", "values": [0.76, 0.74, 0.72, 0.7, 0.68, 0.66], "shown": [24, 26, 28, 30, 32, 34],
+		"down": "찍는 자리 -5", "radius": -5.0,
+		"special": "네 번째 도끼질마다 한 바퀴를 벤다", "spin_every": 4 },
+	"long_staff": { "name": "긴 지팡이", "slot": "weapon", "who": "mage", "rarity": 1, "look": "long_staff",
+		"up": "불씨 거리 +%s", "values": [24.0, 28.0, 32.0, 36.0, 40.0, 44.0], "shown": [24, 28, 32, 36, 40, 44],
+		"down": "빛 안에서도 꿰뚫지 않는다", "lit_pierce": 0,
+		"special": "불씨가 어디서나 적 하나를 꿰뚫는다" },
+	"cinder_rod": { "name": "숯불 홀", "slot": "weapon", "who": "mage", "rarity": 2, "look": "cinder_rod",
+		"up": "터지는 반경 +%s", "values": [6.0, 7.0, 8.0, 9.0, 10.0, 11.0], "shown": [6, 7, 8, 9, 10, 11],
+		"down": "불씨 거리 -25", "range": -25.0,
+		"special": "불씨에 맞아 죽은 적은 한 번 더 터진다" },
+	"bog_boots": { "name": "늪지 장화", "slot": "clothes", "rarity": 1, "region": "swamp",
+		"up": "진흙에 느려지지 않고, 걷기 +%s%%", "values": [1.03, 1.04, 1.05, 1.06, 1.07, 1.08], "shown": [3, 4, 5, 6, 7, 8],
+		"down": "장작 -1 (하나뿐이면 들고 8% 느림)", "carry_slow": 0.92,
+		"special": "독에 걸려도 느려지지 않는다" },
+	"wind_cloak": { "name": "바람 망토", "slot": "clothes", "rarity": 1, "region": "forest",
+		"up": "걷기 +%s%%", "values": [1.07, 1.08, 1.09, 1.1, 1.11, 1.12], "shown": [7, 8, 9, 10, 11, 12],
+		"down": "최대 체력 -1", "hp": -1,
+		"special": "맞으면 무적 동안 30% 더 빠르다", "hurt_haste": 1.3 },
+	"iron_mail": { "name": "쇠미늘 갑옷", "slot": "clothes", "rarity": 2, "region": "ruins",
+		"up": "최대 체력 +1, 맞은 뒤 무적 +%s%%", "values": [1.1, 1.15, 1.2, 1.25, 1.3, 1.35], "shown": [10, 15, 20, 25, 30, 35], "hp": 1,
+		"down": "걷기 -7%", "slow": 0.93,
+		"special": "맞아도 밀려나거나 멈칫하지 않는다" },
+	"shadow_cloak": { "name": "그림자 망토", "slot": "clothes", "rarity": 3, "region": "heart",
+		"up": "빛 밖에서 걷기 +%s%%", "values": [1.12, 1.14, 1.16, 1.18, 1.2, 1.22], "shown": [12, 14, 16, 18, 20, 22],
+		"down": "빛 안에서 걷기 -10%", "lit": 0.9,
+		"special": "빛 밖에서는 장작을 들어도 느려지지 않는다" },
+	"carrier_vest": { "name": "짐꾼 조끼", "slot": "clothes", "rarity": 1,
+		"up": "장작을 들고 걷기 +%s%%", "values": [1.14, 1.16, 1.18, 1.2, 1.22, 1.25], "shown": [14, 16, 18, 20, 22, 25],
+		"down": "빈손으로 걷기 -8%", "slow": 0.92,
+		"special": "장작 하나에 연료 +3", "log_bonus": 3.0 },
+	"hungry_ring": { "name": "빛 먹는 반지", "slot": "trinket", "rarity": 3,
+		"up": "횃불 빛 +%s%%", "values": [1.12, 1.14, 1.16, 1.18, 1.2, 1.22], "shown": [12, 14, 16, 18, 20, 22],
+		"down": "연료가 15% 빨리 탄다", "burn": 1.15,
+		"special": "횃불이 5초마다 빛 안의 적에게 불씨를 쏜다", "spark_every": 5.0 },
+	"fang_necklace": { "name": "송곳니 목걸이", "slot": "trinket", "rarity": 2,
+		"up": "처치 %s번이면 체력 1 (밤마다 한 번)", "values": [14, 13, 12, 11, 10, 9], "shown": [14, 13, 12, 11, 10, 9], "most": 1,
+		"down": "열매가 나지 않는다",
+		"special": "보스를 쓰러뜨리면 체력을 다 채운다" },
+	"feather": { "name": "바람 깃털", "slot": "trinket", "rarity": 1,
+		"up": "%s초마다 돌진 (Shift·K)", "values": [3.5, 3.3, 3.1, 2.9, 2.7, 2.5], "shown": ["3.5", "3.3", "3.1", "2.9", "2.7", "2.5"],
+		"down": "맞은 뒤 무적 -20%", "invuln": 0.8,
+		"special": "돌진이 끝나면 곁의 적을 밀쳐 낸다", "shove": { "reach": 30.0, "push": 1.6 } },
+	"glass_charm": { "name": "유리 부적", "slot": "trinket", "rarity": 3,
+		"up": "피해 +1, 공격 간격 -%s%%", "values": [0.97, 0.95, 0.93, 0.91, 0.89, 0.87], "shown": [3, 5, 7, 9, 11, 13],
+		"down": "맞으면 하트 2개를 잃는다",
+		"special": "쓰러질 타격을 밤마다 한 번 버틴다" },
+}
+
+## Raising an item (src/meta.gd): from +n to +n + 1 it takes shards[n] ember shards and copies[n] more of the same item
+## (found in chests: a chest that holds an item already owned adds a copy). special: the level its special wakes at.
+const GEAR_RAISE := { "most": 5, "special": 3, "shards": [40, 70, 110, 160, 230], "copies": [1, 1, 2, 2, 3] }
+
+## Chests (상자): at the end of a journey run, one choice of three for every boss it killed (at most most), the last
+## of a cleared run its clear's. Each chest holds one item of its character's (its weapons, the shared clothes and
+## trinkets, never a starter), of a rarity drawn by weights (1, 2, 3) at the run's mastery; the clear's draws at the
+## next mastery up (clear_lift). The first clear of a region puts its item (GEAR's region) in the clear's first chest.
+## Drawn from the run's seed, region, keeper, mastery and the chest's number alone (src/sim/gear.gd chests), never from
+## the run's own rng, so the run plays the same with or without them.
+const GEAR_CHESTS := {
+	"size": 3, "most": 3, "clear_lift": 1,
+	"weights": [[0.7, 0.25, 0.05], [0.55, 0.33, 0.12], [0.42, 0.38, 0.2], [0.3, 0.42, 0.28], [0.2, 0.42, 0.38]],
+}

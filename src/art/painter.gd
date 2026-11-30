@@ -8,6 +8,7 @@ const Sprites := preload("res://src/art/sprites.gd")
 const SimRng := preload("res://src/sim/rng.gd")
 const Effects := preload("res://src/art/effects.gd")
 const Looks := preload("res://src/art/looks.gd")
+const Gear := preload("res://src/sim/gear.gd")
 const Juice := preload("res://src/art/juice.gd")
 const RealmPainter := preload("res://src/art/realm_painter.gd")
 const BossPainter := preload("res://src/art/boss_painter.gd")
@@ -125,6 +126,12 @@ const CHOP_RAISE := 0.72
 const CHOP_HEIGHT := 0.8 # how much of the axe's height above the ground shows as up on the screen
 const CHOP_QUIVER := 3
 const AXE_HEAD := 4.0 # pixels from the end of an axe sprite back to the middle of its head
+## A staff (the gear's, Looks.WEAPONS' staff): at rest it leans STAFF_REST radians off upright toward the facing; a
+## cast brings it out by CAST_OUT of the attack's time and holds it there until CAST_HOLD, then back.
+const STAFF_REST := 0.25
+const STAFF_SIDE := 7.0 # pixels to the side of the keeper's middle its hand holds it at rest, clear of the body
+const CAST_OUT := 0.12
+const CAST_HOLD := 0.4
 ## Where the chop comes down (chop_marks()): while the blow lands, a dent with cracks running out from the middle
 ## (CHOP_CRACKS of them, each of CRACK_JOINTS bends, reaching CRACK_REACH of the radius) and a ring of thrown dust whose
 ## outer edge is the round's edge, world.chop_radius(); both fade over the blow. Effects adds dust flying out to the
@@ -1095,7 +1102,7 @@ func _standing(w) -> Array:
 		if p.carrying: # held overhead, a stack one on another
 			for i in p.held:
 				_put(out, p.pos.y + 5.1 + i * 0.001, "log", p.pos + CARRY + STACK_STEP * i, LOG_ANCHOR)
-		elif me.weapon != "":
+		elif _weapon(w) != "":
 			var behind: bool = sin(_blade(w)[1]) < BEHIND
 			out.append([p.pos.y + (4.9 if behind else 5.2), out.size(), null]) # the sword: paint() draws it at this depth
 	return out
@@ -1392,7 +1399,7 @@ func _ember(c: CanvasItem, w) -> void:
 ## The dash's cooldown under the keeper, while it is not ready.
 func _dash_bar(c: CanvasItem, w) -> void:
 	var p = w.player
-	var every: float = w.mod("dash_every", 0.0)
+	var every: float = w.dash_every()
 	if every <= 0.0 or p.dash_wait <= 0.0 or p.dead or w.phase != "night":
 		return
 	var bar := Rect2((p.pos + DASH_BAR.position).round(), DASH_BAR.size)
@@ -1543,9 +1550,26 @@ static func _chopping(w) -> bool:
 	return w.stats.attack == "chop" and not w.player.spin and _weapon(w) != ""
 
 
-## The weapon the keeper swings ("sword", "axe"), and the pixel of its sprite held in the fist.
+## The weapon the keeper swings ("sword", "axe", or the gear's it wears: Config.GEAR's look), and the pixel of its
+## sprite held in the fist.
 static func _weapon(w) -> String:
-	return Looks.character(w.character).weapon
+	var worn := Gear.look(w.stats)
+	return worn if worn != "" else Looks.character(w.character).weapon
+
+
+## Whether the keeper's weapon is a staff (Looks.WEAPONS' staff): held, pointed where it casts, never swung.
+static func _staff(w) -> bool:
+	return Looks.WEAPONS.get(_weapon(w), {}).get("staff", false)
+
+
+## Whether no swing is drawn: no weapon, or a staff.
+static func _swingless(w) -> bool:
+	return _weapon(w) == "" or _staff(w)
+
+
+## The smear the weapon's swing leaves (SMEAR): its own, or the one its look borrows.
+static func _smear(w) -> String:
+	return Looks.WEAPONS[_weapon(w)].get("smear", _weapon(w))
 
 
 static func _grip(w) -> Vector2:
@@ -1563,12 +1587,12 @@ func _lean(w) -> Vector2:
 	var t: float = w.player.attack_t
 	var hard: bool = k >= 0.0 and t >= w.stat("attack_hit_at") and t < w.stat("attack_hit_at") + LUNGE_STEPS * Config.STEP
 	if hard and not w.player.dead: # the blow lands: the keeper's weight goes into it (the mage's cast too)
-		return (w.player.face * (LUNGE if _weapon(w) == "" else LUNGE_HARD)).round()
+		return (w.player.face * (LUNGE if _swingless(w) else LUNGE_HARD)).round()
 	if _chopping(w) and k >= 0.0 and k < _blow(w): # rocking back under the raised axe
 		return (-w.player.face * LUNGE).round() if k >= _blow(w) * CHOP_RAISE * 0.5 else Vector2.ZERO
 	if _chopping(w) and k >= 0.0 and k < _hold(w):
 		return (w.player.face * LUNGE).round()
-	if k < SWING_WIND or k >= _hold(w) or _weapon(w) == "":
+	if k < SWING_WIND or k >= _hold(w) or _swingless(w):
 		return Vector2.ZERO
 	return (w.player.face * LUNGE).round()
 
@@ -1596,6 +1620,8 @@ func _blade(w) -> Array:
 	var p = w.player
 	var k := _swing_share(w)
 	var arc := _arc(w)
+	if _staff(w):
+		return _cast_blade(w)
 	if k < 0.0:
 		return _rest(w, arc[0]) + [0.0]
 	if _chopping(w):
@@ -1647,14 +1673,35 @@ func _chop_blade(w) -> Array:
 	var since: int = floori((p.attack_t - w.stat("attack_hit_at")) / Config.STEP + 0.0001)
 	if since >= 0 and since < CHOP_QUIVER and k < _hold(w): # bitten into the ground: it quivers
 		hand += (p.face.orthogonal() * (1.0 if since % 2 == 0 else -1.0)).round()
-	var chop: float = maxf(0.1, to.length() / (sword.get_width() - AXE_HEAD - _grip(w).x)) * length
+	var head: float = Looks.WEAPONS[_weapon(w)].get("head", AXE_HEAD)
+	var chop: float = maxf(0.1, to.length() / (sword.get_width() - head - _grip(w).x)) * length
 	var rest := _rest(w, a)
 	var rest_scale := _stretch(w, sword, 0.0)
 	return [rest[0].lerp(hand, out), lerpf(rest[1], a, out), out, lerpf(rest_scale, chop, out)]
 
 
-## The x scale the weapon sprite is drawn at for blade (_blade()): a chop's own, or the stretch toward the reach.
+## Where a staff is (_staff()): [hand position, angle, how far the hand is out from rest, 0 to 1]. At rest it stands
+## upright in the hand beside the keeper (STAFF_SIDE; leaning STAFF_REST toward the facing); as the cast begins the hand comes out toward
+## the facing and the staff swings down to point along it, its tip where the ember leaves, and goes back as the cast ends.
+func _cast_blade(w) -> Array:
+	var p = w.player
+	var k := _swing_share(w)
+	var back := -1.0 if p.face.x > 0.1 else 1.0 # it stands beside the keeper, on its back's side seen from the side
+	var hand: Vector2 = p.pos + REST_DROP + Vector2(STAFF_SIDE * back, 0.0)
+	var up: float = -PI / 2.0 + STAFF_REST * signf(p.face.x)
+	if k < 0.0 or p.dead:
+		return [hand, up, 0.0]
+	var out: float = minf(1.0, k / CAST_OUT) * (1.0 - smoothstep(CAST_HOLD, 1.0, k))
+	var shoulder: Vector2 = p.pos + _lean(w) + SHOULDER
+	var aim: float = up + wrapf(p.face.angle() - up, -PI, PI)
+	return [hand.lerp(shoulder + p.face * ARM, out), lerpf(up, aim, out), out]
+
+
+## The x scale the weapon sprite is drawn at for blade (_blade()): a chop's own, a staff's own length, or the stretch
+## toward the reach.
 func _scale(w, sword: Texture2D, blade: Array) -> float:
+	if _staff(w):
+		return 1.0
 	return blade[3] if blade.size() > 3 else _stretch(w, sword, blade[2])
 
 
@@ -1710,6 +1757,8 @@ func _burning(w) -> bool:
 
 
 func _sword_texture(w) -> Texture2D:
+	if _staff(w):
+		return Sprites.texture(_weapon(w))
 	return Sprites.texture(SWORD % [_weapon(w), "_long" if w.mod("reach_bonus", 0.0) > 0.0 else "", "_fire" if _burning(w) else ""])
 
 
@@ -1739,7 +1788,7 @@ func _sword(c: CanvasItem, w) -> void:
 func slash_lines(w) -> Array:
 	var p = w.player
 	var k := _swing_share(w)
-	if p.dead or p.carrying or _weapon(w) == "" or _chopping(w) or k < SWING_WIND or k >= _hold(w):
+	if p.dead or p.carrying or _swingless(w) or _chopping(w) or k < SWING_WIND or k >= _hold(w):
 		return []
 	var arc := _arc(w)
 	var a: float = clampf(_blade(w)[1], arc[1], arc[0])
@@ -1761,9 +1810,9 @@ func slash_lines(w) -> Array:
 func smear(w) -> Array:
 	var p = w.player
 	var k := _swing_share(w)
-	if p.dead or p.carrying or _weapon(w) == "" or _chopping(w) or k < SWING_WIND or k >= _hold(w):
+	if p.dead or p.carrying or _swingless(w) or _chopping(w) or k < SWING_WIND or k >= _hold(w):
 		return []
-	var look: Dictionary = SMEAR[_weapon(w)]
+	var look: Dictionary = SMEAR[_smear(w)]
 	var arc := _arc(w)
 	var a: float = clampf(_blade(w)[1], arc[1], arc[0])
 	var hold := _stage(k, SWING_STRIKE, _hold(w))
@@ -1798,7 +1847,7 @@ func smear(w) -> Array:
 
 func _slash(c: CanvasItem, w) -> void:
 	var p = w.player
-	if p.dead or p.carrying or _weapon(w) == "":
+	if p.dead or p.carrying or _swingless(w):
 		return
 	var burning := _burning(w)
 	var blade := _blade(w)
@@ -1814,7 +1863,7 @@ func _slash(c: CanvasItem, w) -> void:
 		c.draw_colored_polygon(band[0], band[1])
 	var lines := slash_lines(w)
 	for line in lines.slice(0, 1): # the outermost: a crisp edge at the reach over the smear, which shows the rest
-		c.draw_arc(at, line[0], line[1], line[2], SMEAR[_weapon(w)].steps, Sprites.PALETTE[line[3]] * fade, line[4])
+		c.draw_arc(at, line[0], line[1], line[2], SMEAR[_smear(w)].steps, Sprites.PALETTE[line[3]] * fade, line[4])
 	if lines.is_empty():
 		return
 	var arc := _arc(w)

@@ -12,12 +12,15 @@
 ## --meta=max                  with every camp item at its last level (Config.CAMP); --meta=vigor:2,haul:1 with those;
 ##                             without it, none: the bot never reads the player's saved camp (src/meta.gd), so a
 ##                             balance run is a clean profile
+## --gear=best                 a journey worn with each character's BEST gear (src/sim/gear.gd; endless wears none);
+##                             --gear=spear:3,bog_boots with those (a level not given is +0); without it, none
 extends RefCounted
 
 const Replay := preload("res://tools/replay_test.gd")
 const World := preload("res://src/sim/world.gd")
 const Bot := preload("res://src/bot.gd")
 const Config := preload("res://src/sim/config.gd")
+const Gear := preload("res://src/sim/gear.gd")
 const SEEDS := 20
 const STEPS := 60 * 600 # a bot still standing after this long is counted where it stands
 const LONG_STEPS := 60 * 60 * 20
@@ -25,13 +28,38 @@ const LONG_STEPS := 60 * 60 * 20
 ## the start, a little quicker hauling (the three that do the most for their price since the merge with main, where
 ## the head start's small upgrade takes a slot a later card wanted). What the swamp is tuned for.
 const TYPICAL := { "vigor": 1, "kindling": 1, "haul": 1 }
+## A sensible set of gear for each character, raised to +3 (its special awake): what --gear=best wears. Chosen from
+## each item measured alone at +3 (docs/DECISIONS.md): the weapon, clothes and trinket that did each keeper most good.
+const BEST := {
+	"knight": "rapier:3,shadow_cloak:3,glass_charm:3",
+	"woodcutter": "heavy_axe:3,iron_mail:3,fang_necklace:3",
+	"mage": "cinder_rod:3,shadow_cloak:3,glass_charm:3",
+}
 const LATE_FROM := 10
 const CLIMB_LEG := 45.0 # seconds a journey run is given for each walk up the heart's road on top of its nights
 const LATE_STEPS := 60 * 60 * 12 # twelve nights: past the twentieth
 
 
-## The camp levels --meta= asks for: "max", or "id:level,id:level"; none without it.
+## The camp levels --meta= asks for: "max", or "id:level,id:level"; none without it. With --gear=, its gear too.
 static func meta_flag(args: Array) -> Dictionary:
+	var out := _camp_flag(args)
+	for a in args:
+		if a.begins_with("--gear="):
+			var worn := best_gear() if a == "--gear=best" else Gear.from_flag(a.substr(7))
+			if not worn.is_empty():
+				out.gear = worn
+	return out
+
+
+## BEST as a run wears it: each character its own set.
+static func best_gear() -> Dictionary:
+	var out := {}
+	for who in BEST:
+		out[who] = Gear.from_flag(BEST[who]).get(who, {})
+	return out
+
+
+static func _camp_flag(args: Array) -> Dictionary:
 	for a in args:
 		if a == "--meta=max":
 			return max_meta()
@@ -101,7 +129,7 @@ static func _journey(character: String, region: String, meta: Dictionary, master
 	var steps: int = roundi(reg.nights * (Config.NIGHT.length + 30.0) * 60.0) # every night, and time for its last boss
 	if reg.get("climb", false): # and the walks up the road between the heart's outposts
 		steps += roundi((reg.nights - 1) * CLIMB_LEG * 60.0)
-	var tag := "%s%s %s%s" % [region, " mastery %d" % mastery if mastery > 0 else "", character, _meta_tag(meta)]
+	var tag := "%s%s %s%s" % [region, " mastery %d" % mastery if mastery > 0 else "", character, _meta_tag(meta, character)]
 	var lines := []
 	var cleared_all := 0
 	var fell_all := {}
@@ -140,7 +168,12 @@ static func _late(seed_value: int, slot: int, character: String, meta := {}) -> 
 	return { "phase": w.phase, "night": w.night, "score": w.score }
 
 
-static func _meta_tag(meta: Dictionary) -> String:
+static func _meta_tag(meta: Dictionary, who := "knight") -> String:
+	if meta.has("gear"):
+		var camp := meta.duplicate()
+		camp.erase("gear")
+		var mine: Dictionary = meta.gear.get(who, {})
+		return _meta_tag(camp) + " gear=" + (",".join(mine.keys().map(func(k): return "%s:%d" % [k, mine[k]])) if not mine.is_empty() else "none")
 	if meta.is_empty():
 		return ""
 	if meta == TYPICAL:

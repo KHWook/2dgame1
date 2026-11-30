@@ -5,7 +5,8 @@
 ## tab to the front; ↑ ↓ (W S) or a tap moves the focus between the rows, turning the page at its first and last row;
 ## Page Up and Page Down or the page buttons turn the page (the focus goes to its first row); Enter or Space, or a tap
 ## on the row already in focus, buys its next level (the first tap only shows it, so a stray tap spends nothing); Esc
-## or the back button goes back. Like the other screens it hears nothing for WAIT seconds after it opens, and a tap
+## or the back button goes back. Right of the tabs, a button to the equipment (src/gear_screen.gd): one tap, or → past
+## the last tab and then Enter (← ↑ ↓ come back off it). Like the other screens it hears nothing for WAIT seconds after it opens, and a tap
 ## counts only when it is let go where it landed.
 ## This is the camp's state and what its input means; src/ui.gd draws it at tab_rect(), row_rect(), PAGE_UP,
 ## PAGE_DOWN and BACK, src/main.gd feeds it and does the buying (src/meta.gd).
@@ -29,6 +30,7 @@ const PAGE_UP := Rect2(418.0, 54.0, 46.0, 52.0) # beside the rows: the page befo
 const PAGE_DOWN := Rect2(418.0, 172.0, 46.0, 52.0)
 const RIGHT := 464.0 # the screen's right edge of what the camp draws (the page buttons' and the shards')
 const BACK := Rect2(192.0, 234.0, 96.0, 24.0)
+const GEAR := Rect2(396.0, 26.0, 68.0, 24.0) # the way to the equipment, on the tabs' line right of the last tab
 const BUY_KEYS := Chooser.START_KEYS
 const LEAVE_KEYS := [KEY_ESCAPE, KEY_BACKSPACE]
 const NEXT_TAB_KEYS := [KEY_RIGHT, KEY_D]
@@ -39,13 +41,16 @@ const NEXT_PAGE_KEYS := [KEY_PAGEDOWN]
 const PREV_PAGE_KEYS := [KEY_PAGEUP]
 const BUY := "buy:" # what an action that buys starts with: "buy:<item id>", or "buy:<character>/<item>"
 const LEAVE := "back"
+const TO_GEAR := "gear"
 const UP_SPOT := -100 # what spot_at() says of the page buttons
 const DOWN_SPOT := -101
+const GEAR_SPOT := -102 # and of the equipment button
 
 var open := false
 var tab := 0 # the tab in front, from 0 (tabs())
 var focus := 0 # the item in focus, from 0 (of items(), over all its pages); items().size() is the back button
 var page := 0 # the page shown, from 0: the focus's while it is on an item
+var on_gear := false # the focus is on the equipment button (→ past the last tab)
 var quiet := 0.0
 var _down := -1 # what a press began on: an item, items().size() for the back button, -2 - i for tab i, UP_SPOT or
 				# DOWN_SPOT for a page button; -1 for nothing
@@ -95,6 +100,8 @@ static func tab_rect(i: int) -> Rect2:
 func spot_at(pos: Vector2) -> int:
 	if BACK.grow(PAD).has_point(pos):
 		return items().size()
+	if GEAR.grow(PAD).has_point(pos):
+		return GEAR_SPOT
 	for i in tabs().size():
 		if tab_rect(i).grow(PAD).has_point(pos):
 			return -2 - i
@@ -117,6 +124,7 @@ func show(who: String = SHARED) -> void:
 	page = 0
 	quiet = WAIT
 	_down = -1
+	on_gear = false
 
 
 func frame(delta: float) -> void:
@@ -137,6 +145,8 @@ func release(pos: Vector2) -> String:
 	_down = -1
 	if was == -1 or not listening() or spot_at(pos) != was:
 		return ""
+	if was == GEAR_SPOT:
+		return TO_GEAR
 	if was == UP_SPOT or was == DOWN_SPOT:
 		turn_page(-1 if was == UP_SPOT else 1)
 		return ""
@@ -155,9 +165,16 @@ func key(keycode: int) -> String:
 		return ""
 	if LEAVE_KEYS.has(keycode):
 		return _act(items().size())
+	if on_gear:
+		if BUY_KEYS.has(keycode):
+			return TO_GEAR
+		on_gear = NEXT_TAB_KEYS.has(keycode) # ← ↑ ↓ come back off the button, to where the focus was
+		return ""
 	if BUY_KEYS.has(keycode):
 		return _act(focus)
-	if NEXT_TAB_KEYS.has(keycode):
+	if NEXT_TAB_KEYS.has(keycode) and tab == tabs().size() - 1:
+		on_gear = true
+	elif NEXT_TAB_KEYS.has(keycode):
 		_turn_to(mini(tab + 1, tabs().size() - 1))
 	elif PREV_TAB_KEYS.has(keycode):
 		_turn_to(maxi(tab - 1, 0))

@@ -1,6 +1,8 @@
 ## The camp's store (야영지) and the journey's progress, kept on disk between runs (user://meta.json): the ember shards
 ## (불씨 조각) the runs earned, the camp's levels they bought (Config.CAMP), and for each region (Config.REGIONS)
-## whether it was cleared and the best it went. Like src/records.gd it reads files, so it lives outside src/sim/ (S1):
+## whether it was cleared and the best it went; and the equipment (src/sim/gear.gd): what is owned, at what level and
+## with how many spare copies, and what each character wears (a file from before it has none: nothing owned, nothing
+## worn). A journey run's end leaves its chests (last_chests) to choose from; they are not saved. Like src/records.gd it reads files, so it lives outside src/sim/ (S1):
 ## a run is handed the levels it starts with (World's meta) and they stay as they are for the whole run.
 ## A missing, broken or other-version file, or a field of the wrong type, is a fresh profile (or a fresh field), never
 ## an error: every value is checked by its type before it is compared or counted (a mismatched == is a script error).
@@ -10,6 +12,7 @@ extends RefCounted
 
 const Config := preload("res://src/sim/config.gd")
 const World := preload("res://src/sim/world.gd")
+const Gear := preload("res://src/sim/gear.gd")
 
 const VERSION := 1 # bump when the fields change; a file of another version is a fresh profile
 const FILE := "user://meta.json"
@@ -22,6 +25,9 @@ var levels := {} # Config.CAMP id -> level bought, from 1 (an item not bought is
 var chars := {} # character id -> { Config.CAMP_CHARACTERS item -> level bought }
 var regions := {} # region id -> { "cleared", "night" (best nights kept), "score" (best), "clears" (how many), "mastery" (the level chosen for the next run) }
 var last_award := {} # what the run that just ended earned (World.shards()), {} until one has
+var gear := {} # the equipment owned (Config.GEAR, src/sim/gear.gd): item id -> { "level" (0 to GEAR_RAISE.most), "copies" (spare ones, toward raising it) }; a starter is always owned and not here
+var worn := {} # what each character wears into a journey: character id -> { slot -> item id }; a slot not here: the starting weapon, or nothing
+var last_chests: Array = [] # the chest offers the run that just ended left to choose from (Gear.chests), first first; not saved
 var saves := true # false for a run that may not write the player's files (Main.keeps): nothing is added or written
 var _over := false # whether the world was already in an ending on the last step
 
@@ -33,6 +39,8 @@ func _init(file: String = FILE) -> void:
 	levels = data.levels
 	chars = data.chars
 	regions = data.regions
+	gear = data.gear
+	worn = data.worn
 
 
 ## The levels a run starts with: none for the demo bot (and so for every bot run: the replay and the balance tool make
@@ -141,6 +149,7 @@ func step(w) -> void:
 ## A run that ended: its shards (World.shards()) added, the region's best kept, saved. Returns the award.
 func add_run(w) -> Dictionary:
 	last_award = w.shards()
+	last_chests = Gear.chests(w, w.region != "" and not cleared(w.region)) # before this run's clear is kept
 	shards = mini(MOST_SHARDS, shards + last_award.total)
 	if w.region != "":
 		var b := best(w.region)
@@ -164,7 +173,7 @@ func write() -> String:
 	var f := FileAccess.open(part, FileAccess.WRITE)
 	if f == null:
 		return "meta: %s cannot be written: nothing is saved" % part
-	var whole := f.store_string(JSON.stringify({ "version": VERSION, "shards": shards, "levels": levels, "chars": chars, "regions": regions }, "\t"))
+	var whole := f.store_string(JSON.stringify({ "version": VERSION, "shards": shards, "levels": levels, "chars": chars, "regions": regions, "gear": gear, "worn": worn }, "\t"))
 	f.close()
 	if not whole:
 		return "meta: %s was not written whole: nothing is saved" % part
@@ -184,7 +193,7 @@ static func _count(value, most: int, fallback := 0) -> int:
 ## What a file holds: { shards, levels, chars, regions }, each field read only if it is of the right type and shape; the
 ## rest fresh. A file of another version, or not a JSON object, is all fresh.
 static func read(file: String) -> Dictionary:
-	var out := { "shards": 0, "levels": {}, "chars": {}, "regions": {} }
+	var out := { "shards": 0, "levels": {}, "chars": {}, "regions": {}, "gear": {}, "worn": {} }
 	if not FileAccess.file_exists(file): # stopped inside a save's rename: the whole part is beside it
 		file = PART % file
 	if not FileAccess.file_exists(file):
@@ -224,4 +233,125 @@ static func read(file: String) -> Dictionary:
 				"clears": _count(r.get("clears"), MOST_SHARDS),
 				"mastery": _count(r.get("mastery"), Config.MASTERY.most),
 			}
+	_read_gear(data, out)
+	return out
+
+
+## The gear part of a file (missing in a file from before it: nothing owned, nothing worn): each item owned, if it is
+## an item and not a starter, at a level and with copies in range; each character's worn items, if it owns them and
+## they fit that character and that slot.
+static func _read_gear(data: Dictionary, out: Dictionary) -> void:
+	if typeof(data.get("gear")) == TYPE_DICTIONARY:
+		for id in Config.GEAR:
+			var g = data.gear.get(id)
+			if typeof(g) == TYPE_DICTIONARY and not Gear.starter(id):
+				out.gear[id] = { "level": _count(g.get("level"), Config.GEAR_RAISE.most), "copies": _count(g.get("copies"), MOST_SHARDS) }
+	if typeof(data.get("worn")) == TYPE_DICTIONARY:
+		for who in Config.CHARACTERS:
+			var mine = data.worn.get(who)
+			if typeof(mine) != TYPE_DICTIONARY:
+				continue
+			for s in Config.GEAR_SLOTS:
+				var id = mine.get(s)
+				if typeof(id) == TYPE_STRING and out.gear.has(id) and Gear.fits(id, who) and Gear.slot(id) == s:
+					if not out.worn.has(who):
+						out.worn[who] = {}
+					out.worn[who][s] = id
+
+
+## Gear (src/sim/gear.gd): what is owned, worn, raised, found in chests.
+
+func owns(id: String) -> bool:
+	return Gear.starter(id) or gear.has(id)
+
+
+## The level of an item owned (a starter's, or one not owned: 0) and its spare copies.
+func gear_level(id: String) -> int:
+	return gear.get(id, {}).get("level", 0)
+
+
+func copies(id: String) -> int:
+	return gear.get(id, {}).get("copies", 0)
+
+
+## What who wears in a slot: the item there, else its starting weapon (the weapon slot) or "" (nothing).
+func wearing(who: String, slot: String) -> String:
+	var id: String = worn.get(who, {}).get(slot, "")
+	if id != "" and owns(id) and Gear.fits(id, who):
+		return id
+	return Config.GEAR_STARTERS[who] if slot == "weapon" else ""
+
+
+## Puts on who an item it owns and can wear, in that item's slot (a starter: back to it). Saves. Whether it is worn.
+func equip(who: String, id: String) -> bool:
+	if not owns(id) or not Gear.fits(id, who):
+		return false
+	if not worn.has(who):
+		worn[who] = {}
+	if Gear.starter(id):
+		worn[who].erase(Gear.slot(id))
+	else:
+		worn[who][Gear.slot(id)] = id
+	write()
+	return true
+
+
+## Takes off what who wears in a slot (the weapon slot goes back to its starter). Saves.
+func unequip(who: String, slot: String) -> void:
+	if worn.has(who):
+		worn[who].erase(slot)
+	write()
+
+
+## What raising an item one level takes, { shards, copies }, or {} when it cannot be raised (not owned, a starter, at
+## its most).
+func raise_cost(id: String) -> Dictionary:
+	if not gear.has(id) or gear_level(id) >= Config.GEAR_RAISE.most:
+		return {}
+	var n := gear_level(id)
+	return { "shards": Config.GEAR_RAISE.shards[n], "copies": Config.GEAR_RAISE.copies[n] }
+
+
+## Raises an item one level if its cost is covered: its shards and its spare copies are spent. Saves. Whether it rose.
+func raise(id: String) -> bool:
+	var c := raise_cost(id)
+	if c.is_empty() or shards < c.shards or copies(id) < c.copies:
+		return false
+	shards -= c.shards
+	gear[id] = { "level": gear_level(id) + 1, "copies": copies(id) - c.copies }
+	write()
+	return true
+
+
+## An item found (a chest taken): a new one at +0, or one more copy of one owned. Saves.
+func add_gear(id: String) -> void:
+	if not Config.GEAR.has(id) or Gear.starter(id):
+		return
+	if gear.has(id):
+		gear[id] = { "level": gear_level(id), "copies": mini(copies(id) + 1, MOST_SHARDS) }
+	else:
+		gear[id] = { "level": 0, "copies": 0 }
+	write()
+
+
+## The chest taken from the first offer still waiting (last_chests): its item is added, the offer gone.
+func take_chest(id: String) -> void:
+	if last_chests.is_empty():
+		return
+	last_chests.pop_front()
+	add_gear(id)
+
+
+## What every character wears, as a run takes it (World's meta under "gear"): character -> { item -> level }, the
+## starters left out.
+func run_gear() -> Dictionary:
+	var out := {}
+	for who in Config.CHARACTERS:
+		var mine := {}
+		for s in Config.GEAR_SLOTS:
+			var id := wearing(who, s)
+			if id != "" and not Gear.starter(id):
+				mine[id] = gear_level(id)
+		if not mine.is_empty():
+			out[who] = mine
 	return out

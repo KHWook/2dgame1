@@ -23,6 +23,9 @@ const Picker := preload("res://src/picker.gd")
 const Winbox := preload("res://src/winbox.gd")
 const Journey := preload("res://src/journey.gd")
 const Camp := preload("res://src/camp.gd")
+const GearScreen := preload("res://src/gear_screen.gd")
+const ChestScreen := preload("res://src/chest_screen.gd")
+const GearView := preload("res://src/gear_view.gd")
 const Meta := preload("res://src/meta.gd")
 const Juice := preload("res://src/art/juice.gd")
 
@@ -313,6 +316,12 @@ var to_map: PanelContainer
 var camping := false # set by main.gd: the camp is up
 var journey = Journey.new() # what the map's input does; main.gd feeds it
 var camp = Camp.new() # what the camp's input does; main.gd feeds it
+var gearing := false # set by main.gd: the equipment screen is up (opened from the camp)
+var gear = GearScreen.new() # what the equipment screen's input does; main.gd feeds it
+var chesting := false # set by main.gd: a journey run's chests are up, over its ending
+var chests = ChestScreen.new() # what the chests' input does; main.gd feeds it
+var chest_region := "" # set by main.gd: the region the chests are from
+var gear_view # src/gear_view.gd: draws the three above, over everything else
 var map_box: PanelContainer
 var map_title: Label
 var map_shards: Label
@@ -603,6 +612,10 @@ func setup(the_painter, the_records, overlay: Node2D, slot: int, w) -> void:
 	to_map.position = Journey.TO_MAP.position
 	to_map.size = Journey.TO_MAP.size
 
+	gear_view = GearView.new()
+	add_child(gear_view)
+	gear_view.build(self)
+
 	flier = TextureRect.new()
 	flier.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	flier.stretch_mode = TextureRect.STRETCH_SCALE
@@ -701,7 +714,7 @@ func frame(w, delta: float) -> void:
 	winbox.frame(delta)
 	pause_keys.text = PAUSE_TOUCH if touch else PAUSE_KEYS
 	_top(w, delta)
-	var covered: bool = intro or choosing or mapping or camping
+	var covered: bool = intro or choosing or mapping or camping or gearing or chesting
 	if covered or paused: # covered: the key that uncovers it must not also move or take a card
 		picker.hold()
 	else:
@@ -714,6 +727,7 @@ func frame(w, delta: float) -> void:
 	_choose_frame(delta)
 	_map_frame(w, delta)
 	_camp_frame(delta)
+	gear_view.frame(delta)
 	_coach_frame(w)
 	_flight(w, delta)
 	_told(w, delta)
@@ -724,7 +738,7 @@ func frame(w, delta: float) -> void:
 		pause_box.reset_size()
 		pause_box.position = ((Painter.VIEW - pause_box.size) / 2.0).round()
 	var end_up: bool = ENDINGS.has(w.phase) or winning
-	var target := INTRO_SCRIM if intro or choosing or mapping or camping else 0.55 if paused else (0.5 if end_up else (0.45 if w.phase == "pick" else 0.0))
+	var target := INTRO_SCRIM if covered else 0.55 if paused else (0.5 if end_up else (0.45 if w.phase == "pick" else 0.0))
 	if taken >= 0:
 		target = 0.45 * (1.0 - take_age / TAKE_TIME)
 	painter.scrim = move_toward(painter.scrim, target, delta * 3.0)
