@@ -16,6 +16,8 @@ const Looks := preload("res://src/art/looks.gd")
 const Bot := preload("res://src/bot.gd")
 const Effects := preload("res://src/art/effects.gd")
 const Juice := preload("res://src/art/juice.gd")
+const Motion := preload("res://src/art/motion.gd")
+const Pixels := preload("res://src/art/pixels.gd")
 const SimRng := preload("res://src/sim/rng.gd")
 const Replay := preload("res://tools/replay_test.gd")
 const Balance := preload("res://tools/balance.gd")
@@ -124,7 +126,9 @@ static func run() -> Array:
 	out.append_array(_hit_stop())
 	out.append_array(_hit_stop_budget())
 	out.append_array(_big_shakes())
-	out.append_array(_kicks())
+	out.append_array(_still_view())
+	out.append_array(_keeper_motion())
+	out.append_array(_fx_waves())
 	out.append_array(_combo())
 	out.append_array(_deaths())
 	out.append_array(_new_sounds())
@@ -2508,8 +2512,8 @@ static func _attack_fx() -> Array:
 ## The woodcutter's chop is drawn where and as big as it strikes: the swing sweeps no smear (a spin still does); while
 ## the blow lands, and only then, the dent's ring is world.chop_radius() about world.chop_centre() and every crack lies
 ## inside the round; the dust Effects throws out on each landing (one ring, struck or not) ends at the round's edge
-## about the same centre; and the axe's head, down flat, lies on that centre. A single blow never shakes the field;
-## a chop that kills three at once jolts it a pixel, and not again until Juice.SHAKE_APART's multi frames have gone by.
+## about the same centre; and the axe's head, down flat, lies on that centre. No chop shakes the field: one that kills
+## three at once throws a ring of light (Effects.CRUSH) instead.
 static func _chop_fx() -> Array:
 	var out := []
 	var painter = Painter.new(1)
@@ -2564,36 +2568,27 @@ static func _chop_fx() -> Array:
 		if not painter.chop_marks(spun).is_empty():
 			out.append("a spin draws a chop's dent")
 	_expect(out, "the woodcutter's spin sweeps a smear round", swept > 0, true)
-	# Three slimes in the round, killed by one chop: a pixel's jolt, once; again at once: none; after apart frames: one.
-	var apart: int = Juice.SHAKE_APART.multi
-	var juice = Juice.new(1)
+	# Slimes in the round, killed by one chop: three never shake the field, they throw one crush wave (Effects.CRUSH);
+	# two throw none.
 	var crushes := []
-	for wait in [0, 0, apart]:
+	for n in [3, 2]:
 		var w = _night(DARK, [], "woodcutter")
-		w.player.invuln = NEVER # a hurt shakes the field too
-		for a in [-0.4, 0.0, 0.4]:
-			_planted(w, "slime", Vector2(w.chop_ahead(), 0.0) + Vector2.from_angle(a * 4.0) * 4.0)
-		for i in wait:
-			juice.frame()
+		w.player.invuln = NEVER # a hurt would flash the edge
+		for i in n:
+			_planted(w, "slime", Vector2(w.chop_ahead(), 0.0) + Vector2.from_angle((i - 1) * 1.6) * 4.0)
+		var juice = Juice.new(1)
+		var fx = Effects.new(1)
 		var shook := false
+		var waves := 0
 		for i in SWING:
 			_play(w, 1, "attack" if i == 0 else "")
 			juice.step(w)
-			shook = shook or juice.shake_left == Juice.SHAKE.multi[1] # a new one: the last may still be running
+			fx.step(w)
+			shook = shook or juice.shake_left > 0
+			waves += fx.waves.filter(func(v): return v.kind == "crush" and v.age == 1).size()
 			juice.frame()
-		crushes.append([w.enemies.filter(func(e): return not e.dead).size(), shook])
-	_expect(out, "three killed at once jolt the field; at once again not; after the wait again", crushes, [[0, true], [0, false], [0, true]])
-	var two = _night(DARK, [], "woodcutter")
-	two.player.invuln = NEVER
-	var j2 = Juice.new(1)
-	for a in [-0.5, 0.5]:
-		_planted(two, "slime", Vector2(two.chop_ahead(), 0.0) + Vector2(0.0, a * 6.0))
-	var two_shook := false
-	for i in SWING:
-		_play(two, 1, "attack" if i == 0 else "")
-		j2.step(two)
-		two_shook = two_shook or j2.shake_left > 0
-	_expect(out, "two killed at once do not shake the field", [two.enemies.filter(func(e): return not e.dead).size(), two_shook], [0, false])
+		crushes.append([w.enemies.filter(func(e): return not e.dead).size(), shook, waves])
+	_expect(out, "three killed at once throw a ring of light, two none; neither shakes the field", crushes, [[0, false, 1], [0, false, 0]])
 	return out
 
 
@@ -5853,18 +5848,22 @@ static func _told(w, juice, events: Array) -> void:
 	juice.step(w)
 
 
-## The field shakes for the big events only: the slime king landing, a boss killed, three or more killed at once by
-## the keeper's own attack. A blow, a kill, a hurt, a boss's arrival, a feeding never shake it. Each kind waits
-## Juice.SHAKE_APART frames before it shakes again.
+## The field shakes for a boss's fall and the slime king's landing only, and a little. A blow, a kill, two or three
+## killed at once, a hurt, a boss's arrival, a feeding, a cast never shake it. Each kind waits Juice.SHAKE_APART frames
+## before it shakes again, never moves the field more than Juice.SHAKE_MOST pixels and is still within
+## Juice.SHAKE_LONGEST frames.
 static func _big_shakes() -> Array:
 	var out := []
+	var kill := { "kind": "kill", "enemy": "slime", "pos": Vector2.ZERO, "dir": Vector2.RIGHT, "tier": 1 }
 	var quiet := [
 		[{ "kind": "hit", "enemy": "slime", "pos": Vector2.ZERO, "dir": Vector2.RIGHT, "tier": 1 }],
-		[{ "kind": "kill", "enemy": "slime", "pos": Vector2.ZERO, "dir": Vector2.RIGHT, "tier": 1 }],
+		[kill],
 		[{ "kind": "kill", "enemy": "bat", "pos": Vector2.ZERO, "dir": Vector2.RIGHT, "tier": 1 }, { "kind": "kill", "enemy": "bat", "pos": Vector2.ZERO, "dir": Vector2.RIGHT, "tier": 1 }],
+		[{ "kind": "burst", "pos": Vector2.ZERO, "radius": 10.0 }, kill, kill, kill],
 		[{ "kind": "boss", "enemy": "slime_king", "pos": Vector2.ZERO }],
 		[{ "kind": "fed", "pos": Vector2.ZERO }],
 		[{ "kind": "burst", "pos": Vector2.ZERO, "radius": 10.0 }],
+		[{ "kind": "cast", "pos": Vector2.ZERO }],
 	]
 	for events in quiet:
 		var w = _night(DARK)
@@ -5878,49 +5877,184 @@ static func _big_shakes() -> Array:
 	hurt.player.hp -= 1
 	_told(hurt, ouch, [])
 	_expect(out, "a hurt does not shake the field, it flashes the edge red", [ouch.shake_left, ouch.hurt_flash > 0], [0, true])
-	var kill := { "kind": "kill", "enemy": "slime", "pos": Vector2.ZERO, "dir": Vector2.RIGHT, "tier": 1 }
 	var big := {
-		"landed": [{ "kind": "landed", "enemy": "slime_king", "pos": Vector2.ZERO, "shock": 30.0 }],
 		"boss_kill": [{ "kind": "kill", "enemy": "slime_king", "pos": Vector2.ZERO, "dir": Vector2.RIGHT, "tier": 1 }],
-		"multi": [{ "kind": "burst", "pos": Vector2.ZERO, "radius": 10.0 }, kill, kill, kill],
+		"landed": [{ "kind": "landed", "enemy": "slime_king", "pos": Vector2.ZERO, "shock": 30.0 }],
 	}
+	_expect(out, "only these may shake the field", big.keys(), Juice.SHAKE_KINDS)
 	for kind in big:
 		var w = _night(DARK)
 		var juice = Juice.new(1)
 		juice.seen(w)
 		var starts := []
+		var most := 0.0
+		var moving := 0 # the last frame of the first shake with the field off its place
 		for frame in Juice.SHAKE_APART[kind] * 2 + 2:
 			if frame == 0 or frame == 1 or frame == Juice.SHAKE_APART[kind] - 1 or frame == Juice.SHAKE_APART[kind] + 1:
 				var before: int = juice.shake_left
 				_told(w, juice, big[kind])
 				starts.append(juice.shake_left == Juice.SHAKE[kind][1] and before != juice.shake_left)
 			juice.frame()
+			most = maxf(most, maxf(absf(juice.offset.x), absf(juice.offset.y)))
+			if juice.offset != Vector2.ZERO and frame < Juice.SHAKE_APART[kind] - 1:
+				moving = frame + 1
 		_expect(out, "%s shakes the field, not again within Juice.SHAKE_APART, and again after it" % kind, starts, [true, false, false, true])
-	var two = _night(DARK)
-	var j2 = Juice.new(1)
-	j2.seen(two)
-	_told(two, j2, [{ "kind": "burst", "pos": Vector2.ZERO, "radius": 10.0 }, kill, kill])
-	_expect(out, "two killed at once by an ember do not shake the field", j2.shake_left, 0)
+		_expect(out, "%s moves the field, at most Juice.SHAKE_MOST pixels" % kind, [most <= Juice.SHAKE_MOST, most >= 1.0], [true, true])
+		_expect(out, "%s's shake is over within Juice.SHAKE_LONGEST frames" % kind, moving <= Juice.SHAKE_LONGEST, true)
 	return out
 
 
-## The kick: the knight's blade striking and the mage's cast jolt the view a pixel toward the blow for a few frames;
-## the woodcutter's chop never does (nor shakes it).
-static func _kicks() -> Array:
+## No blow moves the view: the knight's swing, the woodcutter's chop, the mage's cast leave the field where it is
+## (players found the view's kick on every blow too much). The body carries the blow instead (src/art/motion.gd):
+## before the blow lands it draws back a pixel, as it lands it lunges toward it, and once the swing is over it stands
+## where it was.
+static func _still_view() -> Array:
 	var out := []
 	for who in ["knight", "woodcutter", "mage"]:
 		var w = _night(DARK, [], who)
 		var juice = Juice.new(1)
+		var painter = Painter.new(1)
 		juice.seen(w)
-		var kicks := []
-		for i in 40:
+		var moved := []
+		var before := []
+		var strike := []
+		var after := Vector2.ONE
+		for i in 50:
 			_play(w, 1, "attack" if i == 0 else "")
 			juice.step(w)
+			painter.effects.step(w)
 			juice.frame()
 			if juice.offset != Vector2.ZERO:
-				kicks.append(juice.offset)
-		var want: Array = [] if who == "woodcutter" else [Vector2.RIGHT, Vector2.RIGHT, Vector2.RIGHT]
-		_expect(out, "the %s's blow kicks the view %s" % [who, "never" if want.is_empty() else "a pixel toward it for a few frames"], kicks, want)
+				moved.append(juice.offset)
+			var at: Vector2 = Motion.keeper(painter, w).at
+			var t: float = w.player.attack_t
+			var since: float = (t - w.stat("attack_hit_at")) / Config.STEP
+			if t >= 0.0 and since < -0.001:
+				before.append(at.dot(w.player.face))
+			elif t >= 0.0 and since < Motion.STRIKE_STEPS - 0.5:
+				strike.append(at.dot(w.player.face))
+			elif t < 0.0 and i > 2:
+				after = at
+		_expect(out, "the %s's blow does not move the view" % who, moved, [])
+		_expect(out, "the %s draws back first, before the blow" % who, [before.size() > 1, not before.is_empty() and before[0] < 0.0], [true, true])
+		_expect(out, "the %s lunges into the blow as it lands" % who, not strike.is_empty() and strike.all(func(x): return x >= 1.0 and x <= Motion.MOST), true)
+		_expect(out, "the %s stands where it was once the swing is over" % who, after, Vector2.ZERO)
+	return out
+
+
+## The keeper's body outside a swing (src/art/motion.gd): it bobs a pixel as it walks; carrying logs, its head sinks
+## a pixel at a step and the logs with it; a hit crumples it a moment; a dash lunges it low along the dash; it hops as
+## it falls, and Effects counts the steps it has been down and throws its ring and spark once. Every pose is whole
+## pixels, at most Motion.MOST off its place, its head within Motion.RISE.
+static func _keeper_motion() -> Array:
+	var out := []
+	var painter = Painter.new(1)
+	var w = _night(DARK)
+	var bobs := {}
+	var poses := []
+	for i in Motion.WALK_STEPS * 4:
+		_play(w, 1, "", "right")
+		var pose: Dictionary = Motion.keeper(painter, w)
+		bobs[pose.at.y] = true
+		poses.append(pose)
+	_expect(out, "walking bobs a pixel", bobs.keys().size(), 2)
+	var c = _night(DARK)
+	c.player.carrying = true
+	c.player.held = 1
+	var sinks := {}
+	for i in Motion.WALK_STEPS * 4:
+		_play(c, 1, "", "right")
+		var pose: Dictionary = Motion.keeper(painter, c)
+		sinks[pose.rise] = pose.load.y
+		poses.append(pose)
+	_expect(out, "carrying, the head sinks a pixel at a step and the logs with it", sinks, { 0: 0.0, -1: 1.0 })
+	var h = _night(DARK)
+	h.player.hurt(h.player.pos + Vector2(-10.0, 0.0))
+	_expect(out, "a hit crumples the keeper", Motion.keeper(painter, h).rise, -1)
+	var d = _night(DARK)
+	d.player.dash_t = 0.1
+	d.player.dash_dir = Vector2.LEFT
+	_expect(out, "a dash lunges low along it", [Motion.keeper(painter, d).at, Motion.keeper(painter, d).rise], [Vector2.LEFT, -1])
+	var fx = Effects.new(1)
+	var down = _night(DARK)
+	fx.step(down)
+	down.player.dead = true
+	var hops := []
+	for i in Motion.DEATH_HOP.size() + 1:
+		fx.step(down)
+		hops.append(-Motion.keeper(painter, down, fx.dead_steps).at.y)
+		poses.append(Motion.keeper(painter, down, fx.dead_steps))
+	_expect(out, "falling, it hops and comes down", [hops.max() >= 1.0, hops[-1]], [true, 0.0])
+	_expect(out, "the fallen keeper throws its ring and spark once", [fx.waves.filter(func(v): return v.kind == "fell").size(), fx.wisps.size()], [1, 1])
+	for who in ["knight", "woodcutter", "mage"]:
+		var s = _night(DARK, [], who)
+		for i in 50:
+			_play(s, 1, "attack" if i == 0 else "")
+			poses.append(Motion.keeper(painter, s))
+	var bad := poses.filter(func(p): return p.at != p.at.round() or absf(p.at.x) > Motion.MOST or absf(p.at.y) > Motion.MOST or p.rise < Motion.RISE[0] or p.rise > Motion.RISE[1])
+	_expect(out, "every pose is whole pixels, near its place", bad, [])
+	return out
+
+
+## The waves and wisps answer what happened (src/art/effects.gd), each once: a kill flashes white the size of its
+## body and a wisp rises off it in its death's colours (a shade's is a pale soul); a blow on a boss throws a bigger
+## ring; a cast a ring at the hand; an ember bursting a ring out to its splash; the fed torch a ring and embers; a
+## taken upgrade two rings, the second after TOOK_AGAIN steps, and sparkles. However many die at once, the waves and
+## wisps stay within their caps; the rings are whole pixels, round and closed (src/art/pixels.gd).
+static func _fx_waves() -> Array:
+	var out := []
+	var told := {
+		"kill": [{ "kind": "kill", "enemy": "slime", "pos": Vector2(100.0, 100.0), "dir": Vector2.RIGHT, "tier": 1 }],
+		"shade": [{ "kind": "kill", "enemy": "shade", "pos": Vector2(100.0, 100.0), "dir": Vector2.RIGHT, "tier": 1 }],
+		"boss_hit": [{ "kind": "hit", "enemy": "slime_king", "pos": Vector2(100.0, 100.0), "dir": Vector2.RIGHT, "tier": 1 }],
+		"cast": [{ "kind": "cast", "pos": Vector2(100.0, 100.0) }],
+		"burst": [{ "kind": "burst", "pos": Vector2(100.0, 100.0), "radius": 12.0 }],
+		"fed": [{ "kind": "fed", "pos": Config.TORCH.pos }],
+		"took": [{ "kind": "took", "id": "bright" }],
+	}
+	var want := {
+		"kill": [["flash"], 1], "shade": [["flash"], 1], "boss_hit": [["boss_hit"], 0], "cast": [["muzzle"], 0],
+		"burst": [["shock"], 0], "fed": [["fed"], Effects.WISPS.fed[0]], "took": [["took", "took"], Effects.WISPS.took[0]],
+	}
+	for name in told:
+		var w = _night(DARK)
+		var fx = Effects.new(1)
+		fx.step(w)
+		w.events = told[name]
+		fx.step(w)
+		_expect(out, "%s throws its waves and wisps" % name, [fx.waves.map(func(v): return v.kind), fx.wisps.size()], want[name])
+		if name == "took":
+			_expect(out, "a taken upgrade's second ring starts later", fx.waves.map(func(v): return v.age), [1, 1 - Effects.TOOK_AGAIN])
+		if name == "shade":
+			_expect(out, "a shade's wisp is a pale soul", fx.wisps[0].head, Sprites.PALETTE[Effects.DEATHS.smoke.wisp[0]])
+	var many = _night(DARK)
+	var crowd = Effects.new(1)
+	for i in 30:
+		many.events = []
+		for j in 12:
+			many.events.append({ "kind": "kill", "enemy": "slime", "pos": Vector2(50.0 + j * 9.0, 100.0), "dir": Vector2.RIGHT, "tier": 1 })
+		many.events.append({ "kind": "fed", "pos": Config.TORCH.pos })
+		many.events.append({ "kind": "took", "id": "bright" })
+		crowd.step(many)
+		_expect(out, "the waves and wisps stay within their caps", [crowd.waves.size() <= Effects.MAX_WAVES, crowd.wisps.size() <= Effects.MAX_WISPS], [true, true])
+	for r in [1, 2, 5, 9, 16]:
+		var img: Image = Pixels.ring_image(r)
+		var lit := 0
+		var holes := 0
+		for i in 64: # walk round it: every step lands on (or next to) a lit pixel
+			var at: Vector2 = Vector2(r, r) + Vector2.from_angle(TAU * i / 64.0) * r
+			var near := false
+			for d in [Vector2.ZERO, Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+				var p: Vector2i = Vector2i((at + d).round())
+				if p.x >= 0 and p.y >= 0 and p.x < img.get_width() and p.y < img.get_height() and img.get_pixel(p.x, p.y).a > 0.0:
+					near = true
+			holes += 0 if near else 1
+		for y in img.get_height():
+			for x in img.get_width():
+				lit += 1 if img.get_pixel(x, y).a > 0.0 else 0
+				if img.get_pixel(x, y) != img.get_pixel(img.get_width() - 1 - x, y):
+					holes += 1
+		_expect(out, "a ring of %d px is closed, round and only a line" % r, [holes, lit <= roundi(TAU * r) + 8], [0, true])
 	return out
 
 

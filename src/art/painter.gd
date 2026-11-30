@@ -12,6 +12,8 @@ const Gear := preload("res://src/sim/gear.gd")
 const Juice := preload("res://src/art/juice.gd")
 const RealmPainter := preload("res://src/art/realm_painter.gd")
 const BossPainter := preload("res://src/art/boss_painter.gd")
+const Motion := preload("res://src/art/motion.gd")
+const Pixels := preload("res://src/art/pixels.gd")
 const TerrainPainter := preload("res://src/art/terrain_painter.gd")
 const T := Config.TORCH
 
@@ -82,7 +84,6 @@ const SWING_WIND := 0.18
 const SWING_STRIKE := 0.46
 const WIND_BACK := 0.5 # radians the blade is pulled back past the start of the arc
 const OVERSHOOT := 0.25 # radians it flies past the end before it settles
-const LUNGE := 1.0 # pixels the keeper leans into the blow while it strikes and holds
 const SHOULDER := Vector2(0.0, 0.5) # the sword hand turns around this point of the keeper
 const ARM := 5.0 # pixels from the shoulder to the hand while swinging
 ## At rest the sword hangs from the hand on the side the swing starts from, pointing down and a little ahead.
@@ -111,8 +112,10 @@ const SMEAR := {
 }
 const SMEAR_FIRE := ["X", "x", "F", "f"]
 const SMEAR_WIDE := 1.4
-const SMEAR_TAIL := 0.2 # a band's width at its tail, as a share of its width at the blade
+const SMEAR_TAIL := 0.35 # a band's width at its tail, as a share of its width at the blade
 const SMEAR_HEAD := 2.0 # the bright pixel square at the blade's end of the smear, while it strikes
+const SMEAR_DITHER := 0.2 # the share of the widest band from its tail that is dithered out, every other pixel
+const GLINTS := 3 # sparkles left along the tail, winking out from the tail on as the swing holds
 const SWORD := "%s%s%s" # the weapon + "_long" with the long blade, + "_fire" while the fire blade burns
 ## A chop (World stats attack "chop", unless the swing is a spin): the axe turns in the upright plane of the facing,
 ## seen from above, so going up it shortens and climbs the screen. As shares of the time to the blow
@@ -368,8 +371,6 @@ const WARMED := Color(1.0, 0.74, 0.5) # tint of an enemy the warm glow is slowin
 const SQUASH := 0.28
 const BOSS_SQUASH := 0.5
 const RECOIL := 1.5
-const LUNGE_HARD := 2.0 # pixels the keeper lunges for the first LUNGE_STEPS steps of the blow landing, then LUNGE
-const LUNGE_STEPS := 3
 ## The red edge of danger (Juice.danger): how far in it reaches (pixels) and its colour; the white of a boss's fall.
 const DANGER_EDGE := 56.0
 const DANGER := Color("#d42a2a")
@@ -606,6 +607,8 @@ func paint(c: CanvasItem, w) -> void:
 	for s in standing:
 		if s[2] == null:
 			_sword(c, w)
+		elif s.size() > 6: # the keeper, its head risen or sunk (Motion): [.., null, rise]
+			Motion.draw(c, s[2], s[3], s[4], s[6])
 		elif s.size() > 5: # squashed or grown: [.., size]
 			c.draw_texture_rect(s[2], Rect2(s[3], s[5]), false, s[4])
 		else:
@@ -1085,8 +1088,9 @@ func _standing(w) -> Array:
 		if e.carrying:
 			_put(out, e.pos.y + 4.1, "log", e.pos + THIEF_CARRY, LOG_ANCHOR)
 	var me: Dictionary = Looks.character(w.character)
-	if p.dead:
-		_put(out, p.pos.y + 5.0, me.sprite + "_dead", p.pos, BODY)
+	var pose := Motion.keeper(self, w, effects.dead_steps)
+	if p.dead: # it hops as it falls, flashing (Motion.DEATH_HOP)
+		_put(out, p.pos.y + 5.0, me.sprite + "_dead", p.pos + pose.at, BODY, false, effects.dead_steps < Motion.DEATH_FLASH)
 	elif _keeper_shows(w):
 		var look := _keeper(w)
 		var dashing: bool = p.dash_t > 0.0
@@ -1096,12 +1100,13 @@ func _standing(w) -> Array:
 			var ghost := DASH_GHOST if dashing else HASTE_GHOST
 			ghost.a *= 1.0 - float(g) / ghosts
 			_put(out, p.pos.y + 4.8, look[0], p.pos - trail * DASH_GHOST_GAP * (g + 1), BODY, look[1], true, ghost)
-		_put(out, p.pos.y + 5.0, look[0], p.pos + _lean(w), BODY, look[1], p.hurt_t > 0.0)
+		var at: Vector2 = p.pos + pose.at
+		out.append([p.pos.y + 5.0, out.size(), Sprites.texture(look[0], look[1], p.hurt_t > 0.0), (at - BODY).round(), Color.WHITE, null, pose.rise]) # paint() draws it with Motion.draw
 		if w.mod("thorns", 0) > 0 and me.cloak: # the thorn cloak: behind the keeper, except seen from behind
-			_put(out, p.pos.y + (5.05 if look[2] == "up" else 4.95), "thorns_%s" % look[2], p.pos + _lean(w), BODY, look[1], p.hurt_t > 0.0)
-		if p.carrying: # held overhead, a stack one on another
+			_put(out, p.pos.y + (5.05 if look[2] == "up" else 4.95), "thorns_%s" % look[2], at, BODY, look[1], p.hurt_t > 0.0)
+		if p.carrying: # held overhead, a stack one on another, pressing down with the head (Motion's load)
 			for i in p.held:
-				_put(out, p.pos.y + 5.1 + i * 0.001, "log", p.pos + CARRY + STACK_STEP * i, LOG_ANCHOR)
+				_put(out, p.pos.y + 5.1 + i * 0.001, "log", p.pos + pose.load + CARRY + STACK_STEP * i, LOG_ANCHOR)
 		elif _weapon(w) != "":
 			var behind: bool = sin(_blade(w)[1]) < BEHIND
 			out.append([p.pos.y + (4.9 if behind else 5.2), out.size(), null]) # the sword: paint() draws it at this depth
@@ -1581,20 +1586,10 @@ func _stage(k: float, from: float, to: float) -> float:
 	return clampf((k - from) / (to - from), 0.0, 1.0)
 
 
-## How far the keeper leans into the blow: a pixel toward the facing while the swing strikes and holds.
+## Where the keeper's body is drawn off its place right now (src/art/motion.gd: its lunge into a blow, its bob as it
+## walks): the hand and the weapon move with it.
 func _lean(w) -> Vector2:
-	var k := _swing_share(w)
-	var t: float = w.player.attack_t
-	var hard: bool = k >= 0.0 and t >= w.stat("attack_hit_at") and t < w.stat("attack_hit_at") + LUNGE_STEPS * Config.STEP
-	if hard and not w.player.dead: # the blow lands: the keeper's weight goes into it (the mage's cast too)
-		return (w.player.face * (LUNGE if _swingless(w) else LUNGE_HARD)).round()
-	if _chopping(w) and k >= 0.0 and k < _blow(w): # rocking back under the raised axe
-		return (-w.player.face * LUNGE).round() if k >= _blow(w) * CHOP_RAISE * 0.5 else Vector2.ZERO
-	if _chopping(w) and k >= 0.0 and k < _hold(w):
-		return (w.player.face * LUNGE).round()
-	if k < SWING_WIND or k >= _hold(w) or _swingless(w):
-		return Vector2.ZERO
-	return (w.player.face * LUNGE).round()
+	return Motion.keeper(self, w, effects.dead_steps if effects != null else 0).at
 
 
 ## The angles of the swing: [start of the arc, end of the arc, wound up]. The sweep turns counter-clockwise on the
@@ -1610,7 +1605,7 @@ func _rest(w, near_angle: float) -> Array:
 	var p = w.player
 	var side: Vector2 = p.face.rotated(PI / 2.0)
 	var point: Vector2 = side * REST_POINT[0] + p.face * REST_POINT[1] + Vector2.DOWN * REST_POINT[2]
-	var hand: Vector2 = p.pos + REST_DROP + side * REST_HAND
+	var hand: Vector2 = p.pos + _lean(w) + REST_DROP + side * REST_HAND
 	return [hand, near_angle + wrapf(point.angle() - near_angle, -PI, PI)]
 
 
@@ -1687,7 +1682,7 @@ func _cast_blade(w) -> Array:
 	var p = w.player
 	var k := _swing_share(w)
 	var back := -1.0 if p.face.x > 0.1 else 1.0 # it stands beside the keeper, on its back's side seen from the side
-	var hand: Vector2 = p.pos + REST_DROP + Vector2(STAFF_SIDE * back, 0.0)
+	var hand: Vector2 = p.pos + _lean(w) + REST_DROP + Vector2(STAFF_SIDE * back, 0.0)
 	var up: float = -PI / 2.0 + STAFF_REST * signf(p.face.x)
 	if k < 0.0 or p.dead:
 		return [hand, up, 0.0]
@@ -1736,9 +1731,11 @@ func _chop_ground(c: CanvasItem, w) -> void:
 		return
 	var burning := _burning(w)
 	var left: float = 1.0 - m.fade * m.fade
-	c.draw_circle(m.centre, m.radius - 1.0, Color(Sprites.PALETTE[CHOP_DENT[0]], CHOP_DENT[1] * left))
+	Pixels.disc(c, m.centre, m.radius - 1.0, Color(Sprites.PALETTE[CHOP_DENT[0]], CHOP_DENT[1] * left))
+	var crack := Color(Sprites.PALETTE[CHOP_CRACK[1 if burning else 0]], left)
 	for line in m.cracks:
-		c.draw_polyline(line, Color(Sprites.PALETTE[CHOP_CRACK[1 if burning else 0]], left), 1.0)
+		for i in line.size() - 1:
+			Pixels.line(c, line[i], line[i + 1], [crack])
 
 
 ## The ring of thrown dust at the round's edge, in the overlay so it reads out of the light too.
@@ -1747,8 +1744,8 @@ func _chop_ring(c: CanvasItem, w) -> void:
 	if m.is_empty():
 		return
 	var colour: Color = Sprites.PALETTE[CHOP_RING[1 if _burning(w) else 0]]
-	var width := CHOP_RING_WIDE if m.fade < 0.5 else 1.0 # thick as it lands, thinning as the dust settles
-	c.draw_arc(m.centre, m.radius - width / 2.0, 0.0, TAU, 32, Color(colour, 0.9 * (1.0 - m.fade * m.fade)), width)
+	var width := int(CHOP_RING_WIDE) if m.fade < 0.5 else 1 # thick as it lands, thinning as the dust settles
+	Pixels.ring(c, m.centre, floorf(m.radius), Color(colour, 0.9 * (1.0 - m.fade * m.fade)), width)
 
 
 ## True while the fire blade does its extra damage: it is held and the keeper stands in the light.
@@ -1805,46 +1802,68 @@ func slash_lines(w) -> Array:
 	return out
 
 
-## The smear right now, widest band first: [polygon in field pixels, colour], the last the head's glint while the
-## blade strikes. None where slash_lines() has none.
-func smear(w) -> Array:
+## The smear's bands right now: { centre, reach, head (the blade's angle), bands: [tail angle, width at the head,
+## colour], widest first, glint: the head's bright square's middle while the blade strikes, or null }, or empty where
+## slash_lines() has none. smear() makes them polygons; _slash() paints them as whole pixels (Pixels.sweep).
+func smear_bands(w) -> Dictionary:
 	var p = w.player
 	var k := _swing_share(w)
 	if p.dead or p.carrying or _swingless(w) or _chopping(w) or k < SWING_WIND or k >= _hold(w):
-		return []
+		return {}
 	var look: Dictionary = SMEAR[_smear(w)]
 	var arc := _arc(w)
 	var a: float = clampf(_blade(w)[1], arc[1], arc[0])
 	var hold := _stage(k, SWING_STRIKE, _hold(w))
 	var grow: float = SMEAR_WIDE if w.mod("arc_bonus", 0.0) < 0.0 else 1.0
-	var centre: Vector2 = p.pos.round()
 	var r: float = w.reach()
 	var burning := _burning(w)
-	var out := []
+	var bands := []
 	for i in look.bands.size():
 		var band: Array = look.bands[i]
 		var tail: float = clampf(lerpf(a, arc[2], band[1] * (1.0 - hold)), arc[1], arc[0])
 		if absf(tail - a) < 0.08:
 			continue
 		var width: float = minf(band[0] * grow * (1.0 - 0.6 * hold), r - 2.0)
-		var steps: int = look.steps
-		var poly := PackedVector2Array()
-		for j in steps + 1:
-			poly.append(centre + Vector2.from_angle(lerpf(tail, a, float(j) / steps)) * r)
-		for j in range(steps, -1, -1):
-			var t := float(j) / steps
-			poly.append(centre + Vector2.from_angle(lerpf(tail, a, t)) * (r - width * lerpf(SMEAR_TAIL, 1.0, t)))
 		var key: String = SMEAR_FIRE[mini(i, SMEAR_FIRE.size() - 1)] if burning else band[2]
-		out.append([poly, Color(Sprites.PALETTE[key], band[3] * (1.0 - hold * hold))])
-	if not out.is_empty() and hold <= 0.0:
+		bands.append([tail, width, Color(Sprites.PALETTE[key], band[3] * (1.0 - hold * hold))])
+	if bands.is_empty():
+		return {}
+	var glint = null
+	if hold <= 0.0:
 		var h := SMEAR_HEAD / 2.0
 		var mid := r - h - 0.5
 		var inset := h * 1.5 / mid # the square's corners stay inside the arc's ends too
-		var at: Vector2 = centre + Vector2.from_angle(clampf(a, arc[1] + inset, maxf(arc[1] + inset, arc[0] - inset))) * mid
+		glint = p.pos.round() + Vector2.from_angle(clampf(a, arc[1] + inset, maxf(arc[1] + inset, arc[0] - inset))) * mid
+	return { "centre": p.pos.round(), "reach": r, "head": a, "bands": bands, "glint": glint, "hold": hold, "steps": look.steps }
+
+
+## The smear right now, widest band first: [polygon in field pixels, colour], the last the head's glint while the
+## blade strikes. None where slash_lines() has none. tools/rules_test.gd holds every one inside world.in_swing(), and
+## the pixels _slash() paints lie inside these.
+func smear(w) -> Array:
+	var s := smear_bands(w)
+	if s.is_empty():
+		return []
+	var out := []
+	for band in s.bands:
+		var steps: int = s.steps
+		var poly := PackedVector2Array()
+		for j in steps + 1:
+			poly.append(s.centre + Vector2.from_angle(lerpf(band[0], s.head, float(j) / steps)) * s.reach)
+		for j in range(steps, -1, -1):
+			var t := float(j) / steps
+			poly.append(s.centre + Vector2.from_angle(lerpf(band[0], s.head, t)) * (s.reach - band[1] * lerpf(SMEAR_TAIL, 1.0, t)))
+		out.append([poly, band[2]])
+	if s.glint != null:
+		var h := SMEAR_HEAD / 2.0
+		var at: Vector2 = s.glint
 		out.append([PackedVector2Array([at + Vector2(-h, -h), at + Vector2(h, -h), at + Vector2(h, h), at + Vector2(-h, h)]), Sprites.PALETTE["W"]])
 	return out
 
 
+## The blade's trail as whole pixels: the smear's bands (the widest's tail dithered out), the outermost trail line as
+## a bright edge at the reach, the head's glint, and GLINTS sparkles left along the tail that wink out as it holds.
+## A burning blade licks a flame at its tip and sheds flames along the trail.
 func _slash(c: CanvasItem, w) -> void:
 	var p = w.player
 	if p.dead or p.carrying or _swingless(w):
@@ -1856,19 +1875,30 @@ func _slash(c: CanvasItem, w) -> void:
 		var tip: Vector2 = blade[0] + Vector2.from_angle(blade[1]) * (sword.get_width() - _grip(w).x - 1.0) * _scale(w, sword, blade)
 		var lick := Sprites.texture("flame_s_%s" % ("a" if (w.steps / FLAME_STEPS_FAST) % 2 == 0 else "b"))
 		c.draw_texture(lick, (tip - Vector2(3.0, 5.0)).round())
-	var hold := _stage(_swing_share(w), SWING_STRIKE, _hold(w))
-	var fade := Color(1.0, 1.0, 1.0, 1.0 - hold * hold)
-	var at: Vector2 = p.pos.round()
-	for band in smear(w):
-		c.draw_colored_polygon(band[0], band[1])
+	var s := smear_bands(w)
 	var lines := slash_lines(w)
-	for line in lines.slice(0, 1): # the outermost: a crisp edge at the reach over the smear, which shows the rest
-		c.draw_arc(at, line[0], line[1], line[2], SMEAR[_smear(w)].steps, Sprites.PALETTE[line[3]] * fade, line[4])
-	if lines.is_empty():
+	if s.is_empty() or lines.is_empty():
 		return
+	var hold: float = s.hold
+	var fade := Color(1.0, 1.0, 1.0, 1.0 - hold * hold)
+	var bands: Array = s.bands.duplicate()
+	var edge: Array = lines[0] # the outermost line: a crisp edge at the reach, a pixel wide (two with the wide swing)
+	bands.append([edge[1], edge[4], Sprites.PALETTE[edge[3]] * fade])
+	Pixels.sweep(c, s.centre, s.reach, s.head, bands, SMEAR_TAIL, SMEAR_DITHER)
+	if s.glint != null:
+		c.draw_rect(Rect2((s.glint - Vector2.ONE * SMEAR_HEAD / 2.0).round(), Vector2.ONE * SMEAR_HEAD), Sprites.PALETTE["W"])
+	var tail: float = s.bands[0][0]
+	for j in GLINTS:
+		var share: float = (j + 0.5) / GLINTS
+		if hold > share: # they wink out from the tail on as the swing holds
+			continue
+		var depth := 1.0 + float(_hash(p.swings, j) % 3)
+		var spot: Vector2 = s.centre + Vector2.from_angle(lerpf(tail, s.head, share * 0.8)) * (s.reach - depth)
+		c.draw_rect(Rect2(spot.round(), Vector2.ONE), Sprites.PALETTE["F" if burning else ("W" if (w.steps + j) % 2 == 0 else "a")])
 	var arc := _arc(w)
 	var a: float = clampf(blade[1], arc[1], arc[0])
 	var r: float = w.reach()
+	var at: Vector2 = p.pos.round()
 	if burning:
 		for j in SWORD_FLAMES:
 			var share := (j + 1.0) / (SWORD_FLAMES + 1.0)
