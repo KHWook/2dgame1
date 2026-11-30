@@ -211,7 +211,7 @@ static func in_ring(w, p: Vector2) -> bool:
 	return false
 
 
-## The dark's step: the lantern burns down (refilled inside a lit ring), an empty one starves the keeper a heart
+## The dark's step: the lantern burns down (refilled inside a lit ring), an empty one starves the keeper of starve_hp
 ## every starve seconds, spilled embers fade.
 static func step_dark(w) -> void:
 	var L: Dictionary = Config.FINALE.lantern
@@ -223,7 +223,7 @@ static func step_dark(w) -> void:
 		w.starve_t += Config.STEP
 		if w.starve_t >= L.starve:
 			w.starve_t = 0.0
-			w.player.hp -= 1
+			w.player.hp -= L.starve_hp
 			w.events.append({ "kind": "starved", "pos": w.player.pos })
 			if w.player.hp <= 0:
 				w.player.dead = true

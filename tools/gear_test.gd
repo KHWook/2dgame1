@@ -24,6 +24,7 @@ const Touch := preload("res://src/touch.gd")
 const DARK := Vector2(110.0, 0.0) # from the torch: well outside its light
 const LIT := Vector2(30.0, 0.0)
 const NEVER := 1.0e9
+const HEART: int = Config.HEART # hp in what was a heart
 const SWING := 12 # steps: enough for any keeper's blow to land
 const WALK := 30 # steps of walking measured
 const FILE := "user://gear_test_meta.json"
@@ -168,8 +169,8 @@ static func _spear() -> Array:
 		var tip = _add(w, "slime", Vector2(w.reach() - 2.0, 0.0))
 		var close = _add(w, "slime", Vector2(0.0, -14.0).rotated(0.3))
 		_blow(w)
-		_expect(out, "the spear +%d's tip: a slime there takes" % n, Config.ENEMY_TYPES.slime.hp - tip.hp, 2 if n >= 3 else 1)
-		_expect(out, "the spear +%d: a slime close by takes" % n, Config.ENEMY_TYPES.slime.hp - close.hp, 1)
+		_expect(out, "the spear +%d's tip: a slime there takes" % n, Config.ENEMY_TYPES.slime.hp - tip.hp, (2 if n >= 3 else 1) * HEART)
+		_expect(out, "the spear +%d: a slime close by takes" % n, Config.ENEMY_TYPES.slime.hp - close.hp, HEART)
 	return out
 
 
@@ -198,7 +199,7 @@ static func _rapier() -> Array:
 		_play(r, 30, "attack")
 		var slime = _add(r, "slime", Vector2(14.0, 0.0))
 		_play(r, SWING, "attack")
-		_expect(out, "the rapier +%d: after a kill the next swing takes from a slime" % n, Config.ENEMY_TYPES.slime.hp - slime.hp, 2 if n >= 3 else 1)
+		_expect(out, "the rapier +%d: after a kill the next swing takes from a slime" % n, Config.ENEMY_TYPES.slime.hp - slime.hp, (2 if n >= 3 else 1) * HEART)
 	return out
 
 
@@ -208,7 +209,7 @@ static func _heavy_axe() -> Array:
 	var row: Dictionary = Config.GEAR.heavy_axe
 	var base = _world("woodcutter")
 	var w = _world("woodcutter", { "heavy_axe": 4 })
-	_expect(out, "the heavy axe's damage", w.stats.damage, base.stats.damage + 1)
+	_expect(out, "the heavy axe's damage", w.stats.damage, base.stats.damage + Config.GEAR.heavy_axe.damage)
 	_near(out, "the heavy axe's round", w.chop_radius(), base.chop_radius() + Gear.value("heavy_axe", 4))
 	_near(out, "the heavy axe's chop time", w.stat("attack_time"), base.stat("attack_time") * row.slow)
 	for n in [2, 3]:
@@ -273,7 +274,7 @@ static func _cinder_rod() -> Array:
 		_add(c, "bat", Vector2(30.0, 0.0))
 		var slime = _add(c, "slime", Vector2(30.0, 14.0))
 		var told := _play(c, 30, "attack")
-		_expect(out, "the cinder rod +%d: a slime beside the bat it kills takes" % n, Config.ENEMY_TYPES.slime.hp - slime.hp, 2 if n >= 3 else 1)
+		_expect(out, "the cinder rod +%d: a slime beside the bat it kills takes" % n, Config.ENEMY_TYPES.slime.hp - slime.hp, (2 if n >= 3 else 1) * HEART)
 		_expect(out, "the cinder rod +%d: bursts shown" % n, told.count("burst"), 2 if n >= 3 else 1)
 	return out
 
@@ -308,7 +309,7 @@ static func _bog_boots() -> Array:
 	return out
 
 
-## The wind cloak walks value faster with a heart less; at +3, while a hit keeps it unhurt it walks hurt_haste faster.
+## The wind cloak walks value faster with a heart's worth of hp less; at +3, while a hit keeps it unhurt it walks hurt_haste faster.
 static func _wind_cloak() -> Array:
 	var out := []
 	var row: Dictionary = Config.GEAR.wind_cloak
@@ -324,7 +325,7 @@ static func _wind_cloak() -> Array:
 	return out
 
 
-## The iron mail adds a heart and keeps a hit off value longer, walking slower; at +3 a hit neither knocks it back nor
+## The iron mail adds a heart's worth of hp and keeps a hit off value longer, walking slower; at +3 a hit neither knocks it back nor
 ## stops it.
 static func _iron_mail() -> Array:
 	var out := []
@@ -338,7 +339,7 @@ static func _iron_mail() -> Array:
 		var m = _world("knight", { "iron_mail": n })
 		m.player.hurt(m.player.pos + Vector2(10.0, 0.0))
 		_expect(out, "the iron mail +%d: knocked back and stopped by a hit" % n, [m.player.vel != Vector2.ZERO, m.player.hurt_t > 0.0], [n < 3, n < 3])
-		_expect(out, "the iron mail +%d: the hit still costs a heart" % n, m.player.hp, m.max_hp() - 1)
+		_expect(out, "the iron mail +%d: the hit still costs a heart" % n, m.player.hp, m.max_hp() - HEART)
 	return out
 
 
@@ -400,31 +401,31 @@ static func _hungry_ring() -> Array:
 	return out
 
 
-## The fang necklace heals a heart every value kills, at most most a night (again from the next dawn), and no
-## berry grows; at +3 a boss's fall heals every heart.
+## The fang necklace heals a heart's worth every value kills, at most most a night (again from the next dawn), and no
+## berry grows; at +3 a boss's fall heals in full.
 static func _fang_necklace() -> Array:
 	var out := []
 	var need: int = Gear.value("fang_necklace", 0)
 	var most: int = Config.GEAR.fang_necklace.most
 	var w = _world("knight", { "fang_necklace": 0 })
-	w.player.hp = 1
+	w.player.hp = HEART
 	var healed := []
 	for i in need * (most + 1):
 		var e = _add(w, "bat", Vector2(40.0, 0.0))
 		w.events = []
-		w._damage(e, 1, w.player.pos, true)
+		w._damage(e, HEART, w.player.pos, true)
 		healed.append(w.events.any(func(ev): return ev.kind == "healed"))
 	var at := []
 	for i in healed.size():
 		if healed[i]:
 			at.append(i + 1)
 	_expect(out, "the fang necklace: the kills that heal, of %d" % healed.size(), at, range(1, most + 1).map(func(k): return k * need))
-	_expect(out, "the fang necklace: hearts after the kills", w.player.hp, 1 + most)
+	_expect(out, "the fang necklace: hp after the kills", w.player.hp, HEART + most * Config.GEAR.fang_necklace.heal)
 	w._dawn()
-	w.player.hp = 1
+	w.player.hp = HEART
 	for i in need:
-		w._damage(_add(w, "bat", Vector2(40.0, 0.0)), 1, w.player.pos, true)
-	_expect(out, "the fang necklace: it heals again the next night", w.player.hp, 2)
+		w._damage(_add(w, "bat", Vector2(40.0, 0.0)), HEART, w.player.pos, true)
+	_expect(out, "the fang necklace: it heals again the next night", w.player.hp, 2 * HEART)
 	for fang in [false, true]:
 		var b = _world("knight", { "fang_necklace": 0 } if fang else {})
 		b.next_berry = 0.0
@@ -432,11 +433,11 @@ static func _fang_necklace() -> Array:
 		_expect(out, "a berry grows %s the fang necklace" % ("with" if fang else "without"), b.berries.size(), 0 if fang else 1)
 	for n in [2, 3]:
 		var f = _world("knight", { "fang_necklace": n })
-		f.player.hp = 1
+		f.player.hp = HEART
 		var boss = _add(f, "slime_king", Vector2(60.0, 0.0))
 		boss.hp = 1
 		f._damage(boss, 1, f.player.pos, true)
-		_expect(out, "the fang necklace +%d: hearts after a boss falls" % n, f.player.hp, f.max_hp() if n >= 3 else 1)
+		_expect(out, "the fang necklace +%d: hp after a boss falls" % n, f.player.hp, f.max_hp() if n >= 3 else HEART)
 	return out
 
 
@@ -463,7 +464,7 @@ static func _feather() -> Array:
 	return out
 
 
-## The glass charm cuts one deeper, value faster, and a hit costs two hearts; at +3 a hit that would fell it is
+## The glass charm cuts one deeper, value faster, and a hit costs two hearts' worth; at +3 a hit that would fell it is
 ## stood once a night, again from the next dawn.
 static func _glass_charm() -> Array:
 	var out := []
@@ -471,15 +472,15 @@ static func _glass_charm() -> Array:
 		var base = _world(who)
 		var w = _world(who, { "glass_charm": 1 })
 		if base.stats.attack == "shoot":
-			_expect(out, "the glass charm: the %s's ember" % who, w.stats.bolt.damage, base.stats.bolt.damage + 1)
+			_expect(out, "the glass charm: the %s's ember" % who, w.stats.bolt.damage, base.stats.bolt.damage + Config.GEAR.glass_charm.damage)
 		else:
-			_expect(out, "the glass charm: the %s's blow" % who, w.stats.damage, base.stats.damage + 1)
+			_expect(out, "the glass charm: the %s's blow" % who, w.stats.damage, base.stats.damage + Config.GEAR.glass_charm.damage)
 		_near(out, "the glass charm: the %s's attack time" % who, w.stat("attack_time"), base.stat("attack_time") * Gear.value("glass_charm", 1))
 		w.player.hurt(w.player.pos + Vector2.RIGHT)
-		_expect(out, "the glass charm: the %s's hearts after a hit" % who, w.player.hp, w.max_hp() - 2)
+		_expect(out, "the glass charm: the %s's hp after a hit" % who, w.player.hp, w.max_hp() - 2 * HEART)
 	for n in [2, 3]:
 		var g = _world("knight", { "glass_charm": n })
-		g.player.hp = 2
+		g.player.hp = 2 * HEART
 		var first: bool = g.player.hurt(g.player.pos + Vector2.RIGHT)
 		_expect(out, "the glass charm +%d: a felling hit" % n, [first, g.player.dead], [n < 3, n < 3])
 		if n >= 3:
@@ -487,11 +488,11 @@ static func _glass_charm() -> Array:
 			g.player.hurt(g.player.pos + Vector2.RIGHT)
 			_expect(out, "the glass charm +3: the second felling hit of the night", g.player.dead, true)
 			var d = _world("knight", { "glass_charm": n })
-			d.player.hp = 2
+			d.player.hp = 2 * HEART
 			d.player.hurt(d.player.pos + Vector2.RIGHT)
 			d._dawn()
 			d.player.invuln = 0.0
-			d.player.hp = 2
+			d.player.hp = 2 * HEART
 			d.player.hurt(d.player.pos + Vector2.RIGHT)
 			_expect(out, "the glass charm +3: stood again after dawn", d.player.dead, false)
 	return out

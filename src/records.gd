@@ -1,6 +1,6 @@
 ## What is kept on disk between plays, in one file (user://records.json) with one writer (save): the best runs (the
-## top KEEP by score, then by how many nights were reached), which characters are open, how often each has won, and
-## whether the music plays.
+## top KEEP by score, then by how many nights were reached), which characters are open, how often each has won,
+## whether the music plays and whether the numbers of a blow rise in the field (src/art/numbers.gd).
 ## It reads files and is handed the date, so it lives outside src/sim/ (S1, D2): the simulation only keeps the score.
 ## main.gd calls step() after every world step: a run is written once, on the step its ending begins (or when the
 ## player leaves a won run for a new one: close), a character opens on the dawn its row names (Config.UNLOCKS) and a
@@ -27,7 +27,8 @@ const SHOWN := 5 # runs listed under an ending
 ## Bump when the file's shape changes. 1: runs only, before characters (every run the knight's). 2: each run names
 ## its character. 3: beside the runs, "open" (character ids), "wins" (per character), "music"; a run may say "won"
 ## and its "mode". 4: a run of a journey says its "region" and "mastery", and a run begun with camp levels its "meta"
-## (src/meta.gd; a run without them was endless with none, as every run of an older version was).
+## (src/meta.gd; a run without them was endless with none, as every run of an older version was). Beside "music",
+## "numbers" came later without a bump: a file without it reads as on, and an older version keeps it as it was.
 const VERSION := 4
 const READS := [1, 2, 3, 4]
 const FILE := "user://records.json"
@@ -48,6 +49,7 @@ var runs: Array = [] # best first: { "score", "night", "seed", "picks", "date", 
 var opened: Array = [] # the characters that can be chosen
 var wins := {} # character id -> runs won with it
 var music := true
+var numbers := true # the blows' numbers rise in the field (the N key, the touch button while paused)
 var mode := "" # set by main.gd when a run starts: "" as usual or "long", kept in its record
 var fresh: Array = [] # what this run opened, for the screen to say so: character ids, and LONG; emptied when the next run starts
 var place := 0 # where the run that just ended landed, from 1; 0 if it missed the list or none has ended
@@ -231,6 +233,12 @@ func settle() -> void:
 		_raw["version"] = float(VERSION)
 
 
+## Turns the numbers of the blows on or off, and remembers it.
+func set_numbers(on: bool) -> void:
+	numbers = on
+	save()
+
+
 ## Turns the music on or off, and remembers it.
 func set_music(on: bool) -> void:
 	music = on
@@ -307,6 +315,7 @@ func _load() -> void:
 			if Config.CHARACTERS.has(id) and typeof(data.wins[id]) == TYPE_FLOAT and data.wins[id] >= 1.0:
 				wins[id] = int(data.wins[id])
 	music = not is_same(data.get("music"), false)
+	numbers = not is_same(data.get("numbers"), false)
 
 
 ## Saves everything kept (write), and warns when it could not be.
@@ -331,7 +340,7 @@ func write() -> String:
 	var all_wins: Dictionary = _raw.wins.duplicate() if typeof(_raw.get("wins")) == TYPE_DICTIONARY else {}
 	all_wins.merge(wins, true)
 	var data: Dictionary = _raw.duplicate()
-	data.merge({ "version": VERSION, "runs": runs.map(_as_read) + _odd, "open": opened + _odd_open, "wins": all_wins, "music": music }, true)
+	data.merge({ "version": VERSION, "runs": runs.map(_as_read) + _odd, "open": opened + _odd_open, "wins": all_wins, "music": music, "numbers": numbers }, true)
 	var part := PART % path
 	var f := FileAccess.open(part, FileAccess.WRITE)
 	if f == null:

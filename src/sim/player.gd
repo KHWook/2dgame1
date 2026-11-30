@@ -31,8 +31,8 @@ var dash_dir := Vector2.DOWN
 var dashed: Array = [] # the enemies this dash has hurt (World._trample): each once a dash
 var dropped = null # where the log you just put down lies, until you step off it; null otherwise
 var poison_t := 0.0 # time it stays poisoned (Config.POISON): it walks slower meanwhile
-var wards := 0 # hits still to be turned aside tonight (the knight's camp ward): it does not lose a heart to them
-var log_guards := 0 # hits tonight that a log it carries can still take instead of a heart (the woodcutter's camp log guard)
+var wards := 0 # hits still to be turned aside tonight (the knight's camp ward): it does not lose hp to them
+var log_guards := 0 # hits tonight that a log it carries can still take instead of its hp (the woodcutter's camp log guard)
 var last_stands := 0 # felling hits it can still stand tonight (the gear's glass charm, its special)
 
 
@@ -140,12 +140,12 @@ func lose_log() -> bool:
 	return true
 
 
-## Take a hit from something at from_pos. Returns false while invulnerable, dashing or dead. It knocks you back and
-## stuns you for a moment, but a swing already under way still lands.
+## Take a hit from something at from_pos: it costs hurt_hp (and the glass charm's hurt_more). Returns false while
+## invulnerable, dashing or dead. It knocks you back and stuns you for a moment, but a swing already under way still lands.
 func hurt(from_pos: Vector2) -> bool:
 	if invuln > 0.0 or dash_t > 0.0 or dead:
 		return false
-	if wards > 0: # turned aside: no heart lost, no knockback, but the time unhurt after a hit all the same
+	if wards > 0: # turned aside: no hp lost, no knockback, but the time unhurt after a hit all the same
 		wards -= 1
 		invuln = invuln_for
 		return false
@@ -154,11 +154,12 @@ func hurt(from_pos: Vector2) -> bool:
 		lose_log()
 		invuln = invuln_for
 		return false
-	if last_stands > 0 and hp <= 1 + P.get("hurt_more", 0): # the glass charm's special: a hit that would fell it, once a night
+	var cost: int = P.hurt_hp + P.get("hurt_more", 0) # the glass charm: a hit costs more
+	if last_stands > 0 and hp <= cost: # the glass charm's special: a hit that would fell it, once a night
 		last_stands -= 1
 		invuln = invuln_for
 		return false
-	hp -= 1 + P.get("hurt_more", 0) # the glass charm: a hit costs more
+	hp -= cost
 	invuln = invuln_for
 	if not P.get("steady", false): # the iron mail's special: no knockback, no stagger
 		hurt_t = P.hurt_time

@@ -14,6 +14,7 @@ const RealmPainter := preload("res://src/art/realm_painter.gd")
 const BossPainter := preload("res://src/art/boss_painter.gd")
 const Motion := preload("res://src/art/motion.gd")
 const Pixels := preload("res://src/art/pixels.gd")
+const Numbers := preload("res://src/art/numbers.gd")
 const TerrainPainter := preload("res://src/art/terrain_painter.gd")
 const T := Config.TORCH
 
@@ -151,13 +152,20 @@ const SWORD_FLAMES := 4 # flames shed along the trail of a burning blade
 const FLAME_RISE := 7.0 # pixels they rise while the swing holds
 const FLAME_STEPS_FAST := 3 # simulation steps per frame of the flames on the blade
 
-## The HUD sits on three dark panels so it reads over grass, light and day alike: top left (hearts, fuel, upgrades),
+## The HUD sits on three dark panels so it reads over grass, light and day alike: top left (health, fuel, upgrades),
 ## top middle (the clock until dawn, which main.gd writes, over the night's progress) and top right (the night and the
 ## score, written by main.gd, which tells the painter how wide its words are).
 const HUD_PANEL := Color(0.08, 0.06, 0.12, 0.62)
 const HUD_PAD := 3.0 # panel edge to what it holds
-const HUD_HEARTS := Vector2(5.0, 5.0)
-const HUD_HEART_STEP := 10.0
+const HUD_LEFT := 5.0 # the panel's first column: the small heart and the small flame before their bars
+## The keeper's health: a bar as long as the fuel bar's least (it does not grow with max hp: the words say how much),
+## a notch every Config.HEART hp (every few, when they would stand closer than HP_NOTCH pixels), the fill in the
+## hearts' red with a lighter top row as the fuel's has; main.gd's ui writes "체력 hp/max" just past its end.
+const HUD_HP := Rect2(15.0, 6.0, 60.0, 6.0)
+const HP_NOTCH := 6.0
+const HP_FILL := "i"
+const HP_SHINE := "0"
+const HP_NOTCH_ALPHA := 0.55
 const HUD_FUEL := Rect2(15.0, 17.0, 60.0, 6.0) # main.gd writes how long the fuel lasts just past its end
 const HUD_FUEL_TEXT := 4.0 # from the end of the fuel bar to those words
 const HUD_LOW := 0.25 # the fuel bar turns red and blinks below this share
@@ -380,6 +388,8 @@ const EMBER_TURN := 0.4 # radians per second the ring drifts round
 const EMBER_PULSE := 0.2 # seconds the embers flare after the ring burns what is inside it
 
 var fuel_text_width := 0.0 # set by main.gd: the words after the fuel bar, 0 when they are hidden
+var hp_text_width := 0.0 # set by main.gd: the words after the health bar
+var numbers := Numbers.new() # the numbers that rise off a blow and the struck enemies' bars (src/art/numbers.gd)
 var effects # short-lived pictures that answer what happens in the world
 var scenery: Array = [] # [texture, top-left]
 var clearing: Texture2D
@@ -504,6 +514,7 @@ func icon(upgrade: String, alone := false, who := "knight") -> Texture2D:
 func step(w) -> void:
 	effects.view = Rect2(camera(w) + Config.FIELD.position, Config.FIELD.size)
 	effects.step(w)
+	numbers.step(w)
 	var at_torch: bool = w.fuel > 0.0 and not w.travel and w.player.pos.distance_to(w.torch) < T.reach + Config.PLAYER.radius
 	if at_torch and not ember_at_torch and ember < EMBER_CATCH:
 		ember_flare = EMBER_FLARE
@@ -653,6 +664,7 @@ func paint_overlay(c: CanvasItem, w) -> void:
 				c.draw_texture(Sprites.texture(Effects.POOF[puff]), (e.pos + Vector2(signf(e.aim.x) * (e.T.radius + 5.0), 1.0) - Effects.POOF_ANCHOR).round(), Color(1.0, 1.0, 1.0, 0.7))
 		if e.drum != null:
 			c.draw_texture(Sprites.texture("drummed"), (e.pos + DRUMMED_AT + Vector2(0.0, -1.0 if e.drum_t > e.drum.T.drum.beat * 0.5 else 0.0)).round())
+	numbers.paint(c, w)
 	_dash_bar(c, w)
 	_ember(c, w)
 	_beacons(c, w)
@@ -665,12 +677,11 @@ func paint_overlay(c: CanvasItem, w) -> void:
 	if scrim > 0.0:
 		c.draw_rect(Rect2(Vector2.ZERO, VIEW).grow(Juice.MARGIN), Color(SCRIM, scrim))
 	_hud_panels(c, w)
-	for i in w.max_hp():
-		c.draw_texture(Sprites.texture("heart" if i < w.player.hp else "heart_empty"), HUD_HEARTS + Vector2(i * HUD_HEART_STEP, 0.0))
+	_hp_bar(c, w)
 	var share: float = clampf(w.fuel / w.max_fuel(), 0.0, 1.0) if not w.dark else w.lantern # in the finale's dark: the lantern
 	var low: bool = fuel_low(w)
 	var bar := fuel_bar(w)
-	c.draw_texture(Sprites.texture("flame_s_a"), Vector2(HUD_HEARTS.x, HUD_FUEL.position.y - 1.0))
+	c.draw_texture(Sprites.texture("flame_s_a"), Vector2(HUD_LEFT, HUD_FUEL.position.y - 1.0))
 	c.draw_rect(bar.grow(1.0), Sprites.PALETTE["k"])
 	c.draw_rect(bar, Sprites.PALETTE["K"])
 	if not (low and (w.steps / HUD_BLINK_STEPS) % 2 == 0):
@@ -691,6 +702,32 @@ func paint_overlay(c: CanvasItem, w) -> void:
 	BossPainter.bar(c, w)
 	_night_bar(c, w)
 	_edge_arrows(c, w) # over the HUD panels, so one under the top corners still shows
+
+
+## The keeper's health (HUD_HP): the small heart, the bar in its ring of k, the share of max hp left, the notches.
+func _hp_bar(c: CanvasItem, w) -> void:
+	var bar := HUD_HP
+	c.draw_texture(Sprites.texture("heart_s"), Vector2(HUD_LEFT, bar.position.y))
+	c.draw_rect(bar.grow(1.0), Sprites.PALETTE["k"])
+	c.draw_rect(bar, Sprites.PALETTE["K"])
+	var most: int = maxi(1, w.max_hp())
+	var fill := Rect2(bar.position, Vector2(ceilf(bar.size.x * clampf(float(w.player.hp) / most, 0.0, 1.0)), bar.size.y))
+	c.draw_rect(fill, Sprites.PALETTE[HP_FILL])
+	c.draw_rect(Rect2(fill.position, Vector2(fill.size.x, 1.0)), Sprites.PALETTE[HP_SHINE])
+	for x in hp_notches(most):
+		c.draw_rect(Rect2(Vector2(x, bar.position.y), Vector2(1.0, bar.size.y)), Color(Sprites.PALETTE["k"], HP_NOTCH_ALPHA))
+
+
+## Where the health bar's notches stand (screen x): one every Config.HEART hp of most, or every few hearts' worth when
+## one each would stand closer than HP_NOTCH pixels; none at the bar's ends.
+static func hp_notches(most: int) -> Array:
+	var step: int = Config.HEART
+	while HUD_HP.size.x * step / most < HP_NOTCH:
+		step += Config.HEART
+	var out := []
+	for hp in range(step, most, step):
+		out.append(HUD_HP.position.x + roundf(HUD_HP.size.x * hp / most))
+	return out
 
 
 ## The warm glow round a torch just fed, fading as its flame settles (FLARE_GLOW).
@@ -774,7 +811,7 @@ static func hud_bottom(w) -> float:
 ## The right edge of the HUD's top-left panel.
 func hud_right(w) -> float:
 	var right := fuel_bar(w).end.x + (HUD_FUEL_TEXT + fuel_text_width if fuel_text_width > 0.0 else 0.0)
-	right = maxf(right, HUD_HEARTS.x + w.max_hp() * HUD_HEART_STEP - 1.0)
+	right = maxf(right, HUD_HP.end.x + (HUD_FUEL_TEXT + hp_text_width if hp_text_width > 0.0 else 0.0))
 	for at in tiles(w).values() + empty_slots(w).map(func(s): return s[0]):
 		right = maxf(right, at.x + TILE.x)
 	return right + HUD_PAD
@@ -846,7 +883,7 @@ func _hud_panels(c: CanvasItem, w) -> void:
 ## Where the HUD's dark panels are, all along the top: the hearts, fuel and upgrades on the left, the clock in the
 ## middle during a night, the score on the right.
 func hud_rects(w) -> Array:
-	var left := HUD_HEARTS.x - HUD_PAD
+	var left := HUD_LEFT - HUD_PAD
 	var out := [Rect2(left, 1.0, hud_right(w) - left, hud_bottom(w) - 1.0)]
 	if w.phase == "night":
 		out.append(CLOCK_PANEL)

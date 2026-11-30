@@ -54,9 +54,9 @@ const COMBO_SHOWN := 3
 const COMBO_PITCH := 0.03
 const COMBO_PITCH_MOST := 8
 const COMBO_SOUNDS := ["kill", "squelch"]
-## The red edge of the screen: it pulses while the keeper has LOW_HP hearts or fewer (PULSE: [least, most alpha,
+## The red edge of the screen: it pulses while the keeper has LOW_HP hp or fewer (PULSE: [least, most alpha,
 ## frames per beat]), and flashes for HURT_FLASH frames (from HURT_MOST) when they are hurt.
-const LOW_HP := 1
+const LOW_HP := 20
 const PULSE := [0.18, 0.42, 66]
 const HURT_FLASH := 24
 const HURT_MOST := 0.6 # how solid the hurt's red edge is as it strikes

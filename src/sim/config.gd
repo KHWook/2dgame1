@@ -6,18 +6,24 @@ const STEP := 1.0 / 60.0 # the fixed simulation step, in seconds (D5: project.go
 const VIEW := Vector2(480.0, 270.0) # the screen, in game pixels; project.godot's viewport must match (R1 checks)
 const FIELD := Rect2(8.0, 8.0, 464.0, 254.0) # where the player can walk: the view less the treetops at its edges
 
+## Health is counted in hp: HEART hp is what was once a heart, and every hp, blow and heal is a whole number of
+## hearts' worth, so the screen reads "체력 100/100" and "20" while every rule plays as it did with hearts
+## (docs/DECISIONS.md). A blow is exact (no spread): the same blow always takes the same hp.
+const HEART := 20
+
 ## The keeper, as the knight plays it; a character (CHARACTERS) changes some of these. A swing's blow lands from
 ## attack_hit_at to attack_hit_until seconds into it (while the painter shows its trail), on every enemy that is in it
 ## then (World.in_blow), each at most once per swing. attack: "swing" (a blow round the keeper), "chop" (a blow that
-## lands in front of it, see chop) or "shoot" (an ember fired at attack_hit_at, see bolt). damage: what a blow does; push: how hard it knocks back (share of ENEMY.knock).
+## lands in front of it, see chop) or "shoot" (an ember fired at attack_hit_at, see bolt). damage: the hp a blow takes; push: how hard it knocks back (share of ENEMY.knock).
+## hp: its health (HEART a heart); hurt_hp: what a hit it takes costs it.
 ## carry: how many logs it can hold at once; carry_speed is its speed with one, carry_slow less for each more.
 ## log_bonus: fuel each log it brings adds besides TORCH.log_fuel.
 const PLAYER := {
-	"start": Vector2(240.0, 165.0), "speed": 80.0, "carry_speed": 58.0, "radius": 6.0, "hp": 5,
+	"start": Vector2(240.0, 165.0), "speed": 80.0, "carry_speed": 58.0, "radius": 6.0, "hp": 100, "hurt_hp": 20,
 	"invuln": 1.2, "hurt_time": 0.25, "hurt_knock": 140.0,
 	"attack_time": 0.28, "attack_hit_at": 0.1, "attack_hit_until": 0.18, "reach": 22.0, "arc": 0.3, "aim_slack": 10.0, "grab": 9.0,
 	"dash_speed": 250.0, "dash_time": 0.14, # the dash upgrade: how fast and how long; you cannot be hurt during it
-	"attack": "swing", "damage": 1, "push": 1.0, "carry": 1, "carry_slow": 0.0, "log_bonus": 0.0,
+	"attack": "swing", "damage": 20, "push": 1.0, "carry": 1, "carry_slow": 0.0, "log_bonus": 0.0,
 }
 
 ## Who keeps the torch: chosen at the start of a run, all three from the first. stats: what it changes in PLAYER (the
@@ -45,16 +51,16 @@ const CHARACTERS := {
 		"bars": [["힘", 4], ["거리", 2], ["장작", 5]],
 		"stats": { "attack": "chop", "attack_time": 0.38, "attack_hit_at": 0.13, "attack_hit_until": 0.2, "reach": 21.0,
 			"chop": { "ahead": 19.0, "radius": 14.0 },
-			"damage": 2, "push": 1.5, "carry": 3, "carry_speed": 70.0, "carry_slow": 6.0, "log_bonus": 5.0 },
+			"damage": 40, "push": 1.5, "carry": 3, "carry_speed": 70.0, "carry_slow": 6.0, "log_bonus": 5.0 },
 	},
 	"mage": {
-		"name": "불씨 술사", "text": "겨눈 쪽으로 불씨를 쏜다. 빛 안의 적에게 피해 +1, 하나를 꿰뚫는다",
-		"trait": "약점: 체력 3",
+		"name": "불씨 술사", "text": "겨눈 쪽으로 불씨를 쏜다. 빛 안의 적에게 피해 +20, 하나를 꿰뚫는다",
+		"trait": "약점: 체력 60",
 		"bars": [["힘", 2], ["거리", 5], ["장작", 1]],
-		"stats": { "hp": 3, "attack": "shoot", "attack_time": 0.68, "attack_hit_at": 0.06, "attack_hit_until": 0.06,
+		"stats": { "hp": 60, "attack": "shoot", "attack_time": 0.68, "attack_hit_at": 0.06, "attack_hit_until": 0.06,
 			"carry_speed": 50.0,
-			"bolt": { "speed": 200.0, "range": 100.0, "radius": 3.0, "damage": 1, "lit_bonus": 1, "push": 0.5, "pierce": 0, "lit_pierce": 1, "spread": 0.3,
-				"splash": 16.0, "splash_damage": 1, "splash_push": 0.3 } },
+			"bolt": { "speed": 200.0, "range": 100.0, "radius": 3.0, "damage": 20, "lit_bonus": 20, "push": 0.5, "pierce": 0, "lit_pierce": 1, "spread": 0.3,
+				"splash": 16.0, "splash_damage": 20, "splash_push": 0.3 } },
 	},
 }
 
@@ -64,7 +70,7 @@ const STICK_DIRECTIONS := 64
 
 ## The spark upgrade: embers the torch shoots at an enemy in its light. They fly straight and burn the first enemy
 ## they touch.
-const SPARK := { "speed": 170.0, "life": 1.2, "radius": 3.0, "damage": 1, "mouth": Vector2(0.0, -6.0) }
+const SPARK := { "speed": 170.0, "life": 1.2, "radius": 3.0, "damage": 20, "mouth": Vector2(0.0, -6.0) }
 
 ## The torch you keep alive until dawn. Fuel burns every second (how fast is in NIGHTS); a log adds fuel; slimes at
 ## the torch smother it. Light radius follows fuel: from light_min (almost out) to light_max (full).
@@ -77,8 +83,8 @@ const TORCH := {
 ## (fuel per second, before upgrades), they come that much more often, so the wood keeps up with the fire.
 const WOOD := { "first": 1.0, "every": 5.5, "max_on_ground": 3, "keep_away": 45.0, "pace": 2.8 }
 
-## Berries appear now and then, far from the torch. Walking over one heals you if you are hurt.
-const BERRY := { "first": 18.0, "every": 20.0, "max_on_ground": 1, "keep_away": 55.0, "heal": 1 }
+## Berries appear now and then, far from the torch. Walking over one heals you (heal hp) if you are hurt.
+const BERRY := { "first": 18.0, "every": 20.0, "max_on_ground": 1, "keep_away": 55.0, "heal": 20 }
 
 const SPOT_TRIES := 12 # random spots tried when placing a log or a berry before giving up for this turn
 
@@ -116,7 +122,7 @@ const LATER_NIGHTS := { "burn": 0.3, "spawn": 0.82, "min_gap": 0.1 }
 
 ## Stronger tiers of the regular kinds, for later nights. A boss is always tier 1; what a big slime breaks into
 ## is of its tier. One row per tier from 2, applied to the kind's row in ENEMY_TYPES (Enemy.row): hp and score
-## multiplied and rounded up (hp not for a frail kind), speed and smother multiplied, heavy (optional) the share of a
+## multiplied and rounded up (hp to a whole HEART, and not for a frail kind), speed and smother multiplied, heavy (optional) the share of a
 ## blow's knockback it takes.
 ## Each tier is the same picture in other colours (TIERS in src/art/sprites.gd) and has a name (looks.gd).
 const TIERS := [
@@ -138,14 +144,14 @@ const TIER_NIGHTS := [
 ]
 
 ## Dawn: the sun clears the field, you rest (heal), and the torch is topped up to at least its starting fuel (its
-## start_fuel share of the tank, so a big torch is topped up further).
-const DAWN := { "heal": 1 }
+## start_fuel share of the tank, so a big torch is topped up further). heal: the hp it heals.
+const DAWN := { "heal": 20 }
 
 ## The keeper hardens as the nights go on, to keep up with crowds that grow faster than a few hearts can take. From
-## the night from: hp_first more hearts that night and one more on every hp_every-th night after it, at most hp_most
-## more; from that night on dawn heals the keeper fully (new hearts too); and after a hit it cannot be
+## the night from: hp_first more hp that night and hp_step more on every hp_every-th night after it, at most hp_most
+## more; from that night on dawn heals the keeper fully (the new hp too); and after a hit it cannot be
 ## hurt for invuln_grow seconds longer per night from from on (counting that night), at most invuln_most in all.
-const HARDEN := { "from": 10, "hp_first": 3, "hp_every": 2, "hp_most": 6, "invuln_grow": 0.15, "invuln_most": 2.4 }
+const HARDEN := { "from": 10, "hp_first": 60, "hp_step": 20, "hp_every": 2, "hp_most": 120, "invuln_grow": 0.15, "invuln_most": 2.4 }
 
 ## Every few nights bosses come, partway through the night, besides the usual enemies (which come a little less
 ## often that night). counts: how many come, from the night of a row (until the next row's). The first comes at at
@@ -154,7 +160,7 @@ const HARDEN := { "from": 10, "hp_first": 3, "hp_every": 2, "hp_most": 6, "invul
 ## The order they take turns in is not this one but a shuffle of it, drawn at the dusk of the run's first boss night
 ## (World.boss_order), so one run opens with the slime king and another with the boar chief.
 ## warn: seconds before each comes that the world picks the edge it comes from and says so (the screen points there).
-## strength: what a boss's hp (and the numbers it summons and breaks into, never under one) is multiplied by on the boss night
+## strength: what a boss's hp (rounded up to a whole HEART; and the numbers it summons and breaks into, never under one) is multiplied by on the boss night
 ## numbered n from 1: first, plus grow for each boss night before it, at most most. The first boss is gentle.
 ## opens: what first is multiplied by for each kind, on the first boss night only: a kind the bot's runs seldom ended on
 ## opens stronger, so whichever boss opens a run, about as many runs end that night (docs/DECISIONS.md).
@@ -267,46 +273,46 @@ const ENEMY := {
 ## kinds, what each key means is in src/sim/foes.gd. reign (the night lord): its patterns are REIGN, its finale
 ## FINALE (src/sim/boss.gd, realm.gd); final: the boss whose fall ends a journey with finale.
 const ENEMY_TYPES := {
-	"slime": { "hp": 2, "speed": 16.0, "radius": 7.0, "target": "torch" },
-	"bat": { "hp": 1, "speed": 26.0, "radius": 5.0, "target": "player", "dark_speed_mult": 1.5, "flies": true },
-	"shade": { "hp": 2, "speed": 24.0, "radius": 6.0, "target": "player", "dark_proof": true },
-	"big_slime": { "hp": 5, "speed": 10.0, "radius": 10.0, "target": "torch", "smother": 2.0, "split_count": 2, "splits_into": "slime" },
-	"thief": { "hp": 1, "speed": 40.0, "radius": 6.0, "target": "log", "harmless": true },
-	"boar": { "hp": 3, "speed": 18.0, "radius": 7.0, "target": "player",
+	"slime": { "hp": 40, "speed": 16.0, "radius": 7.0, "target": "torch" },
+	"bat": { "hp": 20, "speed": 26.0, "radius": 5.0, "target": "player", "dark_speed_mult": 1.5, "flies": true },
+	"shade": { "hp": 40, "speed": 24.0, "radius": 6.0, "target": "player", "dark_proof": true },
+	"big_slime": { "hp": 100, "speed": 10.0, "radius": 10.0, "target": "torch", "smother": 2.0, "split_count": 2, "splits_into": "slime" },
+	"thief": { "hp": 20, "speed": 40.0, "radius": 6.0, "target": "log", "harmless": true },
+	"boar": { "hp": 60, "speed": 18.0, "radius": 7.0, "target": "player",
 		"charge": { "every": 3.5, "range": 110.0, "warn": 0.8, "speed": 170.0, "dist": 150.0, "rest": 1.2 } },
-	"moth": { "hp": 1, "speed": 36.0, "radius": 4.0, "target": "torch", "harmless": true, "burns": 5.0, "frail": true, "flies": true },
-	"spitter": { "hp": 2, "speed": 20.0, "radius": 6.0, "target": "player",
+	"moth": { "hp": 20, "speed": 36.0, "radius": 4.0, "target": "torch", "harmless": true, "burns": 5.0, "frail": true, "flies": true },
+	"spitter": { "hp": 40, "speed": 20.0, "radius": 6.0, "target": "player",
 		"spit": { "every": 3.2, "range": 72.0, "warn": 0.8, "speed": 75.0, "reach": 130.0, "radius": 3.0 } },
-	"drummer": { "hp": 2, "speed": 22.0, "radius": 6.0, "target": "light",
+	"drummer": { "hp": 40, "speed": 22.0, "radius": 6.0, "target": "light",
 		"drum": { "gap": 10.0, "beat": 0.5, "radius": 64.0, "speed_mult": 1.3 } },
-	"poison_slime": { "hp": 2, "speed": 14.0, "radius": 7.0, "target": "player", "poison": true },
-	"archer": { "hp": 2, "speed": 22.0, "radius": 6.0, "target": "player",
+	"poison_slime": { "hp": 40, "speed": 14.0, "radius": 7.0, "target": "player", "poison": true },
+	"archer": { "hp": 40, "speed": 22.0, "radius": 6.0, "target": "player",
 		"bow": { "near": 56.0, "far": 100.0, "flee": 1.2, "every": 3.2, "warn": 0.8, "speed": 92.0, "reach": 180.0, "radius": 2.0,
 			"torch_from": 160.0, "fuel": 3.0 } },
-	"shieldman": { "hp": 3, "speed": 17.0, "radius": 7.0, "target": "player", "heavy": 0.5, "harmless": true,
+	"shieldman": { "hp": 60, "speed": 17.0, "radius": 7.0, "target": "player", "heavy": 0.5, "harmless": true,
 		"shield": { "arc": 0.3, "turn": 1.6, "every": 4.5, "range": 34.0, "warn": 0.7, "speed": 130.0, "dist": 28.0, "open": 1.8 } },
-	"gargoyle": { "hp": 2, "speed": 34.0, "radius": 7.0, "target": "torch",
+	"gargoyle": { "hp": 40, "speed": 34.0, "radius": 7.0, "target": "torch",
 		"statue": { "look": 0.5, "range": 180.0 } },
-	"leech": { "hp": 1, "speed": 36.0, "radius": 4.0, "target": "player", "harmless": true, "flies": true,
+	"leech": { "hp": 20, "speed": 36.0, "radius": 4.0, "target": "player", "harmless": true, "flies": true,
 		"cling": { "slow": 0.8, "least": 0.55, "bite": 3.0 } },
 	"night_lord": {
-		"hp": 170, "speed": 26.0, "radius": 20.0, "target": "player", "heavy": 0.0, "harmless": true,
+		"hp": 3400, "speed": 26.0, "radius": 20.0, "target": "player", "heavy": 0.0, "harmless": true,
 		"boss": true, "final": true, "name": "밤의 군주", "score": 500, "reign": true,
 	},
 	"slime_king": {
-		"hp": 16, "speed": 9.0, "radius": 13.0, "target": "torch", "smother": 1.2, "split_count": 2, "splits_into": "big_slime",
+		"hp": 320, "speed": 9.0, "radius": 13.0, "target": "torch", "smother": 1.2, "split_count": 2, "splits_into": "big_slime",
 		"boss": true, "name": "슬라임 왕", "heavy": 0.15, "summon": { "kind": "slime", "every": 8.0, "count": 2 }, "score": 150,
 		"leap": { "every": 5.0, "range": 110.0, "warn": 0.6, "air": 0.45, "shock": 24.0, "torch_gap": 24.0,
 			"hops": { "each": 2, "count": 3, "warn": 0.45, "air": 0.3, "shock": 18.0, "reach": 45.0 } },
 	},
 	"shade_lord": {
-		"hp": 18, "speed": 28.0, "radius": 10.0, "target": "torch", "smother": 2.0, "dark_proof": true,
+		"hp": 360, "speed": 28.0, "radius": 10.0, "target": "torch", "smother": 2.0, "dark_proof": true,
 		"boss": true, "name": "그림자 군주", "heavy": 0.2, "summon": { "kind": "shade", "every": 7.0, "count": 2 }, "score": 150,
 		"lunge": { "every": 7.0, "warn": 1.0, "speed": 110.0, "stay": 3.5, "ring": 16.0 },
 		"split": { "every": 12.0, "first": 4.0, "warn": 0.9, "count": 2, "life": 9.0 },
 	},
 	"boar_chief": {
-		"hp": 20, "speed": 20.0, "radius": 11.0, "target": "player",
+		"hp": 400, "speed": 20.0, "radius": 11.0, "target": "player",
 		"boss": true, "name": "멧돼지 대장", "heavy": 0.15, "summon": { "kind": "boar", "every": 9.0, "count": 1 }, "score": 150,
 		"charge": { "every": 4.0, "range": 400.0, "warn": 1.1, "speed": 190.0, "dist": 260.0, "rest": 0.5,
 			"count": 3, "winded": 3.5, "torch_gap": 10.0, "plough": 4.0, "drops_logs": true },
@@ -333,24 +339,27 @@ const ENEMY_TYPES := {
 ## drawn more often than another card (BUILD.combo_weight), so whoever holds the pair soon sees it.
 ## What the keys of the rows with only or needs mean: guard_invuln, guard_reach, guard_push, guard_damage: a hit the
 ## keeper takes keeps it from the next one that many seconds longer and throws back every enemy within reach of it
-## (push: share of a blow's knockback), doing them that damage; haste, haste_time, haste_attack: after a kill the
+## (push: share of a blow's knockback), doing them that damage (hp); haste, haste_time, haste_attack: after a kill the
 ## keeper walks haste times as fast for that many seconds, and its attack's times (ATTACK_TIMES) are multiplied by
 ## haste_attack meanwhile; log_chance: an enemy the keeper's own blow kills leaves a log, that often; carry_bonus:
 ## logs carried besides the character's carry; pierce_bonus: enemies an ember goes through besides bolt.pierce, and
 ## pierce_burst: it bursts (bolt.splash) on each of them too, not only where it stops; kindle_reach: an enemy an ember
 ## kills throws a spark (SPARK) at the nearest other enemy whose body is within that many pixels of it; scorch_every:
-## every that many seconds the ember ring burns away the last point of each enemy in it that is down to one, bosses
-## excepted; beacon_every: the keeper's own blow that lands on an enemy in the torch's light makes the torch fire a
+## every that many seconds the ember ring burns away the last ember_damage of each enemy in it that is down to that
+## much, bosses excepted; beacon_every: the keeper's own blow that lands on an enemy in the torch's light makes the torch fire a
 ## spark at once, at that enemy if it still lives and else at the nearest enemy a spark can reach, at most once in that
 ## many seconds, besides the sparks spark_every brings; dash_damage: a dash does that to each enemy it touches, once;
+## ember_damage: what the ember ring's scorch takes, never the last of it (an enemy at ember_damage or less is left);
+## hp_bonus: max hp added; thorns: what an enemy that hits the keeper takes, prickle: what one pressed up against it
+## takes every thorn_every; lit_damage: more a blow does in the light; vamp_heal: hp healed after enough kills.
 ## feed_reach, feed_push: logs put on the fire throw back every enemy within reach of the torch.
 const UPGRADES := {
 	"slow_burn": { "side": "torch", "name": "느린 불꽃", "text": "연료가 25% 천천히 탄다", "burn_mult": 0.75,
 		"levels": [{ "text": "연료가 40% 천천히 탄다", "burn_mult": 0.6 }] },
 	"big_logs": { "side": "torch", "name": "마른 장작", "text": "장작 하나에 연료 +12", "log_bonus": 12.0,
 		"levels": [{ "text": "장작 하나에 연료 +20", "log_bonus": 20.0 }] },
-	"ember_ring": { "side": "torch", "name": "불씨 고리", "text": "횃불 곁의 적을 1.5초마다 그을려 체력 1까지 깎고, 덮는 힘을 25% 줄인다",
-		"ember_radius": 26.0, "ember_every": 1.5, "smother_mult": 0.75,
+	"ember_ring": { "side": "torch", "name": "불씨 고리", "text": "횃불 곁의 적을 1.5초마다 그을려 체력 20까지 깎고, 덮는 힘을 25% 줄인다",
+		"ember_damage": 20, "ember_radius": 26.0, "ember_every": 1.5, "smother_mult": 0.75,
 		"levels": [{ "text": "고리가 넓어지고 1.2초마다 그을린다, 덮는 힘 40% 줄임", "ember_radius": 32.0, "ember_every": 1.2, "smother_mult": 0.6 },
 			{ "text": "고리가 더 넓어지고 0.9초마다 그을린다, 덮는 힘 절반", "ember_radius": 38.0, "ember_every": 0.9, "smother_mult": 0.5 }] },
 	"warm_glow": { "side": "torch", "name": "따뜻한 빛", "text": "빛 안의 적이 40% 느려진다", "glow_slow": 0.6,
@@ -367,21 +376,21 @@ const UPGRADES := {
 				"levels": [{ "text": "불씨가 날아가는 거리 +50", "reach_bonus": null, "range_bonus": 50.0 }] } } },
 	"bright": { "side": "torch", "name": "밝은 불", "text": "빛 반경 +30%, 빛 안에서 15% 빨리 걷는다", "light_mult": 1.3, "lit_speed_mult": 1.15,
 		"levels": [{ "text": "빛 반경 +50%, 빛 안에서 25% 빨리 걷는다", "light_mult": 1.5, "lit_speed_mult": 1.25 }] },
-	"sturdy": { "side": "keeper", "name": "튼튼한 몸", "text": "최대 체력 +1, 체력 1 회복", "hp_bonus": 1,
-		"levels": [{ "hp_bonus": 2 }, { "hp_bonus": 3 }] },
-	"thorns": { "side": "keeper", "name": "가시 망토", "text": "나를 때린 적도 피해 1, 바짝 붙은 적은 1초마다 찔린다", "thorns": 1,
+	"sturdy": { "side": "keeper", "name": "튼튼한 몸", "text": "최대 체력 +20, 체력 20 회복", "hp_bonus": 20,
+		"levels": [{ "hp_bonus": 40 }, { "hp_bonus": 60 }] },
+	"thorns": { "side": "keeper", "name": "가시 망토", "text": "나를 때린 적도 피해 20, 바짝 붙은 적은 1초마다 찔린다", "thorns": 20, "prickle": 20,
 		"thorn_every": 1.0, "thorn_reach": 6.0,
-		"levels": [{ "text": "나를 때린 적도 피해 2, 바짝 붙은 적은 0.7초마다 찔린다", "thorns": 2, "thorn_every": 0.7 }] },
+		"levels": [{ "text": "나를 때린 적도 피해 40, 바짝 붙은 적은 0.7초마다 찔린다", "thorns": 40, "thorn_every": 0.7 }] },
 	"wide_swing": { "side": "keeper", "name": "넓은 베기", "text": "베기 범위가 넓어진다", "arc_bonus": -0.5,
 		"levels": [{ "text": "베기 범위가 더 넓어진다", "arc_bonus": -0.8 }],
 		"as": { "woodcutter": { "name": "넓게 찍기", "text": "찍는 자리가 넓어진다 (반경 +3)", "arc_bonus": null, "chop_radius": 3.0,
 				"levels": [{ "text": "찍는 자리가 더 넓어진다 (반경 +5)", "arc_bonus": null, "chop_radius": 5.0 }] },
 			"mage": { "name": "큰 불씨", "text": "불씨가 커져 맞히는 반경 +2", "arc_bonus": null, "bolt_bonus": 2.0,
 				"levels": [{ "text": "불씨가 더 커져 맞히는 반경 +3.5", "arc_bonus": null, "bolt_bonus": 3.5 }] } } },
-	"fire_blade": { "side": "keeper", "name": "불붙은 칼", "text": "빛 안에서 베면 피해 +1", "lit_damage": 1,
-		"levels": [{ "text": "빛 안에서 베면 피해 +2", "lit_damage": 2 }],
-		"as": { "woodcutter": { "name": "불붙은 도끼", "text": "빛 안에서 찍으면 피해 +1", "levels": [{ "text": "빛 안에서 찍으면 피해 +2" }] },
-			"mage": { "name": "타오르는 불씨", "text": "빛 안의 적을 맞히면 피해 +1 더", "levels": [{ "text": "빛 안의 적을 맞히면 피해 +2 더" }] } } },
+	"fire_blade": { "side": "keeper", "name": "불붙은 칼", "text": "빛 안에서 베면 피해 +20", "lit_damage": 20,
+		"levels": [{ "text": "빛 안에서 베면 피해 +40", "lit_damage": 40 }],
+		"as": { "woodcutter": { "name": "불붙은 도끼", "text": "빛 안에서 찍으면 피해 +20", "levels": [{ "text": "빛 안에서 찍으면 피해 +40" }] },
+			"mage": { "name": "타오르는 불씨", "text": "빛 안의 적을 맞히면 피해 +20 더", "levels": [{ "text": "빛 안의 적을 맞히면 피해 +40 더" }] } } },
 	"dash": { "side": "keeper", "rare": true, "name": "돌진", "text": "Shift로 짧게 돌진, 그동안 무적 (1.2초마다)", "dash_every": 1.2,
 		"levels": [{ "text": "돌진을 0.7초마다 쓸 수 있다", "dash_every": 0.7 }] },
 	"spin": { "side": "keeper", "rare": true, "name": "회전 베기", "text": "세 번째 베기마다 한 바퀴를 벤다", "spin_every": 3,
@@ -392,18 +401,18 @@ const UPGRADES := {
 	"spark": { "side": "torch", "name": "불씨 화살", "text": "횃불이 2.5초마다 빛 안의 적에게 불씨를 쏜다", "spark_every": 2.5,
 		"levels": [{ "text": "횃불이 1.6초마다 불씨를 쏜다", "spark_every": 1.6 },
 			{ "text": "횃불이 1.2초마다 불씨를 쏜다", "spark_every": 1.2 }] },
-	"vampire": { "side": "keeper", "name": "흡혈 칼날", "text": "칼로 8번 처치할 때마다 체력 1, 5번째 밤부터 필요한 처치 수가 밤마다 25%씩 늘어난다",
-		"vamp_kills": 8, "vamp_grow": 1.25, "vamp_from": 4,
-		"levels": [{ "text": "칼로 5번 처치할 때마다 체력 1, 5번째 밤부터 밤마다 25%씩 늘어난다", "vamp_kills": 5 }],
-		"as": { "woodcutter": { "name": "흡혈 도끼", "text": "도끼로 8번 처치할 때마다 체력 1, 5번째 밤부터 필요한 처치 수가 밤마다 25%씩 늘어난다",
-				"levels": [{ "text": "도끼로 5번 처치할 때마다 체력 1, 5번째 밤부터 밤마다 25%씩 늘어난다" }] },
-			"mage": { "name": "흡혈 불씨", "text": "불씨로 8번 처치할 때마다 체력 1, 5번째 밤부터 필요한 처치 수가 밤마다 25%씩 늘어난다",
-				"levels": [{ "text": "불씨로 5번 처치할 때마다 체력 1, 5번째 밤부터 밤마다 25%씩 늘어난다" }] } } },
+	"vampire": { "side": "keeper", "name": "흡혈 칼날", "text": "칼로 8번 처치할 때마다 체력 20, 5번째 밤부터 필요한 처치 수가 밤마다 25%씩 늘어난다",
+		"vamp_heal": 20, "vamp_kills": 8, "vamp_grow": 1.25, "vamp_from": 4,
+		"levels": [{ "text": "칼로 5번 처치할 때마다 체력 20, 5번째 밤부터 밤마다 25%씩 늘어난다", "vamp_kills": 5 }],
+		"as": { "woodcutter": { "name": "흡혈 도끼", "text": "도끼로 8번 처치할 때마다 체력 20, 5번째 밤부터 필요한 처치 수가 밤마다 25%씩 늘어난다",
+				"levels": [{ "text": "도끼로 5번 처치할 때마다 체력 20, 5번째 밤부터 밤마다 25%씩 늘어난다" }] },
+			"mage": { "name": "흡혈 불씨", "text": "불씨로 8번 처치할 때마다 체력 20, 5번째 밤부터 필요한 처치 수가 밤마다 25%씩 늘어난다",
+				"levels": [{ "text": "불씨로 5번 처치할 때마다 체력 20, 5번째 밤부터 밤마다 25%씩 늘어난다" }] } } },
 	"big_torch": { "side": "torch", "name": "큰 횃불", "text": "연료 최대치 +30, 새벽에 그만큼 더 채워진다", "fuel_bonus": 30.0,
 		"levels": [{ "text": "연료 최대치 +60, 새벽에 그만큼 더 채워진다", "fuel_bonus": 60.0 }] },
-	"guard": { "side": "keeper", "only": "knight", "name": "굳센 방패", "text": "맞으면 무적이 0.6초 길어지고 곁의 적을 밀쳐 내며 피해 1",
-		"guard_invuln": 0.6, "guard_reach": 30.0, "guard_push": 1.5, "guard_damage": 1,
-		"levels": [{ "text": "맞으면 무적이 1초 길어지고 더 멀리까지 밀쳐 내며 피해 2", "guard_invuln": 1.0, "guard_reach": 42.0, "guard_damage": 2 }] },
+	"guard": { "side": "keeper", "only": "knight", "name": "굳센 방패", "text": "맞으면 무적이 0.6초 길어지고 곁의 적을 밀쳐 내며 피해 20",
+		"guard_invuln": 0.6, "guard_reach": 30.0, "guard_push": 1.5, "guard_damage": 20,
+		"levels": [{ "text": "맞으면 무적이 1초 길어지고 더 멀리까지 밀쳐 내며 피해 40", "guard_invuln": 1.0, "guard_reach": 42.0, "guard_damage": 40 }] },
 	"momentum": { "side": "keeper", "only": "knight", "name": "기세", "text": "적을 처치하면 3초 동안 25% 빨리 걷고 베기 간격이 30% 짧아진다",
 		"haste": 1.25, "haste_time": 3.0, "haste_attack": 0.7,
 		"levels": [{ "text": "적을 처치하면 4초 동안 40% 빨리 걷고 베기 간격이 30% 짧아진다", "haste": 1.4, "haste_time": 4.0 }] },
@@ -414,11 +423,11 @@ const UPGRADES := {
 		"levels": [{ "text": "불씨가 적 둘을 더 꿰뚫고, 꿰뚫는 적마다 터진다", "pierce_bonus": 2 }] },
 	"kindle": { "side": "keeper", "only": "mage", "name": "불씨 옮기기", "text": "불씨로 처치한 적이 가까운 적에게 작은 불씨를 튀긴다", "kindle_reach": 40.0,
 		"levels": [{ "text": "불씨로 처치한 적이 더 먼 적에게도 작은 불씨를 튀긴다", "kindle_reach": 64.0 }] },
-	"scorch": { "side": "torch", "needs": ["ember_ring", "warm_glow"], "name": "화염 고리", "text": "불씨 고리가 4초마다 체력 1인 적을 마저 태운다 (보스는 빼고)", "scorch_every": 4.0 },
+	"scorch": { "side": "torch", "needs": ["ember_ring", "warm_glow"], "name": "화염 고리", "text": "불씨 고리가 4초마다 체력 20인 적을 마저 태운다 (보스는 빼고)", "scorch_every": 4.0 },
 	"beacon": { "side": "torch", "needs": ["spark", "fire_blade"], "name": "불 표적", "text": "빛 안의 적을 베면 횃불이 그 적이나 가까운 적에게 불씨를 쏜다 (1초에 한 번)", "beacon_every": 1.0,
 		"as": { "woodcutter": { "text": "빛 안의 적을 찍으면 횃불이 그 적이나 가까운 적에게 불씨를 쏜다 (1초에 한 번)" },
 			"mage": { "text": "빛 안의 적을 맞히면 횃불이 그 적이나 가까운 적에게 불씨를 쏜다 (1초에 한 번)" } } },
-	"bramble": { "side": "keeper", "needs": ["dash", "thorns"], "name": "가시 돌진", "text": "돌진으로 스친 적에게 피해 2", "dash_damage": 2 },
+	"bramble": { "side": "keeper", "needs": ["dash", "thorns"], "name": "가시 돌진", "text": "돌진으로 스친 적에게 피해 40", "dash_damage": 40 },
 	"blast": { "side": "torch", "needs": ["big_logs", "woodpile"], "name": "장작 폭발", "text": "장작을 넣으면 횃불 곁의 적이 밀려난다", "feed_reach": 40.0, "feed_push": 1.5 },
 	"swift": { "side": "keeper", "name": "빠른 칼놀림", "text": "베기 간격이 30% 짧아진다", "attack_mult": 0.7, "from_night": 10,
 		"levels": [{ "text": "베기 간격이 45% 짧아진다", "attack_mult": 0.55 },
@@ -439,13 +448,13 @@ const BUILD := { "slots": { "torch": 6, "keeper": 4 }, "rerolls": 2, "rare_weigh
 
 ## What the torch gives when it has fewer upgrades to offer than NIGHT.offer_size: the offer is filled up from these,
 ## drawn as upgrades are. Taken, one acts once, now, and is gone: it takes no slot and is not part of the build
-## (World.picks). fuel: fuel added; heal: hearts healed; logs: logs dropped round the torch, log_at pixels from it
+## (World.picks). fuel: fuel added; heal: hp healed; logs: logs dropped round the torch, log_at pixels from it
 ## (where logs fall by themselves: WOOD.keep_away); score: points added. Small on purpose: they come when a build is
 ## done. One that only heals is left out while the keeper is unhurt (World.can_fill); the others can always come, and
 ## there are NIGHT.offer_size of those, so an offer is never short of a card.
 const FILLERS := {
 	"kindling": { "name": "불쏘시개", "text": "지금 연료 +30 (가득 차면 거기까지)", "fuel": 30.0 },
-	"rest": { "name": "숨 고르기", "text": "지금 체력 1 회복", "heal": 1 },
+	"rest": { "name": "숨 고르기", "text": "지금 체력 20 회복", "heal": 20 },
 	"spare_log": { "name": "마른 장작 하나", "text": "횃불 곁에 장작 하나가 떨어진다", "logs": 1, "log_at": 48.0 },
 	"tale": { "name": "밤의 이야기", "text": "지금 점수 +50", "score": 50 },
 }
@@ -547,22 +556,22 @@ const POISON := { "time": 2.5, "slow": 0.6, "puddle_radius": 11.0, "puddle_life"
 const SHARDS := { "night": 5, "score_per": 100, "boss": 10 }
 
 ## The camp (야영지): what the shards buy, for every run after (src/meta.gd). levels: one row per level, its cost in
-## shards, what the camp says it does, and value: vigor (hearts added to the character's hp), kindling (share more of
+## shards, what the camp says it does, and value: vigor (hp added to the character's), kindling (share more of
 ## the torch's starting fuel), haul (carry_speed multiplied, and pixels added to how far the keeper reaches for a log
-## or a berry: grab_bonus), stride (the keeper's walking speed with empty hands multiplied), sweet_berry (hearts a
+## or a berry: grab_bonus), stride (the keeper's walking speed with empty hands multiplied), sweet_berry (hp a
 ## berry heals besides BERRY.heal; every: the seconds between berries multiplied), near_wood (a log that falls by
 ## itself lands value times as far from the torch, never nearer than WOOD.keep_away), reroll (rerolls added to the
 ## run's own, Config.BUILD.rerolls), banked (for the first value seconds of every night the torch burns mult times as
 ## fast), head_start (one small upgrade drawn at random from its from and taken value levels, before the first offer),
 ## gleaning (the run's shards, mastery's share and all, value more: World.shards), room (slots added to each side's
-## BUILD.slots: keeper, torch), second_wind (once a run, a keeper that falls gets up with value hearts, unhurtable for
+## BUILD.slots: keeper, torch), second_wind (once a run, a keeper that falls gets up with value hp, unhurtable for
 ## invuln seconds, and throws back what stands within reach of it, push of a blow's knockback).
 ## World applies them on top of the character's stats (World.run_stats) or where they act, from the levels the run
 ## starts with, so the same profile gives the same run. after (optional): a region (REGIONS) that must be cleared
 ## before the item can be bought (src/meta.gd). The order here is the camp's order: the cheap first.
 const CAMP := {
 	"vigor": { "name": "단단한 몸", "levels": [
-		{ "cost": 40, "text": "최대 체력 +1", "value": 1 }, { "cost": 110, "text": "최대 체력 +2", "value": 2 }] },
+		{ "cost": 40, "text": "최대 체력 +20", "value": 20 }, { "cost": 110, "text": "최대 체력 +40", "value": 40 }] },
 	"kindling": { "name": "마른 불쏘시개", "levels": [
 		{ "cost": 30, "text": "시작 연료 +10%", "value": 0.1 }, { "cost": 80, "text": "시작 연료 +20%", "value": 0.2 },
 		{ "cost": 150, "text": "시작 연료 +30%", "value": 0.3 }] },
@@ -575,7 +584,7 @@ const CAMP := {
 		{ "cost": 150, "text": "빈손으로 걷는 빠르기 +5%", "value": 1.05 }] },
 	"sweet_berry": { "name": "단 열매", "levels": [
 		{ "cost": 40, "text": "열매가 15% 자주 난다", "value": 0, "every": 0.85 },
-		{ "cost": 110, "text": "열매가 15% 자주 나고 체력 2를 채운다", "value": 1, "every": 0.85 }] },
+		{ "cost": 110, "text": "열매가 15% 자주 나고 체력 40을 채운다", "value": 20, "every": 0.85 }] },
 	"near_wood": { "name": "가까운 장작", "levels": [
 		{ "cost": 45, "text": "장작이 횃불에 4% 가까이 떨어진다", "value": 0.96 },
 		{ "cost": 110, "text": "장작이 횃불에 8% 가까이 떨어진다", "value": 0.92 }] },
@@ -598,23 +607,23 @@ const CAMP := {
 		{ "cost": 160, "text": "캐릭터의 힘 칸 +1 (4칸 → 5칸)", "value": 1, "keeper": 1, "torch": 0 },
 		{ "cost": 340, "text": "횃불의 힘 칸도 +1 (6칸 → 7칸)", "value": 2, "keeper": 1, "torch": 1 }] },
 	"second_wind": { "name": "다시 일어서기", "after": "forest", "levels": [
-		{ "cost": 200, "text": "판마다 한 번, 쓰러지면 체력 1로 일어난다", "value": 1, "invuln": 2.5, "reach": 40.0, "push": 1.5 },
-		{ "cost": 300, "text": "판마다 한 번, 쓰러지면 일어나 4초 무적, 더 멀리 밀쳐 낸다", "value": 1, "invuln": 4.0, "reach": 60.0, "push": 2.0 }] },
+		{ "cost": 200, "text": "판마다 한 번, 쓰러지면 체력 20으로 일어난다", "value": 20, "invuln": 2.5, "reach": 40.0, "push": 1.5 },
+		{ "cost": 300, "text": "판마다 한 번, 쓰러지면 일어나 4초 무적, 더 멀리 밀쳐 낸다", "value": 20, "invuln": 4.0, "reach": 60.0, "push": 2.0 }] },
 }
 
 
 ## The camp's items for one character each (src/meta.gd keeps them under its id), applied only when that character
 ## keeps the torch, through the same path as CAMP (World.run_stats), rows as CAMP's. What each value does:
 ## knight: sweep (every value-th swing goes all the way round, as the spin upgrade; that upgrade's own count wins
-## when it is taken), long_arm (pixels more reach), vigil (hearts dawn heals besides DAWN.heal), ward (the first value
-## hits each night do not hurt), bane (every value-th blow the sword lands on a boss does one more damage);
+## when it is taken), long_arm (pixels more reach), vigil (hp dawn heals besides DAWN.heal), ward (the first value
+## hits each night do not hurt), bane (every value-th blow the sword lands on a boss does damage more);
 ## woodcutter: dry_wood (fuel more each log it brings adds: its log_bonus), wide_chop (pixels more on the round its
 ## axe comes down on), quick_chop (the times of its chop, ATTACK_TIMES, multiplied), ember_axe (fuel the torch gains
 ## for each enemy the axe kills), log_guard (the first value hits each night that land while it carries a log cost
-## that log, not a heart); mage: big_splash (pixels more on its embers' burst), far_ember (pixels further its embers
+## that log, not its hp); mage: big_splash (pixels more on its embers' burst), far_ember (pixels further its embers
 ## fly), hand_lamp (an enemy whose body comes within value pixels of the mage is struck by its embers as if it stood
 ## in the torch's light: the light's damage and pierce, and the dark no longer shields it), first_pierce (the first
-## ember it fires each night goes through every enemy), flare (a hit that costs it a heart bursts round it: value
+## ember it fires each night goes through every enemy), flare (a hit that costs it hp bursts round it: value
 ## damage to every enemy within reach, thrown back by push of a blow's knockback).
 const CAMP_CHARACTERS := {
 	"knight": {
@@ -624,13 +633,13 @@ const CAMP_CHARACTERS := {
 		"long_arm": { "name": "긴 팔", "levels": [
 			{ "cost": 45, "text": "베기 거리 +3", "value": 3.0 }, { "cost": 110, "text": "베기 거리 +6", "value": 6.0 }] },
 		"vigil": { "name": "불침번", "levels": [
-			{ "cost": 50, "text": "새벽에 체력을 1 더 채운다", "value": 1 },
-			{ "cost": 130, "text": "새벽에 체력을 2 더 채운다", "value": 2 }] },
+			{ "cost": 50, "text": "새벽에 체력을 20 더 채운다", "value": 20 },
+			{ "cost": 130, "text": "새벽에 체력을 40 더 채운다", "value": 40 }] },
 		"ward": { "name": "수호의 불씨", "levels": [
 			{ "cost": 150, "text": "밤마다 처음 맞는 한 번은 다치지 않는다", "value": 1 }] },
 		"bane": { "name": "보스 사냥꾼", "levels": [
-			{ "cost": 70, "text": "보스를 다섯 번 벨 때마다 한 번은 피해 +1", "value": 5 },
-			{ "cost": 160, "text": "보스를 네 번 벨 때마다 한 번은 피해 +1", "value": 4 }] },
+			{ "cost": 70, "text": "보스를 다섯 번 벨 때마다 한 번은 피해 +20", "value": 5, "damage": 20 },
+			{ "cost": 160, "text": "보스를 네 번 벨 때마다 한 번은 피해 +20", "value": 4, "damage": 20 }] },
 	},
 	"woodcutter": {
 		"dry_wood": { "name": "바싹 마른 나무", "levels": [
@@ -643,8 +652,8 @@ const CAMP_CHARACTERS := {
 		"ember_axe": { "name": "불씨 도끼", "levels": [
 			{ "cost": 150, "text": "도끼로 처치할 때마다 횃불 연료 +3", "value": 3.0 }] },
 		"log_guard": { "name": "장작 방패", "levels": [
-			{ "cost": 70, "text": "장작을 든 채 맞으면 하트 대신 장작을 잃는다 (밤마다 1번)", "value": 1 },
-			{ "cost": 160, "text": "장작을 든 채 맞으면 하트 대신 장작을 잃는다 (밤마다 2번)", "value": 2 }] },
+			{ "cost": 70, "text": "장작을 든 채 맞으면 체력 대신 장작을 잃는다 (밤마다 1번)", "value": 1 },
+			{ "cost": 160, "text": "장작을 든 채 맞으면 체력 대신 장작을 잃는다 (밤마다 2번)", "value": 2 }] },
 	},
 	"mage": {
 		"big_splash": { "name": "큰 불꽃", "levels": [
@@ -657,8 +666,8 @@ const CAMP_CHARACTERS := {
 		"first_pierce": { "name": "꿰뚫는 첫 불씨", "levels": [
 			{ "cost": 150, "text": "밤마다 첫 불씨는 모든 적을 꿰뚫는다", "value": 1 }] },
 		"flare": { "name": "불꽃 터뜨리기", "levels": [
-			{ "cost": 70, "text": "맞으면 곁 22 안의 적을 태워 피해 1, 밀쳐 낸다", "value": 1, "reach": 22.0, "push": 1.5 },
-			{ "cost": 160, "text": "맞으면 곁 30 안의 적을 태워 피해 1, 밀쳐 낸다", "value": 1, "reach": 30.0, "push": 1.5 }] },
+			{ "cost": 70, "text": "맞으면 곁 22 안의 적을 태워 피해 20, 밀쳐 낸다", "value": 20, "reach": 22.0, "push": 1.5 },
+			{ "cost": 160, "text": "맞으면 곁 30 안의 적을 태워 피해 20, 밀쳐 낸다", "value": 20, "reach": 30.0, "push": 1.5 }] },
 	},
 }
 
@@ -760,7 +769,7 @@ const CLIMB := {
 ## swallows it (intro: the speed it walks at, then roar seconds it stands): from then the torch is gone, its fuel 0,
 ## and the night is lost only when the keeper falls. The keeper carries a lantern: lantern.time seconds from full to
 ## empty, lighting radius[0] (empty) to radius[1] (full) round it, grow more for each brazier ever lit. Empty, the
-## keeper loses a heart every starve seconds. Each blow that lands on the lord spills embers (a glow of glow.radius
+## keeper loses starve_hp every starve seconds. Each blow that lands on the lord spills embers (a glow of glow.radius
 ## for glow.life seconds) and refills hit of the lantern; standing in a lit brazier's ring refills ring a second.
 ## braziers: where they stand; carrying logs into reach of one lights it (lit already, feeds it full again), fills
 ## the lantern, and staggers the lord for stagger seconds, when blows do stagger_mult. A lit brazier lights ring
@@ -768,7 +777,7 @@ const CLIMB := {
 ## it. Beating the lord brings the torch back at its starting fuel.
 const FINALE := {
 	"intro": { "speed": 70.0, "roar": 1.5 },
-	"lantern": { "time": 45.0, "radius": [26.0, 62.0], "grow": 8.0, "starve": 4.0, "hit": 0.05, "ring": 0.1 },
+	"lantern": { "time": 45.0, "radius": [26.0, 62.0], "grow": 8.0, "starve": 4.0, "starve_hp": 20, "hit": 0.05, "ring": 0.1 },
 	"braziers": [Vector2(122.0, 118.0), Vector2(358.0, 118.0), Vector2(240.0, 226.0)],
 	"brazier": { "reach": 14.0, "ring": 42.0 },
 	"glow": { "radius": 18.0, "life": 1.2 },
@@ -822,15 +831,15 @@ const GEAR := {
 	"spear": { "name": "긴 창", "slot": "weapon", "who": "knight", "rarity": 2, "look": "spear",
 		"up": "베기 거리 +%s", "values": [6.0, 7.0, 8.0, 9.0, 10.0, 11.0], "shown": [6, 7, 8, 9, 10, 11],
 		"down": "베는 폭이 좁다 (앞쪽만)", "arc": 0.65,
-		"special": "창끝(끝 10)에 맞은 적은 피해 +1", "tip": 10.0 },
+		"special": "창끝(끝 10)에 맞은 적은 피해 +20", "tip": 10.0, "tip_damage": 20 },
 	"rapier": { "name": "가벼운 세검", "slot": "weapon", "who": "knight", "rarity": 1, "look": "rapier",
 		"up": "베기 간격 -%s%%", "values": [0.82, 0.8, 0.78, 0.76, 0.74, 0.72], "shown": [18, 20, 22, 24, 26, 28],
 		"down": "거리 -3, 덜 밀쳐 낸다", "reach": -3.0, "push": 0.4,
-		"special": "처치하면 다음 베기 피해 +1" },
+		"special": "처치하면 다음 베기 피해 +20", "charge_damage": 20 },
 	"heavy_axe": { "name": "무거운 도끼", "slot": "weapon", "who": "woodcutter", "rarity": 2, "look": "heavy_axe",
-		"up": "도끼 피해 +1, 찍는 자리 +%s", "values": [4.0, 5.0, 6.0, 7.0, 8.0, 9.0], "shown": [4, 5, 6, 7, 8, 9],
+		"up": "도끼 피해 +20, 찍는 자리 +%s", "damage": 20, "values": [4.0, 5.0, 6.0, 7.0, 8.0, 9.0], "shown": [4, 5, 6, 7, 8, 9],
 		"down": "도끼질이 25% 느리다", "slow": 1.25,
-		"special": "찍으면 충격파: 곁 34 안의 적에게 피해 1", "quake": { "reach": 34.0, "damage": 1, "push": 1.2 } },
+		"special": "찍으면 충격파: 곁 34 안의 적에게 피해 20", "quake": { "reach": 34.0, "damage": 20, "push": 1.2 } },
 	"hatchet": { "name": "날랜 손도끼", "slot": "weapon", "who": "woodcutter", "rarity": 1, "look": "hatchet",
 		"up": "도끼질 간격 -%s%%", "values": [0.76, 0.74, 0.72, 0.7, 0.68, 0.66], "shown": [24, 26, 28, 30, 32, 34],
 		"down": "찍는 자리 -5", "radius": -5.0,
@@ -849,10 +858,10 @@ const GEAR := {
 		"special": "독에 걸려도 느려지지 않는다" },
 	"wind_cloak": { "name": "바람 망토", "slot": "clothes", "rarity": 1, "region": "forest",
 		"up": "걷기 +%s%%", "values": [1.07, 1.08, 1.09, 1.1, 1.11, 1.12], "shown": [7, 8, 9, 10, 11, 12],
-		"down": "최대 체력 -1", "hp": -1,
+		"down": "최대 체력 -20", "hp": -20,
 		"special": "맞으면 무적 동안 30% 더 빠르다", "hurt_haste": 1.3 },
 	"iron_mail": { "name": "쇠미늘 갑옷", "slot": "clothes", "rarity": 2, "region": "ruins",
-		"up": "최대 체력 +1, 맞은 뒤 무적 +%s%%", "values": [1.1, 1.15, 1.2, 1.25, 1.3, 1.35], "shown": [10, 15, 20, 25, 30, 35], "hp": 1,
+		"up": "최대 체력 +20, 맞은 뒤 무적 +%s%%", "values": [1.1, 1.15, 1.2, 1.25, 1.3, 1.35], "shown": [10, 15, 20, 25, 30, 35], "hp": 20,
 		"down": "걷기 -7%", "slow": 0.93,
 		"special": "맞아도 밀려나거나 멈칫하지 않는다" },
 	"shadow_cloak": { "name": "그림자 망토", "slot": "clothes", "rarity": 3, "region": "heart",
@@ -868,7 +877,7 @@ const GEAR := {
 		"down": "연료가 15% 빨리 탄다", "burn": 1.15,
 		"special": "횃불이 5초마다 빛 안의 적에게 불씨를 쏜다", "spark_every": 5.0 },
 	"fang_necklace": { "name": "송곳니 목걸이", "slot": "trinket", "rarity": 2,
-		"up": "처치 %s번이면 체력 1 (밤마다 한 번)", "values": [14, 13, 12, 11, 10, 9], "shown": [14, 13, 12, 11, 10, 9], "most": 1,
+		"up": "처치 %s번이면 체력 20 (밤마다 한 번)", "values": [14, 13, 12, 11, 10, 9], "shown": [14, 13, 12, 11, 10, 9], "most": 1, "heal": 20,
 		"down": "열매가 나지 않는다",
 		"special": "보스를 쓰러뜨리면 체력을 다 채운다" },
 	"feather": { "name": "바람 깃털", "slot": "trinket", "rarity": 1,
@@ -876,8 +885,8 @@ const GEAR := {
 		"down": "맞은 뒤 무적 -20%", "invuln": 0.8,
 		"special": "돌진이 끝나면 곁의 적을 밀쳐 낸다", "shove": { "reach": 30.0, "push": 1.6 } },
 	"glass_charm": { "name": "유리 부적", "slot": "trinket", "rarity": 3,
-		"up": "피해 +1, 공격 간격 -%s%%", "values": [0.97, 0.95, 0.93, 0.91, 0.89, 0.87], "shown": [3, 5, 7, 9, 11, 13],
-		"down": "맞으면 하트 2개를 잃는다",
+		"up": "피해 +20, 공격 간격 -%s%%", "values": [0.97, 0.95, 0.93, 0.91, 0.89, 0.87], "shown": [3, 5, 7, 9, 11, 13], "damage": 20,
+		"down": "맞으면 체력을 40 잃는다", "hurt_more": 20,
 		"special": "쓰러질 타격을 밤마다 한 번 버틴다" },
 }
 
