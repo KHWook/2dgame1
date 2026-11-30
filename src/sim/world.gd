@@ -38,6 +38,7 @@ const Player := preload("res://src/sim/player.gd")
 const Enemy := preload("res://src/sim/enemy.gd")
 const Realm := preload("res://src/sim/realm.gd")
 const Foes := preload("res://src/sim/foes.gd")
+const Gear := preload("res://src/sim/gear.gd")
 const T := Config.TORCH
 const N := Config.NIGHT
 const ENDINGS := ["out", "dead", "clear"] # the phases that end a run
@@ -103,6 +104,7 @@ var finale_won := false # the night lord fell: the journey is won
 var first_shot := true # the mage's first ember tonight is still to come (its camp's first_pierce)
 var second_winds := 0 # how many more times this run a keeper that falls gets up (the camp's second_wind)
 var boss_blows := 0 # blows the sword has landed on bosses this run, toward the knight's camp bane
+var gear_state := {} # what the gear worn keeps between steps this run (src/sim/gear.gd): its counts and charges
 var goal: int = Config.GOAL.night # the dawn that ends this night wins the run (main.gd moves it for the long night and --goal=N)
 var won := false # the run has seen that dawn. Told once (the "won" event); no rule reads it, so the nights after are the same
 var _mods := {} # what mod() looks up: key -> the values the picks set it to (see _remod)
@@ -124,6 +126,8 @@ func _run_inputs(region_: String, meta_: Dictionary, mastery_: int) -> void:
 	region = region_
 	R = Config.REGIONS.get(region, {})
 	meta = meta_.duplicate(true)
+	if R.is_empty(): # gear is worn on journeys only (src/sim/gear.gd): endless stays the game it always was
+		meta.erase("gear")
 	mastery = clampi(mastery_, 0, Config.MASTERY.most) if not R.is_empty() else 0
 
 
@@ -165,6 +169,7 @@ static func run_stats(id: String, levels: Dictionary) -> Dictionary:
 		var n := char_level(levels, id, item)
 		if n > 0:
 			_char_item(out, item, Config.CAMP_CHARACTERS[id][item].levels[n - 1])
+	Gear.apply(out, id, levels) # the gear worn (meta's gear: a journey's only), over the camp's
 	return out
 
 
@@ -280,8 +285,10 @@ func reset() -> void:
 	first_shot = true
 	second_winds = 1 if camp_level(meta, "second_wind") > 0 else 0
 	boss_blows = 0
+	gear_state = {}
 	_dusk()
 	stats = run_stats(character, meta)
+	_light_fuel = NAN # the light is worked out again with these stats (the gear's hungry ring)
 	player = Player.new(stats)
 	bogs = _lay_bogs()
 	walls = Realm.lay_walls(self)
@@ -445,6 +452,7 @@ func light_radius() -> float:
 		_light = lerpf(T.light_min, T.light_max, clampf(fuel / T.max_fuel, 0.0, 1.0)) * mod("light_mult", 1.0)
 		if R.has("light_mult"): # a region's fog
 			_light *= R.light_mult
+		_light *= stats.get("light_mult", 1.0) # the gear's hungry ring
 		_light_fuel = fuel
 	return _light
 
@@ -473,6 +481,13 @@ func detour(from: Vector2, to: Vector2, r: float) -> Vector2:
 
 func push_out(p: Vector2, r: float) -> Vector2:
 	return Realm.push_out(walls, p, r)
+
+
+## Seconds between dashes (0: the keeper cannot dash): the dash upgrade's, or the gear's feather's, the sooner.
+func dash_every() -> float:
+	var picked: float = mod("dash_every", 0.0)
+	var worn: float = stats.get("dash_every", 0.0)
+	return worn if picked <= 0.0 else (picked if worn <= 0.0 else minf(picked, worn))
 
 
 func max_hp() -> int:
@@ -610,7 +625,7 @@ func step(inp) -> void:
 		if e.dead:
 			continue
 		e.step(self)
-		var wards: int = player.wards
+		var wards: int = player.wards + player.last_stands
 		if not e.T.get("harmless", false) and e.touches(player) and player.hurt(e.pos):
 			if e.T.get("poison", false):
 				player.poison_t = maxf(player.poison_t, Config.POISON.time)
@@ -625,7 +640,7 @@ func step(inp) -> void:
 			var thorns: int = mod("thorns", 0)
 			if thorns > 0:
 				_damage(e, thorns, player.pos)
-		if player.wards < wards:
+		if player.wards + player.last_stands < wards:
 			events.append({ "kind": "warded", "pos": player.pos })
 	_blobs()
 	if player.log_guards < guards_was: # the woodcutter's camp log guard took a hit for a log
@@ -902,6 +917,7 @@ func _dawn() -> void:
 	player.poison_t = 0.0
 	player.wards = stats.get("ward", 0)
 	player.log_guards = stats.get("log_guard", 0)
+	player.last_stands = stats.get("last_stand", 0)
 	first_shot = true
 	_dusk()
 	player.invuln_for = keeper_invuln()
@@ -1011,7 +1027,7 @@ func burn_rate() -> float:
 		if e.at_torch and not e.dead:
 			smothering += e.T.get("smother", 1.0)
 	var banked: float = camp_row(meta, "banked").mult if camp_level(meta, "banked") > 0 and time < camp_value(meta, "banked") else 1.0
-	return burn() * mod("burn_mult", 1.0) * banked + T.smother * smothering * mod("smother_mult", 1.0)
+	return burn() * mod("burn_mult", 1.0) * stats.get("burn_mult", 1.0) * banked + T.smother * smothering * mod("smother_mult", 1.0)
 
 
 func _torch() -> void:
@@ -1031,7 +1047,7 @@ func _torch() -> void:
 		for e in enemies:
 			if not e.dead and e.hp <= 1 and not e.T.get("boss", false) and e.pos.distance_to(T.pos) <= ring:
 				_damage(e, 1, T.pos)
-	var every: float = mod("spark_every", 0.0)
+	var every: float = mod("spark_every", stats.get("spark_every", 0.0)) # the upgrade, or the gear's hungry ring
 	if every > 0.0 and time >= next_spark and _spark_at(_nearest(light_radius())):
 		next_spark = time + every
 
@@ -1128,7 +1144,8 @@ func melee(p) -> void:
 			if stats.has("bane") and e.T.get("boss", false) and not e.decoy and (not e.T.get("dark_proof", false) or in_light(e.pos)):
 				boss_blows += 1 # the knight's camp bane: every so many blows that land on a boss cut deeper
 				more = 1 if boss_blows % stats.bane == 0 else 0
-			_damage(e, dmg + more, p.pos, true, stats.push)
+			_damage(e, dmg + more + Gear.blow_more(self, p, e), p.pos, true, stats.push)
+	Gear.after_blow(self, p)
 	for b in blobs:
 		if b.left > 0.0 and in_blow(b.pos, b.radius):
 			_pop(b, false)
@@ -1206,6 +1223,8 @@ func _bolts() -> void:
 			b.hit.append(e)
 			var lit: bool = lit_for_keeper(e.pos, e.T.radius)
 			_damage(e, B.damage + ((B.lit_bonus + mod("lit_damage", 0)) if lit else 0), e.pos - b.dir, true, B.push, true)
+			if e.dead and stats.has("chain_burst"): # the gear's cinder rod: an ember's kill bursts once more
+				_splash(e)
 			if b.hit.size() > b.pierce + (B.lit_pierce if lit else 0):
 				b.left = 0.0
 				_splash(e) # it bursts where it stops: on the last enemy it burns (pierce_burst: on each it goes through too)
@@ -1265,6 +1284,7 @@ func _damage(e, n: int, from: Vector2, blade := false, push := 1.0, fire := fals
 	score += e.T.get("score", Config.SCORE.kill)
 	if e.T.get("boss", false):
 		bosses_killed += 1
+	Gear.killed(self, e, blade)
 	if blade and stats.has("kill_fuel"): # the woodcutter's camp ember_axe: each kill by its own blow feeds the fire
 		fuel = minf(max_fuel(), fuel + stats.kill_fuel)
 	if e.T.get("poison", false):
@@ -1364,7 +1384,7 @@ func _spawns() -> void:
 				logs.append(spot)
 	if time >= next_berry:
 		next_berry = time + Config.BERRY.every * mod("berry_mult", 1.0) * berry_every()
-		if berries.size() < Config.BERRY.max_on_ground:
+		if berries.size() < Config.BERRY.max_on_ground and not stats.has("no_berries"): # the gear's fang necklace: none
 			var spot = _free_spot(Config.BERRY.keep_away)
 			if spot != null:
 				berries.append(spot)

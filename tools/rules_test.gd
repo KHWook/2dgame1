@@ -3,6 +3,7 @@
 ## Add a scene here when you add an enemy kind, an upgrade or a pickup.
 extends RefCounted
 
+const GearTest := preload("res://tools/gear_test.gd")
 const World := preload("res://src/sim/world.gd")
 const Enemy := preload("res://src/sim/enemy.gd")
 const InputFrame := preload("res://src/sim/input_frame.gd")
@@ -124,6 +125,7 @@ static func run() -> Array:
 	out.append_array(_combo())
 	out.append_array(_deaths())
 	out.append_array(_new_sounds())
+	out.append_array(GearTest.rules()) # the equipment's scenes, in a file of their own
 	return out
 
 
