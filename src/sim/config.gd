@@ -510,7 +510,7 @@ const REGIONS := {
 	"ruins": {
 		"name": "무너진 성터", "nights": 6, "text": "무너진 벽이 길을 막는다. 해골 궁수, 방패병, 돌 석상이 산다", "after": "swamp",
 		"bosses": { 3: { "kinds": ["boar_chief"], "strength": 0.6 }, 6: { "kinds": ["shade_lord"], "strength": 1.6 } },
-		"clear_shards": 140, "nights_table": RUINS_NIGHTS, "look": "ruins",
+		"clear_shards": 140, "nights_table": RUINS_NIGHTS, "look": "ruins", "wood_mult": 1.1,
 		"summon": { "shade_lord": "shieldman", "boar_chief": "archer" },
 		"rubble": { "count": 6, "sizes": [Vector2(34.0, 9.0), Vector2(9.0, 30.0), Vector2(20.0, 14.0)], "keep_away": 52.0,
 			"apart": 20.0, "edge": 22.0, "tries": 30 },
