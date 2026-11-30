@@ -9,11 +9,13 @@ const World := preload("res://src/sim/world.gd")
 const Config := preload("res://src/sim/config.gd")
 const Bot := preload("res://src/bot.gd")
 const InputFrame := preload("res://src/sim/input_frame.gd")
+const Meta := preload("res://src/meta.gd")
 
 const FILE := "user://records_test.json"
 const GUIDE_FILE := "user://guide_test.json"
 const CHARACTER_FILE := "user://character_test.json"
 const PART := "user://records_test.json.part" # Records.PART of FILE: where a save is written before it is whole
+const META_FILE := "user://meta_test.json"
 
 
 ## Every failure as a message; empty when all hold.
@@ -32,6 +34,11 @@ static func run() -> Array:
 	out.append_array(_whole_saves())
 	out.append_array(_settings())
 	out.append_array(_no_writes())
+	out.append_array(_journeys())
+	out.append_array(_meta())
+	out.append_array(_mastery())
+	DirAccess.remove_absolute(META_FILE)
+	DirAccess.remove_absolute(META_FILE + ".part")
 	_wipe()
 	DirAccess.remove_absolute(GUIDE_FILE)
 	DirAccess.remove_absolute(CHARACTER_FILE)
@@ -450,7 +457,7 @@ static func _once_per_run() -> Array:
 static func _files() -> Array:
 	var out := []
 	var r = _fresh()
-	r.add({ "score": 420, "night": 3, "seed": 9, "picks": ["spark", "dash"], "date": "2026-01-01 10:00:00", "char": "mage" })
+	r.add({ "score": 420, "night": 3, "seed": 9, "picks": ["spark", "dash"], "date": "2026-01-01 10:00:00", "char": "mage", "region": "swamp", "meta": { "vigor": 2, "reroll": 1 }, "mastery": 2 })
 	r.add(_run(90, 1, "2026-01-02"))
 	var back = Records.new(FILE)
 	var same: bool = back.runs.size() == r.runs.size()
@@ -529,4 +536,171 @@ static func _guide() -> Array:
 		f.close()
 		if Records.new(FILE, GUIDE_FILE).guide_read():
 			out.append("a guide file %s counts as read" % text)
+	return out
+
+
+static func _write(file: String, text: String) -> void:
+	var f := FileAccess.open(file, FileAccess.WRITE)
+	f.store_string(text)
+	f.close()
+
+
+## A journey's run keeps its region and mastery, and a run begun with camp levels its levels (version 4): from the
+## world, read back as saved; an endless run without them has none of these fields; a version 2 or 3 file loads as
+## endless runs with no levels; a region or levels the game does not know, or of the wrong type, read as endless and
+## none.
+static func _journeys() -> Array:
+	var out := []
+	var r = _fresh()
+	var w = World.new(2, "knight", "forest", { "kindling": 1 })
+	w.phase = "clear"
+	r.step(w, 2, "2026-01-01")
+	if r.runs.size() != 1 or r.runs[0].get("region", "") != "forest" or r.runs[0].get("meta", {}) != { "kindling": 1 }:
+		out.append("a forest run with kindling 1 is not recorded as such: %s" % [r.runs])
+	var back: Array = Records.new(FILE).runs
+	if back.size() != 1 or back[0].get("region", "") != "forest" or back[0].get("meta", {}) != { "kindling": 1 }:
+		out.append("the region and the levels are not read back as saved: %s" % [back])
+	_write(FILE, "{\"version\": 2, \"runs\": [{\"score\": 70, \"night\": 2, \"char\": \"mage\"}]}")
+	var old: Array = Records.new(FILE).runs
+	if old.size() != 1 or old[0].has("region") or old[0].has("meta") or old[0].has("mastery"):
+		out.append("a version 2 run does not read as endless with no levels: %s" % [old])
+	for odd in ["\"moon\"", "3", "null", "[]"]:
+		_write(FILE, "{\"version\": 4, \"runs\": [{\"score\": 70, \"night\": 2, \"region\": %s, \"meta\": %s}]}" % [odd, odd])
+		var got: Array = Records.new(FILE).runs
+		if got.size() != 1 or got[0].has("region") or got[0].has("meta"):
+			out.append("a run whose region and levels are %s does not read as endless with none: %s" % [odd, got])
+	_write(FILE, "{\"version\": 4, \"runs\": [{\"score\": 70, \"night\": 2, \"meta\": {\"vigor\": 9, \"haul\": 1.5, \"reroll\": \"2\", \"kindling\": 2, \"wings\": 1}}]}")
+	var some: Array = Records.new(FILE).runs
+	if some.size() != 1 or some[0].get("meta", {}) != { "kindling": 2 }:
+		out.append("levels out of range, not whole, of the wrong type or unknown are not left out: %s" % [some])
+	return out
+
+
+static func _fresh_meta():
+	DirAccess.remove_absolute(META_FILE)
+	return Meta.new(META_FILE)
+
+
+## The camp's store (src/meta.gd): shards added once per run from the world's own count, kept after a load; buying
+## takes the cost, levels up, refuses past the last level or without the shards; the journey's progress unlocks the
+## next region only once the one before is cleared; a missing, broken, other-version or odd file is a fresh profile,
+## and odd fields are fresh fields.
+static func _meta() -> Array:
+	var out := []
+	var m = _fresh_meta()
+	if m.shards != 0 or not m.levels.is_empty() or m.unlocked("swamp") or not m.unlocked("forest"):
+		out.append("a fresh profile is not empty with only the first region open: %s %s" % [m.shards, m.levels])
+	var w = World.new(3, "knight", "forest")
+	w.night = 4
+	w.score = 950
+	w.bosses_killed = 1
+	for phase in ["night", "dead", "dead", "dead"]:
+		w.phase = phase
+		m.step(w)
+	var want: int = 3 * Config.SHARDS.night + 9 + Config.SHARDS.boss
+	if m.shards != want or m.last_award.total != want:
+		out.append("a forest run that fell on night 4 with 950 points and a boss earned %d (award %s), not %d" % [m.shards, m.last_award, want])
+	if m.cleared("forest") or m.unlocked("swamp") or m.best("forest").night != 3:
+		out.append("a forest run that fell counts as a clear, or its best is not 3 nights: %s" % [m.best("forest")])
+	w.night = 5
+	for phase in ["night", "clear", "clear"]:
+		w.phase = phase
+		m.step(w)
+	var cleared_want: int = want + 5 * Config.SHARDS.night + 9 + Config.SHARDS.boss + Config.REGIONS.forest.clear_shards
+	if m.shards != cleared_want:
+		out.append("after a forest clear the shards are %d, not %d" % [m.shards, cleared_want])
+	if not m.cleared("forest") or not m.unlocked("swamp") or m.best("forest").night != 5:
+		out.append("a forest clear does not open the swamp: %s" % [m.best("forest")])
+	var back = Meta.new(META_FILE)
+	if back.shards != m.shards or not back.cleared("forest") or back.best("forest") != m.best("forest"):
+		out.append("the store read back is not the store saved: %s %s" % [back.shards, back.regions])
+	m.shards = 100
+	var cost: int = Config.CAMP.vigor.levels[0].cost
+	if not m.buy("vigor") or m.shards != 100 - cost or m.level("vigor") != 1:
+		out.append("buying vigor does not cost %d and give level 1: %d shards, level %d" % [cost, m.shards, m.level("vigor")])
+	m.shards = Config.CAMP.vigor.levels[1].cost - 1
+	if m.buy("vigor") or m.level("vigor") != 1:
+		out.append("a level is bought without the shards for it")
+	m.shards = 100000
+	m.buy("vigor")
+	if m.buy("vigor") or m.level("vigor") != Config.CAMP.vigor.levels.size() or m.cost("vigor") != -1:
+		out.append("a level is bought past the last")
+	if Meta.new(META_FILE).level("vigor") != Config.CAMP.vigor.levels.size():
+		out.append("a bought level is not saved")
+	for broken in ["", "not json {", "[1, 2]", "{\"version\": 2, \"shards\": 50}", "{\"version\": \"1\", \"shards\": 50}",
+			"{\"version\": null, \"shards\": 50}"]:
+		_write(META_FILE, broken)
+		var b = Meta.new(META_FILE)
+		if b.shards != 0 or not b.levels.is_empty() or not b.regions.is_empty():
+			out.append("a broken meta file is not a fresh profile: %s" % broken)
+	_write(META_FILE, "{\"version\": 1, \"shards\": -5, \"levels\": {\"vigor\": 7, \"haul\": 1.5, \"reroll\": \"1\", \"kindling\": 2, \"wings\": 3}, \"regions\": {\"forest\": {\"cleared\": \"yes\", \"night\": 99}, \"swamp\": 4, \"moon\": {\"cleared\": true}}}")
+	var odd = Meta.new(META_FILE)
+	if odd.shards != 0 or odd.levels != { "kindling": 2 } or odd.cleared("forest") or odd.best("forest").night != 0 or odd.regions.has("swamp") or odd.regions.has("moon"):
+		out.append("odd fields are not read as fresh ones: %s %s %s" % [odd.shards, odd.levels, odd.regions])
+	_write(META_FILE, "{\"version\": 1, \"shards\": 2.5}")
+	if Meta.new(META_FILE).shards != 0:
+		out.append("a count of shards that is not whole is read")
+	m = _fresh_meta()
+	m.shards = 1000
+	var key := "woodcutter/wide_chop"
+	if not m.buy(key) or m.level(key) != 1 or m.shards != 1000 - Config.CAMP_CHARACTERS.woodcutter.wide_chop.levels[0].cost:
+		out.append("a character's camp item is not bought: level %d, %d shards" % [m.level(key), m.shards])
+	if m.all_levels() != { "woodcutter": { "wide_chop": 1 } } or Meta.new(META_FILE).all_levels() != m.all_levels():
+		out.append("a character's item is not kept under its id, or not read back: %s" % [Meta.new(META_FILE).all_levels()])
+	_write(META_FILE, "{\"version\": 1, \"chars\": {\"knight\": {\"ward\": 5, \"sweep\": \"1\", \"long_arm\": 2, \"fly\": 1}, \"mage\": 3, \"dragon\": {\"x\": 1}}}")
+	if Meta.new(META_FILE).chars != { "knight": { "long_arm": 2 } }:
+		out.append("odd character items are not left out: %s" % [Meta.new(META_FILE).chars])
+	if not Meta.run_levels(true, { "vigor": 2 }).is_empty() or Meta.run_levels(false, { "vigor": 2 }) != { "vigor": 2 }:
+		out.append("the bot's runs are not a clean profile, or the player's do not get their levels")
+	return out
+
+
+## Mastery (Config.MASTERY) in the store: each clear raises the most a region can be played at by one, up to most,
+## and the level chosen to one above the cleared run's; a fall raises nothing; the level chosen stays within 0 and the
+## most; all of it is read back as saved; odd values in the file read as 0. A run keeps its level in the records.
+static func _mastery() -> Array:
+	var out := []
+	var m = _fresh_meta()
+	var most: int = Config.MASTERY.most
+	if m.mastery_most("forest") != 0 or m.mastery("forest") != 0:
+		out.append("a fresh profile has mastery in the forest")
+	var w = World.new(1, "knight", "forest")
+	w.night = 5
+	for i in most + 2:
+		w.mastery = m.mastery("forest")
+		for phase in ["night", "clear"]:
+			w.phase = phase
+			m.step(w)
+		var want := mini(i + 1, most)
+		if m.mastery_most("forest") != want or m.mastery("forest") != want:
+			out.append("after %d clears the forest's mastery is %d (most %d), not %d" % [i + 1, m.mastery("forest"), m.mastery_most("forest"), want])
+	m.choose_mastery("forest", 1)
+	if m.mastery("forest") != 1:
+		out.append("a lower mastery level chosen is not kept")
+	m.choose_mastery("forest", 99)
+	if m.mastery("forest") != most:
+		out.append("a mastery level past the most is not held to it")
+	m.choose_mastery("forest", 0)
+	for phase in ["night", "dead"]:
+		w.phase = phase
+		w.mastery = 0
+		m.step(w)
+	if m.mastery("forest") != 0:
+		out.append("a fall raises the level chosen")
+	if Meta.new(META_FILE).best("forest") != m.best("forest"):
+		out.append("mastery is not read back as saved: %s" % [Meta.new(META_FILE).best("forest")])
+	_write(META_FILE, "{\"version\": 1, \"regions\": {\"forest\": {\"clears\": \"3\", \"mastery\": 9}, \"swamp\": {\"clears\": 1.5, \"mastery\": -1}}}")
+	var odd = Meta.new(META_FILE)
+	if odd.mastery_most("forest") != 0 or odd.mastery("forest") != 0 or odd.mastery("swamp") != 0:
+		out.append("odd mastery fields are not read as 0: %s" % [odd.regions])
+	var r = _fresh()
+	var run = World.new(2, "knight", "swamp", {}, 2)
+	run.phase = "dead"
+	r.step(run, 2, "2026-01-01")
+	if Records.new(FILE).runs[0].get("mastery", 0) != 2:
+		out.append("a run's mastery level is not recorded")
+	for odd_level in ["\"2\"", "1.5", "9", "-1"]:
+		_write(FILE, "{\"version\": 4, \"runs\": [{\"score\": 70, \"night\": 2, \"region\": \"forest\", \"mastery\": %s}]}" % odd_level)
+		if Records.new(FILE).runs[0].get("mastery", -1) != 0:
+			out.append("a run whose mastery is %s does not read as 0" % odd_level)
 	return out

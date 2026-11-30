@@ -17,25 +17,30 @@ const FRAMES := ["%s_a", "%s_b"]
 ## dark_glow: the same, painted only while it is outside the torch's light, with a streak behind it (a kind with
 ## dark_speed_mult in its row, so you see where it is faster). in_dark: [PALETTE key, PALETTE key]: the pixels of its
 ## own sprite drawn with the first key (its eyes) show in the second colour while it is outside the light, where the
-## night is too dark to see the rest of it. A kind with a glow or a dark_glow needs none.
+## night is too dark to see the rest of it. A kind with a glow or a dark_glow needs none. death: how it bursts when
+## it is killed (src/art/effects.gd's DEATHS): "chunks" of it flying and bouncing, "goo" thrown up and splatting on
+## the ground, or "smoke" curling up into wisps.
 const DEFAULT := {
 	"steps": 12, "anchor": Vector2(8.0, 10.0), "shadow": "shadow", "shadow_at": Vector2(-6.0, 1.0),
 	"flies": false, "turns": false, "bits": ["W", "a", "A"], "glow": "", "dark_glow": "", "in_dark": [],
+	"death": "chunks",
 }
+const DEATHS := ["chunks", "goo", "smoke"]
 const ENEMIES := {
-	"slime": { "steps": 14, "bits": ["h", "g", "G"], "in_dark": ["W", "h"] },
+	"slime": { "steps": 14, "bits": ["h", "g", "G"], "in_dark": ["W", "h"], "death": "goo" },
 	"bat": { "steps": 5, "anchor": Vector2(8.0, 11.0), "shadow": "shadow_small", "shadow_at": Vector2(-4.0, 4.0), "flies": true, "bits": ["p", "P", "q"], "dark_glow": "bat_eyes" },
-	"shade": { "steps": 14, "bits": ["7", "8", "l"], "glow": "shade_eyes" },
-	"big_slime": { "steps": 18, "anchor": Vector2(12.0, 13.0), "shadow": "shadow_big", "shadow_at": Vector2(-10.0, 2.0), "bits": ["h", "G", "j"], "in_dark": ["W", "h"] },
+	"shade": { "steps": 14, "bits": ["7", "8", "l"], "glow": "shade_eyes", "death": "smoke" },
+	"big_slime": { "steps": 18, "anchor": Vector2(12.0, 13.0), "shadow": "shadow_big", "shadow_at": Vector2(-10.0, 2.0), "bits": ["h", "G", "j"], "in_dark": ["W", "h"], "death": "goo" },
 	"thief": { "steps": 6, "turns": true, "bits": ["o", "O", "n"], "in_dark": ["W", "y"] },
 	"boar": { "steps": 7, "turns": true, "bits": ["b", "B", "S"], "in_dark": ["i", "i"] },
-	"moth": { "steps": 4, "anchor": Vector2(8.0, 9.0), "shadow": "shadow_small", "shadow_at": Vector2(-4.0, 5.0), "flies": true, "bits": ["w", "c", "d"], "in_dark": ["w", "f"] },
+	"moth": { "steps": 4, "anchor": Vector2(8.0, 9.0), "shadow": "shadow_small", "shadow_at": Vector2(-4.0, 5.0), "flies": true, "bits": ["w", "c", "d"], "in_dark": ["w", "f"], "death": "smoke" },
 	"spitter": { "steps": 16, "bits": ["C", "D", "y"], "in_dark": ["e", "e"] },
 	"drummer": { "steps": 15, "anchor": Vector2(8.0, 11.0), "bits": ["F", "O", "w"], "in_dark": ["w", "y"] },
 	"boar_chief": { "steps": 7, "turns": true, "anchor": Vector2(12.0, 12.0), "shadow": "shadow_big", "shadow_at": Vector2(-10.0, 4.0), "bits": ["b", "B", "W"], "in_dark": ["i", "i"] },
-	"slime_king": { "steps": 20, "anchor": Vector2(16.0, 17.0), "shadow": "shadow_huge", "shadow_at": Vector2(-14.0, 5.0), "bits": ["h", "g", "Y"], "in_dark": ["W", "h"] },
-	"shade_lord": { "steps": 16, "anchor": Vector2(12.0, 14.0), "shadow": "shadow_big", "shadow_at": Vector2(-10.0, 6.0), "bits": ["7", "8", "Y"], "glow": "shade_lord_eyes" },
-	"shade_decoy": { "steps": 16, "anchor": Vector2(12.0, 14.0), "shadow": "shadow_big", "shadow_at": Vector2(-10.0, 6.0), "bits": ["7", "8", "9"], "glow": "shade_decoy_eyes" },
+	"poison_slime": { "steps": 16, "bits": ["p", "P", "g"], "in_dark": ["W", "g"], "death": "goo" },
+	"slime_king": { "steps": 20, "anchor": Vector2(16.0, 17.0), "shadow": "shadow_huge", "shadow_at": Vector2(-14.0, 5.0), "bits": ["h", "g", "Y"], "in_dark": ["W", "h"], "death": "goo" },
+	"shade_lord": { "steps": 16, "anchor": Vector2(12.0, 14.0), "shadow": "shadow_big", "shadow_at": Vector2(-10.0, 6.0), "bits": ["7", "8", "Y"], "glow": "shade_lord_eyes", "death": "smoke" },
+	"shade_decoy": { "steps": 16, "anchor": Vector2(12.0, 14.0), "shadow": "shadow_big", "shadow_at": Vector2(-10.0, 6.0), "bits": ["7", "8", "9"], "glow": "shade_decoy_eyes", "death": "smoke" },
 }
 ## What a boss's decoys (its row's split) look like: a look above, drawn as <look>_a and <look>_b. The shade lord's
 ## have its shape under a plain hood, with dull eyes where its own burn blue: the real one has the crown and the blue eyes.
@@ -54,6 +59,7 @@ const HINTS := {
 	"spitter": "독 두꺼비: 멀찍이 서서 몸을 부풀리고 점선을 따라 독을 뱉는다. 옆으로 비키거나 다가가 베어라",
 	"drummer": "북 도깨비: 빛 가장자리에서 북을 쳐 둘레의 적을 빠르게 한다. 불을 떠나 먼저 베어라",
 	"boar_chief": "멧돼지 대장: 긴 띠를 깔고 세 번 내리 돌진한다, 띠 밖으로 비켜라. 숨을 몰아쉴 때 베라",
+	"poison_slime": "독 슬라임: {who}를 쫓는다. 맞거나 죽은 자리의 독 웅덩이를 밟으면 느려진다",
 	"slime_king": "슬라임 왕: 가까이 가면 뛰어올라 덮친다, 빨간 원 밖으로 피하라",
 	"shade_lord": "그림자 군주: 어둠 속을 돌다 횃불로 달려든다, 빛 안에 있을 때 베라. 왕관이 없고 눈이 흐린 분신은 가짜다",
 	"berry": "열매: 다쳤을 때 밟으면 체력이 회복된다",
@@ -71,6 +77,7 @@ const TIER_NAMES := {
 	"moth": ["노란 불나방", "붉은 불나방"],
 	"spitter": ["보랏빛 독 두꺼비", "붉은 독 두꺼비"],
 	"drummer": ["푸른 북 도깨비", "붉은 북 도깨비"],
+	"poison_slime": ["누런 독 슬라임", "붉은 독 슬라임"],
 }
 const TIER_HINTS := ["더 튼튼하고 빠르다", "훨씬 튼튼하고 빠르며, 칼에 덜 밀린다"]
 
@@ -98,6 +105,16 @@ const WEAPONS := {
 	"axe": { "grip": Vector2(1.5, 3.5) },
 }
 const WEAPON_FRAMES := ["%s", "%s_fire", "%s_long", "%s_long_fire"]
+
+## The journey's map (src/journey.gd, drawn by src/ui.gd): each place's picture, node_<region id> for a region of
+## Config.REGIONS; and the camp's (Config.CAMP) item icons, one per item.
+const PLACES := { "camp": "node_camp", "endless": "node_endless" }
+const PLACE := "node_%s"
+const MAP_MARKS := ["lock", "flag", "shard", "icon_reroll"]
+const CAMP_ICONS := { "vigor": "icon_sturdy", "kindling": "icon_big_logs", "haul": "icon_quick_hands", "reroll": "icon_reroll", "head_start": "icon_spark",
+	"knight/sweep": "icon_spin", "knight/long_arm": "icon_long_blade", "knight/ward": "heart",
+	"woodcutter/dry_wood": "icon_big_logs", "woodcutter/wide_chop": "icon_wide_swing", "woodcutter/ember_axe": "icon_fire_blade",
+	"mage/big_splash": "icon_wide_swing_mage", "mage/far_ember": "icon_long_blade_mage", "mage/first_pierce": "icon_spin_mage" }
 
 static var _looks := {} # kind -> its finished look, made the first time it is asked for
 static var _bits := {} # "kind~tier" -> bit_colours(), made once
@@ -137,6 +154,16 @@ static func bit_colours(kind: String, tier: int) -> Array:
 		var colours: Dictionary = Sprites.tier_colours(Sprites.tiered(FRAMES[0] % kind, tier))
 		_bits[key] = enemy(kind).bits.map(func(b): return Color(colours[b]) if colours.has(b) else Sprites.PALETTE[b])
 	return _bits[key]
+
+
+## The icon of a camp item as the store names it (an id, or "<character>/<item>").
+static func camp_icon(key: String) -> String:
+	return CAMP_ICONS[key]
+
+
+## The picture of a place on the journey's map: the camp, the endless night, or a region.
+static func place(id: String) -> String:
+	return PLACES.get(id, PLACE % id)
 
 
 static func character(id: String) -> Dictionary:
@@ -215,6 +242,7 @@ static func problems() -> Array:
 		if Sprites.missing(frames).is_empty():
 			out.append_array(dark_problems(kind, look, frames.map(func(f): return Sprites.rows(f))))
 		out.append_array(tier_problems(kind, Config.ENEMY_TYPES[kind].get("boss", false), Sprites.TIERS.get(kind, []), TIER_NAMES.get(kind, []), Config.TIERS.size()))
+		out.append_array(death_problems(kind, look))
 	for kind in Config.ENEMY_TYPES:
 		if Config.ENEMY_TYPES[kind].has("split") and not DECOYS.has(kind):
 			out.append("Boss '%s' splits off decoys but they have no look. Fix: add it to DECOYS in src/art/looks.gd (and draw that look's _a and _b in src/art/sprites.gd)." % kind)
@@ -239,7 +267,28 @@ static func problems() -> Array:
 			out.append("Upgrade '%s' has no side the screen knows. Fix: give its row in Config.UPGRADES a side, one of %s." % [id, SIDES])
 	for id in Config.FILLERS:
 		wanted.append(ICON % id)
+	for id in Config.REGIONS:
+		wanted.append(place(id))
+	for id in PLACES:
+		wanted.append(PLACES[id])
+	wanted.append_array(MAP_MARKS)
+	var camp_keys: Array = Config.CAMP.keys()
+	for who in Config.CAMP_CHARACTERS:
+		for item in Config.CAMP_CHARACTERS[who]:
+			camp_keys.append(who + "/" + item)
+	for id in camp_keys:
+		if not CAMP_ICONS.has(id):
+			out.append("Camp item '%s' has no icon. Fix: add it to CAMP_ICONS in src/art/looks.gd." % id)
+		else:
+			wanted.append(CAMP_ICONS[id])
 	return out + Sprites.missing(wanted)
+
+
+## What is wrong with how an enemy kind dies on screen: its death is one Effects knows how to burst (DEATHS).
+static func death_problems(kind: String, look: Dictionary) -> Array:
+	if DEATHS.has(look.get("death", "")):
+		return []
+	return ["Enemy kind '%s' dies as '%s', which is no death the effects know. Fix: give it one of %s in ENEMIES in src/art/looks.gd." % [kind, look.get("death", ""), DEATHS]]
 
 
 ## What is wrong with the characters' looks: every character in the rules (ids) has one, with a sprite and a weapon
@@ -319,4 +368,10 @@ static func selftest() -> Array:
 		fails.append("[A2] missed a character swinging a weapon nobody drew")
 	if not character_problems(["a"], { "a": look }).is_empty():
 		fails.append("[A2] flagged a character with a full look")
+	var melts: Dictionary = DEFAULT.duplicate()
+	melts.death = "melt"
+	if death_problems("x", melts).is_empty():
+		fails.append("[A2] missed an enemy dying in a way the effects do not know")
+	if not death_problems("x", DEFAULT).is_empty():
+		fails.append("[A2] flagged an enemy dying in chunks")
 	return fails

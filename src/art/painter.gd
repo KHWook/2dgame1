@@ -36,6 +36,28 @@ const FLAME_SIZES := [[0.6, "l"], [0.25, "m"], [0.0, "s"]] # the flame is this b
 ## Small things on the ground, laid out once per seed: one roll per cell, [sprite, share of cells that get it].
 const SCENERY_CELL := Vector2(20.0, 18.0)
 const SCENERY := [["tuft_a", 0.3], ["tuft_b", 0.26], ["flower_a", 0.05], ["flower_b", 0.04], ["pebble", 0.05], ["mushroom", 0.02]]
+## How each place's ground looks (a region's look in Config.REGIONS; the forest is endless's too): its colour, the
+## things scattered on it (as SCENERY), the clearing's dirt (PALETTE keys: [speck, edge, ground]), and the mud of
+## its bogs (disc_image's keys: speckles, then the rim).
+const LOOKS := {
+	"forest": { "ground": GROUND, "scenery": SCENERY, "dirt": ["m", "N", "M"] },
+	"swamp": { "ground": Color("#343a26"), "dirt": ["N", "+", "*"], "bog": { "fill": "=", "edge": "+", "rim": "N", "speck": "-", "edge_width": 3.0, "specks": 5 },
+		"scenery": [["reed_a", 0.15], ["reed_b", 0.12], ["tuft_b", 0.12], ["pool", 0.07], ["lily", 0.03], ["pebble", 0.03], ["mushroom", 0.02]] },
+}
+## The swamp's fog: soft puffs of pale mist drifting across the field, too faint to hide anything (the fog that
+## matters is the smaller light, Config.REGIONS.swamp.light_mult). Each puff is a few stacked bars, widest in the
+## middle; puffs: [middle x, y, width, pixels a second].
+const FOG := { "colour": Color("#c8d6c4"), "alpha": 0.06, "layers": [[1.0, 3], [0.7, 2], [0.4, 2]],
+	"puffs": [[40.0, 60.0, 90.0, 3.0], [300.0, 40.0, 120.0, 2.0], [180.0, 150.0, 110.0, -2.5], [420.0, 200.0, 90.0, 3.5],
+		[90.0, 230.0, 130.0, -2.0], [250.0, 110.0, 70.0, 4.0]] }
+## A bog's rim also shows out in the dark, faintly, on the layer the night does not shade: the mud slows you there too.
+const BOG_RIM := { "fill": ".", "edge": ".", "rim": "~", "speck": ".", "edge_width": 0.0, "specks": 0 }
+const BOG_RIM_ALPHA := 0.22
+const PUDDLE := { "fill": "P", "edge": "p", "rim": "q", "speck": "g", "edge_width": 2.0, "specks": 8 } # a poison puddle (disc_image)
+const PUDDLE_FADE := 1.0 # seconds before it dries that it fades out
+const POISON_BUBBLE := "g" # the bubbles that rise off a poisoned keeper
+const POISON_BUBBLES := 3
+const POISON_RISE := 30 # steps a bubble takes to rise
 const CLEARING := Vector2i(60, 38) # the bare earth around the torch
 const CLEARING_DROP := Vector2(0.0, 5.0)
 const HEDGE_SIDES := { "top": 0, "right": 1, "bottom": 2, "left": 3 } # quarter turns from the sprite, which faces down
@@ -209,6 +231,15 @@ const LIGHT_FALL := 2.0 # how late the light falls off toward its edge: 1 is a s
 const LIGHT_RINGS := [[5, 0.45], [7, -0.3]] # [tongues round the edge, radians per second the ring turns]
 const LIGHT_LICK := 0.1 # how far in from the radius the edge dips between two tongues, as a share of it
 const LIGHT_FLICKER := [[0.37, 0.04], [0.83, 0.03]] # [radians per step, share of the brightness] added up
+## A torch about to go out (fuel_low) gutters: in LOW_GUTTER[0] of every hundred spells of LOW_GUTTER[1] steps its
+## light drops to LOW_GUTTER[2] of itself and the flame shrinks a size; between them it wavers LOW_WAVER more.
+const LOW_GUTTER := [24, 4, 0.55]
+const LOW_WAVER := 0.1
+## A fed torch flares: its flame grows by FLARE_GROW at the feeding, dips a little under its size and settles, as
+## Effects.flare runs down, with a warm glow (FLARE_GLOW: [radius in pixels, more at the feeding, alpha]) round it.
+const FLARE_GROW := 0.6
+const FLARE_GLOW := [14.0, 14.0, 0.5]
+const FLARE_COLOUR := Color("#ffc94a")
 ## What stands in the light throws a long shadow away from the torch: its own shape laid on the ground from its
 ## feet, longer the further out it stands, gone at the edge of the light, where everything is dark anyway.
 const CAST := Color(0.02, 0.01, 0.06, 0.5)
@@ -317,6 +348,18 @@ const ICON_WAIT := Color(0.0, 0.0, 0.0, 0.6)
 
 ## How upgrades show in the world. The rest show only as their icon.
 const WARMED := Color(1.0, 0.74, 0.5) # tint of an enemy the warm glow is slowing
+## A struck enemy squashes (SQUASH wider and as much shorter, on its feet) while it flashes (Config.ENEMY.flash), springs
+## past its shape into a stretch and settles; a boss by BOSS_SQUASH of that. It is drawn RECOIL pixels along the way
+## its knockback throws it at the blow, back on its place as the flash ends. Its hit marks stay where it was struck.
+const SQUASH := 0.28
+const BOSS_SQUASH := 0.5
+const RECOIL := 1.5
+const LUNGE_HARD := 2.0 # pixels the keeper lunges for the first LUNGE_STEPS steps of the blow landing, then LUNGE
+const LUNGE_STEPS := 3
+## The red edge of danger (Juice.danger): how far in it reaches (pixels) and its colour; the white of a boss's fall.
+const DANGER_EDGE := 56.0
+const DANGER := Color("#d42a2a")
+const WHITE_MOST := 0.55
 const EMBERS := 14 # embers in the ember ring
 const EMBER_TURN := 0.4 # radians per second the ring drifts round
 const EMBER_PULSE := 0.2 # seconds the embers flare after the ring burns what is inside it
@@ -325,9 +368,20 @@ var fuel_text_width := 0.0 # set by main.gd: the words after the fuel bar, 0 whe
 var effects # short-lived pictures that answer what happens in the world
 var scenery: Array = [] # [texture, top-left]
 var clearing: Texture2D
+var look: Dictionary = LOOKS.forest # how this place's ground looks (set_look)
+var look_id := "forest"
+var _bogs_laid: Array = [] # the bogs the scenery keeps off
+var _seed := 1
+var _bogs_for := "" # the bogs the textures below were made for
+var _bog_textures: Array = [] # [texture, rim texture, top-left] for each of the world's bogs
+var _puddle_textures := {} # a puddle's place and size -> its picture
 var hedges := {} # side -> texture: the treetops along each screen edge
 var paper := false
 var shake := Vector2.ZERO # set by main.gd: how far the field is drawn off its place right now (src/art/juice.gd)
+var danger := 0.0 # set by main.gd: how solid the red edge is (Juice.danger)
+var white := 0.0 # set by main.gd: how white the field is after a boss's fall (Juice.white)
+static var _danger_tex: Texture2D = null # the red edge's picture, made the first time it shows
+static var _glow_tex: Texture2D = null
 var scrim := 0.0 # set by main.gd's ui: how dark the dim over the field is, 0 to 1
 var hidden_pick := "" # set by the ui: an upgrade whose icon is still flying to its tile, drawn empty until it lands
 var flash_pick := "" # set by the ui: the tile that just got its upgrade, ringed while flash runs from 1 to 0
@@ -350,14 +404,16 @@ func _init(seed_value: int) -> void:
 	effects = Effects.new(seed_value)
 	# The clearing and the treetops go into the sprites' atlas too, and so do the eyes that show in the dark, so the
 	# whole field is drawn from one texture (src/art/sprites.gd).
-	var pictures := { "clearing": _clearing_image() }
+	var pictures := {}
+	for id in LOOKS:
+		pictures["clearing_" + id] = _clearing_image(LOOKS[id].dirt)
 	for side in HEDGE_SIDES:
 		var img: Image = Sprites.image("hedge")
 		for turn in HEDGE_SIDES[side]:
 			img.rotate_90(CLOCKWISE)
 		pictures["hedge_" + side] = img
 	Sprites.pack(pictures)
-	clearing = Sprites.picture("clearing")
+	clearing = Sprites.picture("clearing_forest")
 	for side in HEDGE_SIDES:
 		hedges[side] = Sprites.picture("hedge_" + side)
 	var eyes := []
@@ -371,9 +427,22 @@ func _init(seed_value: int) -> void:
 	lay_ground(seed_value)
 
 
+## The ground for a world's place (its region's look; the forest for endless), laid out again from the run's seed:
+## main.gd calls it whenever a run starts, after lay_ground. Endless looks as it always has.
+func set_look(w) -> void:
+	look_id = w.R.get("look", "forest")
+	look = LOOKS[look_id]
+	clearing = Sprites.picture("clearing_" + look_id)
+	_bogs_laid = w.bogs
+	lay_ground(_seed)
+
+
 ## Lays the ground's scenery out from a run's seed, in place of what lay there, with a generator of its own, so it
-## never draws from world.rng.
+## never draws from world.rng: the things of this place's look (set_look), none in the clearing nor on a bog.
 func lay_ground(seed_value: int) -> void:
+	_seed = seed_value
+	var id: String = look_id
+	var bogs: Array = _bogs_laid
 	scenery = []
 	var rng := SimRng.new(seed_value)
 	var cells := Vector2i((VIEW / SCENERY_CELL).ceil())
@@ -382,10 +451,10 @@ func lay_ground(seed_value: int) -> void:
 			var roll: float = rng.next()
 			var at := (Vector2(cx, cy) + Vector2(rng.next(), rng.next())) * SCENERY_CELL
 			var from_clearing := (at - T.pos - CLEARING_DROP) / (Vector2(CLEARING) / 2.0)
-			for s in SCENERY:
+			for s in LOOKS[id].scenery:
 				roll -= s[1]
 				if roll < 0.0:
-					if from_clearing.length() > 1.0:
+					if from_clearing.length() > 1.0 and not bogs.any(func(b): return at.distance_to(b.pos) < b.radius + 4.0):
 						scenery.append([Sprites.texture(s[0]), at.round()])
 					break
 
@@ -463,6 +532,10 @@ static func flicker(w) -> float:
 	var out := 1.0
 	for f in LIGHT_FLICKER:
 		out += sin(w.steps * f[0]) * f[1]
+	if w.fuel > 0.0 and fuel_low(w):
+		out += sin(w.steps * 1.9) * LOW_WAVER
+		if guttering(w):
+			out *= LOW_GUTTER[2]
 	return out
 
 
@@ -473,10 +546,12 @@ func paint(c: CanvasItem, w) -> void:
 			c.draw_rect(strip, Sprites.PALETTE["u"])
 	else:
 		c.draw_rect(Rect2(Vector2.ZERO, VIEW).grow(Juice.MARGIN), Sprites.PALETTE["u"])
-		c.draw_rect(Rect2(Vector2.ZERO, VIEW), GROUND)
+		c.draw_rect(Rect2(Vector2.ZERO, VIEW), look.ground)
 		c.draw_texture(clearing, clearing_at())
+	_bogs(c, w)
 	for s in scenery:
 		c.draw_texture(s[0], s[1])
+	_puddles(c, w)
 	_ember_ring(c, w)
 	_shadows(c, w)
 	_chop_ground(c, w)
@@ -485,9 +560,13 @@ func paint(c: CanvasItem, w) -> void:
 	for s in standing:
 		if s[2] == null:
 			_sword(c, w)
+		elif s.size() > 5: # squashed or grown: [.., size]
+			c.draw_texture_rect(s[2], Rect2(s[3], s[5]), false, s[4])
 		else:
 			c.draw_texture(s[2], s[3], s[4])
+	_poisoned(c, w)
 	_fliers(c, w)
+	_fog(c, w)
 	for x in range(0, int(VIEW.x), 16):
 		c.draw_texture(hedges.top, Vector2(x, 0.0))
 		c.draw_texture(hedges.bottom, Vector2(x, VIEW.y - HEDGE_DEPTH))
@@ -498,6 +577,7 @@ func paint(c: CanvasItem, w) -> void:
 
 func paint_overlay(c: CanvasItem, w) -> void:
 	_crowd(w)
+	_bog_rims(c, w)
 	c.draw_set_transform(shake) # what glows in the field shakes with it (main.gd moves the field); the HUD does not
 	_telegraphs(c, w)
 	effects.paint(c)
@@ -529,7 +609,12 @@ func paint_overlay(c: CanvasItem, w) -> void:
 	_dash_bar(c, w)
 	_ember(c, w)
 	_beacons(c, w)
+	_flare_glow(c, w)
 	c.draw_set_transform(Vector2.ZERO)
+	if white > 0.0:
+		c.draw_rect(Rect2(Vector2.ZERO, VIEW).grow(Juice.MARGIN), Color(1.0, 1.0, 1.0, WHITE_MOST * white))
+	if danger > 0.0:
+		c.draw_texture_rect(danger_texture(), Rect2(Vector2.ZERO, VIEW), false, Color(1.0, 1.0, 1.0, danger))
 	if scrim > 0.0:
 		c.draw_rect(Rect2(Vector2.ZERO, VIEW).grow(Juice.MARGIN), Color(SCRIM, scrim))
 	_hud_panels(c, w)
@@ -558,6 +643,35 @@ func paint_overlay(c: CanvasItem, w) -> void:
 	_boss_bar(c, w)
 	_night_bar(c, w)
 	_edge_arrows(c, w) # over the HUD panels, so one under the top corners still shows
+
+
+## The warm glow round a torch just fed, fading as its flame settles (FLARE_GLOW).
+func _flare_glow(c: CanvasItem, w) -> void:
+	var f: float = effects.flare
+	if f <= 0.0 or w.fuel <= 0.0:
+		return
+	if _glow_tex == null:
+		_glow_tex = ImageTexture.create_from_image(light_image())
+	var r: float = FLARE_GLOW[0] + FLARE_GLOW[1] * f
+	var mid: Vector2 = T.pos + Vector2(0.0, -6.0)
+	c.draw_texture_rect(_glow_tex, Rect2((mid - Vector2(r, r)).round(), Vector2(r, r) * 2.0), false, Color(FLARE_COLOUR, FLARE_GLOW[2] * f))
+
+
+## The red edge's picture (made once): DANGER, solid at the screen's edge and gone DANGER_EDGE pixels in, drawn at
+## half size in 2x2 blocks like the rest of the art.
+static func danger_texture() -> Texture2D:
+	if _danger_tex == null:
+		var half := (VIEW / 2.0)
+		var img := Image.create_empty(int(half.x), int(half.y), false, Image.FORMAT_RGBA8)
+		var reach := DANGER_EDGE / 2.0
+		for y in int(half.y):
+			for x in int(half.x):
+				var e := minf(minf(x + 0.5, half.x - x - 0.5), minf(y + 0.5, half.y - y - 0.5))
+				var corner := Vector2(minf(x + 0.5, half.x - x - 0.5), minf(y + 0.5, half.y - y - 0.5)).length() # rounder in the corners
+				var k := clampf(1.0 - minf(e, corner * 0.8) / reach, 0.0, 1.0)
+				img.set_pixel(x, y, Color(DANGER, k * k * 0.85))
+		_danger_tex = ImageTexture.create_from_image(img)
+	return _danger_tex
 
 
 ## The upgrades held, each once, in the order first taken.
@@ -734,7 +848,7 @@ func _night_bar(c: CanvasItem, w) -> void:
 ## Where the goal's pips are, the first dawn's first: none when the row would not fit (GOAL_MOST).
 static func goal_pips(w) -> Array:
 	var out := []
-	var n: int = w.goal
+	var n: int = w.goal_night()
 	if n > GOAL_MOST:
 		return out
 	var left := roundf(NIGHT_BAR.get_center().x - (n * GOAL_PIP.x + (n - 1) * GOAL_GAP) / 2.0)
@@ -891,11 +1005,16 @@ func _standing(w) -> Array:
 	_put(out, T.pos.y + 7.0, "torch" if w.fuel > 0.0 else "torch_out", T.pos, TORCH_ANCHOR)
 	if w.fuel > 0.0:
 		var share: float = w.fuel / T.max_fuel
-		var size: String = FLAME_SIZES.filter(func(s): return share >= s[0])[0][1]
+		var sizes: Array = FLAME_SIZES.filter(func(s): return share >= s[0])
+		if guttering(w) and sizes.size() > 1:
+			sizes = sizes.slice(1)
+		var size: String = sizes[0][1]
 		var beat: int = (w.steps / FLAME_STEPS) % 4 # a, b, then both mirrored
 		var flame := "flame_%s_%s" % [size, "a" if beat % 2 == 0 else "b"]
-		var tex := Sprites.texture(flame)
-		_put(out, T.pos.y + 7.1, flame, T.pos, Vector2(tex.get_width() / 2.0, tex.get_height()), beat >= 2)
+		var tex := Sprites.texture(flame, beat >= 2)
+		var grow := flame_scale(effects.flare)
+		var drawn := (tex.get_size() * grow).round()
+		out.append([T.pos.y + 7.1, out.size(), tex, (T.pos - Vector2(drawn.x / 2.0, drawn.y)).round(), Color.WHITE, drawn])
 	for l in w.logs:
 		_put(out, l.y + 2.0, "log", l, LOG_ANCHOR)
 	for b in w.berries:
@@ -908,7 +1027,12 @@ func _standing(w) -> Array:
 			continue
 		var white: bool = e.flash > 0.0 or (e.move in ["warn", "split"] and (w.steps / MARK_BLINK_STEPS) % 2 == 0)
 		var tex: Texture2D = k.frames[_frame[i]][_mirror[i] + (2 if white else 0)]
-		out.append([e.pos.y + 4.0, out.size(), tex, (e.pos + _lift(e) + _paw(w, e) - look.anchor).round(), _tint(e, _lit[i] == 1, warms)])
+		var foot: Vector2 = e.pos + _lift(e) + _paw(w, e)
+		if e.flash > 0.0:
+			var r := squashed(e, foot, look.anchor, tex.get_size())
+			out.append([e.pos.y + 4.0, out.size(), tex, r.position, _tint(e, _lit[i] == 1, warms), r.size])
+		else:
+			out.append([e.pos.y + 4.0, out.size(), tex, (foot - look.anchor).round(), _tint(e, _lit[i] == 1, warms)])
 		if e.carrying:
 			_put(out, e.pos.y + 4.1, "log", e.pos + THIEF_CARRY, LOG_ANCHOR)
 	var me: Dictionary = Looks.character(w.character)
@@ -933,6 +1057,28 @@ func _standing(w) -> Array:
 			var behind: bool = sin(_blade(w)[1]) < BEHIND
 			out.append([p.pos.y + (4.9 if behind else 5.2), out.size(), null]) # the sword: paint() draws it at this depth
 	return out
+
+
+## Where a struck enemy is drawn and how big, while it flashes: squashed on its feet (foot: its anchor's place), then
+## springing back through a stretch (SQUASH), and pushed RECOIL pixels along its knockback. Whole pixels.
+static func squashed(e, foot: Vector2, anchor: Vector2, size: Vector2) -> Rect2:
+	var s: float = clampf(e.flash / Config.ENEMY.flash, 0.0, 1.0) # 1 as it is struck, 0 as the flash ends
+	var q: float = SQUASH * s * cos((1.0 - s) * PI * 1.5) * (BOSS_SQUASH if e.T.get("boss", false) else 1.0)
+	var k := Vector2(1.0 + q, 1.0 - q)
+	var back: Vector2 = e.knock.normalized() * RECOIL * s if e.knock != Vector2.ZERO else Vector2.ZERO
+	var drawn := (size * k).round()
+	var at := foot + back - Vector2(anchor.x / size.x * drawn.x, anchor.y / size.y * drawn.y)
+	return Rect2(at.round(), drawn)
+
+
+## How big the flame is drawn, as Effects.flare runs from 1 (just fed) to 0: grown, a dip under its size, settled.
+static func flame_scale(flare: float) -> float:
+	return 1.0 + FLARE_GROW * flare * flare * cos((1.0 - flare) * PI * 1.5)
+
+
+## Whether the torch gutters on this step (LOW_GUTTER): only while it is low.
+static func guttering(w) -> bool:
+	return w.fuel > 0.0 and fuel_low(w) and _hash(w.steps / LOW_GUTTER[1], 31) % 100 < LOW_GUTTER[0]
 
 
 ## Whether an enemy is drawn mirrored: one that turns, heading left (or lined up that way to charge).
@@ -1254,7 +1400,11 @@ func _fliers(c: CanvasItem, w) -> void:
 		var look: Dictionary = k.look
 		if look.flies:
 			var tex: Texture2D = k.frames[_frame[i]][2 if e.flash > 0.0 else 0]
-			c.draw_texture(tex, (e.pos + _bob(w, i, look) - look.anchor).round(), _tint(e, _lit[i] == 1, warms))
+			var at: Vector2 = e.pos + _bob(w, i, look)
+			if e.flash > 0.0:
+				c.draw_texture_rect(tex, squashed(e, at, look.anchor, tex.get_size()), false, _tint(e, _lit[i] == 1, warms))
+			else:
+				c.draw_texture(tex, (at - look.anchor).round(), _tint(e, _lit[i] == 1, warms))
 
 
 ## How far a flier is lifted off its place on this step; nothing for what stands.
@@ -1337,6 +1487,10 @@ func _stage(k: float, from: float, to: float) -> float:
 ## How far the keeper leans into the blow: a pixel toward the facing while the swing strikes and holds.
 func _lean(w) -> Vector2:
 	var k := _swing_share(w)
+	var t: float = w.player.attack_t
+	var hard: bool = k >= 0.0 and t >= w.stat("attack_hit_at") and t < w.stat("attack_hit_at") + LUNGE_STEPS * Config.STEP
+	if hard and not w.player.dead: # the blow lands: the keeper's weight goes into it (the mage's cast too)
+		return (w.player.face * (LUNGE if _weapon(w) == "" else LUNGE_HARD)).round()
 	if _chopping(w) and k >= 0.0 and k < _blow(w): # rocking back under the raised axe
 		return (-w.player.face * LUNGE).round() if k >= _blow(w) * CHOP_RAISE * 0.5 else Vector2.ZERO
 	if _chopping(w) and k >= 0.0 and k < _hold(w):
@@ -1655,17 +1809,114 @@ func _kind(kind: String, tier: int = 1) -> Dictionary:
 	return k
 
 
+## The world's bogs, each painted at exactly its size (disc_image), made once for the bogs of the run.
+func _bogs(c: CanvasItem, w) -> void:
+	if w.bogs.is_empty():
+		return
+	var key := str(w.bogs)
+	if key != _bogs_for:
+		_bogs_for = key
+		_bog_textures = []
+		for b in w.bogs:
+			_bog_textures.append([ImageTexture.create_from_image(disc_image(b, look.get("bog", LOOKS.swamp.bog))),
+				ImageTexture.create_from_image(disc_image(b, BOG_RIM)), Vector2(disc_rect(b).position)])
+	for t in _bog_textures:
+		c.draw_texture(t[0], t[2])
+
+
+## The bogs' faint rims over the night (paint_overlay), so the mud can be seen coming in the dark.
+func _bog_rims(c: CanvasItem, w) -> void:
+	if w.bogs.is_empty() or _bogs_for != str(w.bogs):
+		return
+	for t in _bog_textures:
+		c.draw_texture(t[1], t[2] + shake, Color(1.0, 1.0, 1.0, BOG_RIM_ALPHA * (1.0 - daylight(w))))
+
+
+## Poison puddles, each at exactly its size, fading out in its last PUDDLE_FADE seconds.
+func _puddles(c: CanvasItem, w) -> void:
+	if w.puddles.is_empty():
+		if not _puddle_textures.is_empty():
+			_puddle_textures = {}
+		return
+	for pd in w.puddles:
+		var key := "%s/%s" % [pd.pos, pd.radius]
+		if not _puddle_textures.has(key):
+			_puddle_textures[key] = ImageTexture.create_from_image(disc_image(pd, PUDDLE))
+		c.draw_texture(_puddle_textures[key], Vector2(disc_rect(pd).position), Color(1.0, 1.0, 1.0, clampf(pd.life / PUDDLE_FADE, 0.0, 1.0)))
+
+
+## Bubbles rising off a poisoned keeper.
+func _poisoned(c: CanvasItem, w) -> void:
+	if w.player.poison_t <= 0.0 or w.player.dead:
+		return
+	for i in POISON_BUBBLES:
+		var k := float((w.steps + i * POISON_RISE / POISON_BUBBLES) % POISON_RISE) / POISON_RISE
+		var at: Vector2 = w.player.pos + Vector2((i - 1) * 3.0, -14.0 - 6.0 * k) + shake
+		c.draw_rect(Rect2(at.round(), Vector2.ONE), Color(Sprites.PALETTE[POISON_BUBBLE], 1.0 - k))
+
+
+## The swamp's drifting mist (FOG), none elsewhere.
+func _fog(c: CanvasItem, w) -> void:
+	if not w.R.has("light_mult"):
+		return
+	var t: float = w.steps * Config.STEP
+	var mist := Color(FOG.colour, FOG.alpha)
+	for puff in FOG.puffs:
+		var x: float = fposmod(puff[0] + t * puff[3], VIEW.x + puff[2]) - puff[2] / 2.0
+		var y: float = puff[1]
+		var middle: Array = FOG.layers[0]
+		c.draw_rect(Rect2(Vector2(x - puff[2] * middle[0] / 2.0, y - middle[1] / 2.0).round(), Vector2(puff[2] * middle[0], middle[1]).round()), mist)
+		var up: float = middle[1] / 2.0
+		for layer in FOG.layers.slice(1): # narrower bars above and below the widest
+			var wide: float = puff[2] * layer[0]
+			c.draw_rect(Rect2(Vector2(x - wide / 2.0, y - up - layer[1]).round(), Vector2(wide, layer[1]).round()), mist)
+			c.draw_rect(Rect2(Vector2(x - wide / 2.0, y + up).round(), Vector2(wide, layer[1]).round()), mist)
+			up += layer[1]
+
+
+## A round patch of the world (a bog's mud, a poison puddle: { pos, radius }) as a picture, and where its top-left
+## goes on the field: exactly the pixels whose middles are within radius of pos are painted, the same test the
+## simulation makes (World.in_bog, World.in_puddle), so what you see is what slows you. keys: the PALETTE keys it is
+## painted in: rim (its last pixel and a half), edge (edge_width pixels in from there), fill (the middle), with specks
+## of speck (that many in a hundred of the middle's pixels, by a hash of the pixel).
+static func disc_rect(patch: Dictionary) -> Rect2i:
+	var r: float = patch.radius
+	var from := Vector2i(floori(patch.pos.x - r), floori(patch.pos.y - r))
+	var to := Vector2i(ceili(patch.pos.x + r), ceili(patch.pos.y + r))
+	return Rect2i(from, to - from)
+
+
+static func disc_image(patch: Dictionary, keys: Dictionary) -> Image:
+	var box := disc_rect(patch)
+	var img := Image.create_empty(maxi(1, box.size.x), maxi(1, box.size.y), false, Image.FORMAT_RGBA8)
+	for y in box.size.y:
+		for x in box.size.x:
+			var at := Vector2(box.position.x + x, box.position.y + y) + Vector2(0.5, 0.5)
+			var d: float = at.distance_to(patch.pos)
+			if d >= patch.radius:
+				continue
+			var key: String = keys.fill
+			if d > patch.radius - 1.5:
+				key = keys.rim
+			elif d > patch.radius - 1.5 - keys.edge_width:
+				key = keys.edge
+			elif _hash(box.position.x + x, box.position.y + y) % 100 < keys.specks:
+				key = keys.speck
+			img.set_pixel(x, y, Sprites.PALETTE[key])
+	return img
+
+
 ## Where the clearing's top-left is on the field.
 static func clearing_at() -> Vector2:
 	return (T.pos + CLEARING_DROP - Vector2(CLEARING) / 2.0).round()
 
 
-## The ground's colour for each game pixel of the view, for src/art/ground.gdshader to draw its strokes in: GROUND,
-## with the clearing where paint() puts it.
-static func ground_map() -> Image:
+## The ground's colour for each game pixel of the view, for src/art/ground.gdshader to draw its strokes in: a look's
+## ground (LOOKS; the forest's is GROUND), with its clearing where paint() puts it.
+static func ground_map(id := "forest") -> Image:
 	var img := Image.create_empty(int(VIEW.x), int(VIEW.y), false, Image.FORMAT_RGBA8)
-	img.fill(GROUND)
-	img.blend_rect(_clearing_image(), Rect2i(Vector2i.ZERO, CLEARING), Vector2i(clearing_at()))
+	img.fill(LOOKS[id].ground)
+	img.blend_rect(_clearing_image(LOOKS[id].dirt), Rect2i(Vector2i.ZERO, CLEARING), Vector2i(clearing_at()))
 	return img
 
 
@@ -1676,7 +1927,7 @@ static func margin_strips() -> Array:
 
 
 ## Bare earth with a wobbly edge and a few specks, made from the dirt colours. The same picture every time.
-static func _clearing_image() -> Image:
+static func _clearing_image(dirt: Array = ["m", "N", "M"]) -> Image: # the forest's dirt (LOOKS) unless told
 	var img := Image.create_empty(CLEARING.x, CLEARING.y, false, Image.FORMAT_RGBA8)
 	var mid := Vector2(CLEARING) / 2.0
 	for y in CLEARING.y:
@@ -1687,13 +1938,13 @@ static func _clearing_image() -> Image:
 			if d.length() > edge:
 				continue
 			var speck := _hash(x, y) % 100
-			var colour := "M"
+			var colour: String = dirt[2]
 			if d.length() > edge - 0.1:
-				colour = "N"
+				colour = dirt[1]
 			elif speck < 5:
-				colour = "m"
+				colour = dirt[0]
 			elif speck < 9:
-				colour = "N"
+				colour = dirt[1]
 			img.set_pixel(x, y, Sprites.PALETTE[colour])
 	return img
 

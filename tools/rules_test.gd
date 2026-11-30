@@ -17,7 +17,10 @@ const Effects := preload("res://src/art/effects.gd")
 const Juice := preload("res://src/art/juice.gd")
 const SimRng := preload("res://src/sim/rng.gd")
 const Replay := preload("res://tools/replay_test.gd")
+const Balance := preload("res://tools/balance.gd")
+const Meta := preload("res://src/meta.gd")
 const Main := preload("res://src/main.gd")
+const Sfx := preload("res://src/audio/sfx.gd")
 
 const SWING := 10 # steps: long enough for a swing to land (PLAYER.attack_hit_at)
 const LIT := Vector2(30.0, 0.0) # from the torch: well inside its light
@@ -90,6 +93,23 @@ static func run() -> Array:
 	out.append_array(_early_tiers())
 	out.append_array(_fair())
 	out.append_array(_coming_arrow())
+	out.append_array(_journey())
+	out.append_array(_journey_bosses())
+	out.append_array(_bog())
+	out.append_array(_poison())
+	out.append_array(_fog())
+	out.append_array(_camp())
+	out.append_array(_shards())
+	out.append_array(_endless_clean())
+	out.append_array(_mastery())
+	out.append_array(_char_camp())
+	out.append_array(_hit_stop())
+	out.append_array(_hit_stop_budget())
+	out.append_array(_big_shakes())
+	out.append_array(_kicks())
+	out.append_array(_combo())
+	out.append_array(_deaths())
+	out.append_array(_new_sounds())
 	return out
 
 
@@ -1570,7 +1590,23 @@ static func _surge_totals() -> Array:
 static func _setup() -> Array:
 	var out := []
 	var named := {}
-	for row in Config.NIGHTS:
+	var tables: Array = [Config.NIGHTS]
+	for id in Config.REGIONS:
+		var reg: Dictionary = Config.REGIONS[id]
+		if reg.has("nights_table"):
+			tables.append(reg.nights_table)
+			_expect(out, "a region's own table has a row for each of its nights (%s)" % id, reg.nights_table.size(), reg.nights)
+		_expect(out, "a region's last night is a boss night (%s)" % id, reg.bosses.has(reg.nights), true)
+		_expect(out, "a region comes after a region (%s)" % id, reg.after == "" or Config.REGIONS.has(reg.after), true)
+		_expect(out, "a region's look is one the painter has (%s)" % id, Painter.LOOKS.has(reg.get("look", "forest")), true)
+		for n in reg.bosses:
+			_expect(out, "a region's boss night names its kinds or a turn of the run's order (%s %d)" % [id, n], reg.bosses[n].has("kinds") != reg.bosses[n].has("turn"), true)
+			for kind in reg.bosses[n].get("kinds", []):
+				_expect(out, "a region's boss is a boss (%s)" % kind, Config.ENEMY_TYPES.get(kind, {}).get("boss", false), true)
+		for kind in reg.get("summon", {}).values():
+			named[kind] = true
+			_expect(out, "a region's boss calls a real enemy kind (%s)" % kind, Config.ENEMY_TYPES.has(kind), true)
+	for row in tables.reduce(func(a, b): return a + b, []):
 		for kind in row.who:
 			named[kind] = true
 			_expect(out, "NIGHTS names a real enemy kind (%s)" % kind, Config.ENEMY_TYPES.has(kind), true)
@@ -2453,7 +2489,7 @@ static func _attack_fx() -> Array:
 ## the blow lands, and only then, the dent's ring is world.chop_radius() about world.chop_centre() and every crack lies
 ## inside the round; the dust Effects throws out on each landing (one ring, struck or not) ends at the round's edge
 ## about the same centre; and the axe's head, down flat, lies on that centre. A single blow never shakes the field;
-## a chop that kills three at once jolts it a pixel, and not again until Juice.CRUSH's apart frames have gone by.
+## a chop that kills three at once jolts it a pixel, and not again until Juice.SHAKE_APART's multi frames have gone by.
 static func _chop_fx() -> Array:
 	var out := []
 	var painter = Painter.new(1)
@@ -2509,7 +2545,7 @@ static func _chop_fx() -> Array:
 			out.append("a spin draws a chop's dent")
 	_expect(out, "the woodcutter's spin sweeps a smear round", swept > 0, true)
 	# Three slimes in the round, killed by one chop: a pixel's jolt, once; again at once: none; after apart frames: one.
-	var apart: int = Juice.CRUSH.woodcutter.apart
+	var apart: int = Juice.SHAKE_APART.multi
 	var juice = Juice.new(1)
 	var crushes := []
 	for wait in [0, 0, apart]:
@@ -2523,7 +2559,7 @@ static func _chop_fx() -> Array:
 		for i in SWING:
 			_play(w, 1, "attack" if i == 0 else "")
 			juice.step(w)
-			shook = shook or juice.shake_left == Juice.SHAKE.crush[1] # a new one: the last may still be running
+			shook = shook or juice.shake_left == Juice.SHAKE.multi[1] # a new one: the last may still be running
 			juice.frame()
 		crushes.append([w.enemies.filter(func(e): return not e.dead).size(), shook])
 	_expect(out, "three killed at once jolt the field; at once again not; after the wait again", crushes, [[0, true], [0, false], [0, true]])
@@ -4426,4 +4462,868 @@ static func _coming_arrow() -> Array:
 	_expect(out, "a top arrow between two panels stays at the edge", painter.coming_spot(w, free), free.clamp(Vector2.ZERO, Painter.VIEW))
 	var under := Vector2(panels[1].get_center().x, edge.position.y)
 	_expect(out, "a top arrow under the clock sits just below it, pointing up", [painter.coming_spot(w, under).y, painter.coming_arrow(w, under)[0].y < painter.coming_arrow(w, under)[1].y], [panels[1].end.y + Painter.COMING_CLEAR, true])
+	return out
+
+
+## A night of a journey (or endless: region "") under way on night n, with nothing coming but its bosses, the keeper
+## hard to kill and the torch full, so a scene can run to the night's end.
+static func _journey_night(region: String, n: int, meta := {}):
+	var w = World.new(1, "knight", region, meta)
+	w.night = n
+	w.offer = []
+	w.phase = "night"
+	w._plan_night() # its bosses (the run's boss order drawn on its first boss night), and its surges, taken back
+	w.surges_due = []
+	w.next_spawn = NEVER
+	w.next_wood = NEVER
+	w.next_berry = NEVER
+	w.player.hp = 1000
+	w.fuel = 1.0e6
+	return w
+
+
+## Steps a world with no input until its phase is no longer phase, at most steps times. Returns the steps taken.
+static func _until_not(w, phase: String, steps: int) -> int:
+	for i in steps:
+		if w.phase != phase:
+			return i
+		w.step(InputFrame.new())
+	return steps
+
+
+## A journey has its region's nights (Config.REGIONS' nights): dawn comes as usual until the last, which ends the run
+## as "clear" at its dawn with dawn's score, once its bosses are dead; while one is still to come or standing the
+## night goes on past its end. Endless has no last night, and nights past a region's table use its last row.
+static func _journey() -> Array:
+	var out := []
+	var L: float = Config.NIGHT.length
+	for id in Config.REGIONS:
+		var reg: Dictionary = Config.REGIONS[id]
+		var w = _journey_night(id, reg.nights - 1)
+		_expect(out, "%s: night %d is not the last" % [id, reg.nights - 1], w.last_night(), false)
+		w.bosses_due = []
+		w.time = L - Config.STEP * 0.5
+		w.step(InputFrame.new())
+		_expect(out, "%s: the night before the last ends in a dawn" % id, [w.night, w.phase], [reg.nights, "pick"])
+		_expect(out, "%s: night %d is the last" % [id, reg.nights], w.last_night(), true)
+		# the last night, its boss coming: the night does not end at its end, but when the boss falls
+		w = _journey_night(id, reg.nights)
+		_expect(out, "%s: its last night has its bosses" % id, w.boss_kinds(), _region_kinds(id, reg.nights))
+		w.bosses_due[0].at = NEVER
+		w.time = L - Config.STEP * 0.5
+		_until_not(w, "night", roundi(5.0 / Config.STEP))
+		_expect(out, "%s: past the last night's end with its boss still to come, the night goes on" % id, [w.phase, w.dawn_waits()], ["night", true])
+		w.bosses_due[0].at = w.time + Config.BOSS.warn
+		_until_not(w, "night", roundi(Config.BOSS.warn / Config.STEP) + 2)
+		var boss = w.enemies.filter(func(e): return e.T.get("boss", false))
+		_expect(out, "%s: the boss comes" % id, boss.size(), 1)
+		if boss.is_empty():
+			continue
+		_until_not(w, "night", roundi(3.0 / Config.STEP))
+		_expect(out, "%s: with the boss standing, still night" % id, [w.phase, w.dawn_waits()], ["night", true])
+		var score: int = w.score
+		boss[0].pos = Config.TORCH.pos + LIT # where blows reach a shade lord too
+		boss[0].move = ""
+		w._damage(boss[0], 10000, Config.TORCH.pos)
+		var told := _play(w, 1)
+		_expect(out, "%s: the boss falls and the journey is cleared at once, with dawn's score" % id, [w.phase, w.score - score - boss[0].T.score, told.has("dawn")], ["clear", Config.SCORE.dawn, true])
+		_expect(out, "%s: a cleared run stays cleared" % id, [_until_not(w, "clear", 30), w.phase], [30, "clear"])
+		w.step(_pressing("restart"))
+		_expect(out, "%s: R from a clear starts the journey again" % id, [w.phase, w.night, w.region], ["pick", 1, id])
+		# killed before the night is out: dawn ends it
+		w = _journey_night(id, reg.nights)
+		w.bosses_due = []
+		w.time = L - Config.STEP * 0.5
+		w.step(InputFrame.new())
+		_expect(out, "%s: the last night with its bosses dead ends at its dawn, cleared" % id, [w.phase, w.night, w.nights_kept()], ["clear", reg.nights, reg.nights])
+	var e = _journey_night("", 5)
+	e.bosses_due = []
+	e.time = L - Config.STEP * 0.5
+	e.step(InputFrame.new())
+	_expect(out, "endless: no night is the last, night 5 dawns into night 6", [e.last_night(), e.night, e.phase], [false, 6, "pick"])
+	# a journey has no night-goal win (main's Config.GOAL is endless's): its dawns never tell "won"
+	var g = _journey_night("forest", 3)
+	g.goal = 3
+	g.bosses_due = []
+	g.time = L - Config.STEP * 0.5
+	var heard := _play(g, 1)
+	_expect(out, "a journey's dawn at the goal's night is no win", [heard.has("dawn"), heard.has("won"), g.won], [true, false, false])
+	for id in Config.REGIONS:
+		var h = World.new(1, "knight", id)
+		_expect(out, "%s: the HUD counts toward its last night, not the win" % id, [Painter.goal_pips(h).size(), Ui.dusk_words(h).contains("여정 완료")], [Config.REGIONS[id].nights, true])
+	_expect(out, "endless: the HUD counts toward the win as before", Painter.goal_pips(World.new(1)).size(), Config.GOAL.night)
+	for id in Config.REGIONS: # what the map says of each region, its last night's boss among it
+		var said: Array = Ui.place_info(id, null, null)
+		_expect(out, "%s: the map names its last night's boss" % id, said[0].contains("마지막 밤에 ·"), false)
+	var eg = _journey_night("", 3)
+	eg.goal = 3
+	eg.bosses_due = []
+	eg.time = L - Config.STEP * 0.5
+	_expect(out, "endless wins at its goal as before", [_play(eg, 1).has("won"), eg.won], [true, true])
+	var s = _journey_night("swamp", 9)
+	_expect(out, "a night past a region's table uses its last row", s._night_row(), Config.REGIONS.swamp.nights_table[-1])
+	return out
+
+
+static func _pressing(action: String) -> InputFrame:
+	var f := InputFrame.new()
+	f.pressed[action] = true
+	return f
+
+
+## A region's bosses come on its own boss nights (Config.REGIONS' bosses) and nowhere else, as strong as its row
+## says; the swamp's slime king calls poison slimes; a boss's fall is counted for the shards, a decoy's is not.
+static func _journey_bosses() -> Array:
+	var out := []
+	for id in Config.REGIONS:
+		var reg: Dictionary = Config.REGIONS[id]
+		for n in range(1, reg.nights + 1):
+			var w = _journey_night(id, n)
+			var want: Array = _region_kinds(id, n)
+			_expect(out, "%s night %d brings bosses %s" % [id, n, want], w.boss_kinds(), want)
+			if want.is_empty():
+				_expect(out, "%s night %d spawns at its table's pace (before surges and omens)" % [id, n], w._gap_at(0.0), reg.get("nights_table", Config.NIGHTS)[n - 1].spawn[0])
+				continue
+			var boss = w._boss(want[0], Config.TORCH.pos + DARK)
+			_expect(out, "%s night %d's boss is as strong as its row" % [id, n], boss.full_hp, ceili(Config.ENEMY_TYPES[want[0]].hp * reg.bosses[n].strength))
+	var king = _journey_night("swamp", 6)._boss("slime_king", Config.TORCH.pos + DARK)
+	_expect(out, "the swamp's slime king calls poison slimes", king.summon_kind, "poison_slime")
+	var w = _journey_night("swamp", 6)
+	w.enemies.append(king)
+	king.summon_t = Config.STEP * 0.5
+	king.move_t = NEVER
+	w.step(InputFrame.new())
+	_expect(out, "it calls them onto the field", w.enemies.filter(func(e): return e.kind == "poison_slime").size(), king.summons)
+	var plain = _journey_night("", 3)._boss("slime_king", Config.TORCH.pos + DARK)
+	_expect(out, "the endless slime king calls slimes", plain.summon_kind, "slime")
+	w = _journey_night("forest", 3)
+	var lord = w._boss("shade_lord", Config.TORCH.pos + LIT)
+	var decoy = Enemy.new("shade_lord", Config.TORCH.pos + LIT)
+	decoy.decoy = true
+	decoy.lord = lord
+	w.enemies.append_array([lord, decoy])
+	w._damage(decoy, 1, Config.TORCH.pos)
+	_expect(out, "a decoy's fall is not a boss killed", w.bosses_killed, 0)
+	w._damage(lord, 10000, Config.TORCH.pos)
+	_expect(out, "a boss's fall is counted", w.bosses_killed, 1)
+	return out
+
+
+## The bosses a region's night brings: its row's kinds, or the run's boss order at its turn (World.boss_order;
+## Config.BOSS.kinds in order when no order has been drawn yet).
+static func _region_kinds(id: String, n: int) -> Array:
+	var B: Dictionary = Config.REGIONS[id].bosses.get(n, {})
+	if B.is_empty():
+		return []
+	return B.kinds if B.has("kinds") else [Config.BOSS.kinds[B.turn % Config.BOSS.kinds.size()]]
+
+
+## The swamp's mud (Config.REGIONS.swamp.bog): laid from the seed (the same seed, the same mud; another seed, other
+## mud), wholly on the field and clear of the torch; nowhere else has any. Inside a patch, right up to its edge, the
+## keeper walks slow times as fast and a walking enemy enemy_slow times; just outside, at full speed; what flies is
+## never slowed. The painter fills exactly the pixels whose middles are in the mud.
+static func _bog() -> Array:
+	var out := []
+	var B: Dictionary = Config.REGIONS.swamp.bog
+	var a = World.new(1, "knight", "swamp")
+	var b = World.new(1, "mage", "swamp")
+	var c = World.new(2, "knight", "swamp")
+	_expect(out, "the swamp has mud", a.bogs.size() > 0, true)
+	_expect(out, "the same seed lays the same mud, whoever keeps the torch", str(a.bogs), str(b.bogs))
+	_expect(out, "another seed lays other mud", str(a.bogs) != str(c.bogs), true)
+	_expect(out, "the forest and endless have none", [World.new(1, "knight", "forest").bogs, World.new(1).bogs], [[], []])
+	for w in [a, c]:
+		for g in w.bogs:
+			_expect(out, "a patch lies wholly on the field (%s)" % g, Config.FIELD.encloses(Rect2(g.pos - Vector2.ONE * g.radius, Vector2.ONE * g.radius * 2.0)), true)
+			_expect(out, "a patch is clear of the torch (%s)" % g, g.pos.distance_to(Config.TORCH.pos) - g.radius >= B.keep_away, true)
+			for o in w.bogs:
+				if o != g:
+					_expect(out, "patches lie apart (%s, %s)" % [g, o], g.pos.distance_to(o.pos) - g.radius - o.radius >= B.apart, true)
+	# what is painted is what slows
+	var wrong := 0
+	for g in a.bogs:
+		var box: Rect2i = Painter.disc_rect(g).grow(2)
+		var img: Image = Painter.disc_image(g, Painter.LOOKS.swamp.bog)
+		var at: Vector2i = Painter.disc_rect(g).position
+		for y in range(box.position.y, box.end.y):
+			for x in range(box.position.x, box.end.x):
+				var inside: bool = Vector2(x + 0.5, y + 0.5).distance_to(g.pos) < g.radius
+				var p := Vector2i(x, y) - at
+				var painted := p.x >= 0 and p.y >= 0 and p.x < img.get_width() and p.y < img.get_height() and img.get_pixel(p.x, p.y).a > 0.0
+				if inside != painted:
+					wrong += 1
+	_expect(out, "every pixel of mud painted is a pixel of mud, and no more", wrong, 0)
+	var rim_out := 0
+	var rim_on := 0
+	for g in a.bogs:
+		var rim: Image = Painter.disc_image(g, Painter.BOG_RIM)
+		var at: Vector2i = Painter.disc_rect(g).position
+		for y in rim.get_height():
+			for x in rim.get_width():
+				if rim.get_pixel(x, y).a > 0.0:
+					rim_on += 1
+					var d: float = Vector2(at.x + x + 0.5, at.y + y + 0.5).distance_to(g.pos)
+					if d >= g.radius or d < g.radius - 1.5:
+						rim_out += 1
+	_expect(out, "the rim seen in the dark is the mud's last pixel and a half, inside it", [rim_on > 0, rim_out], [true, 0])
+	# the keeper at the edge, inside and out
+	var g: Dictionary = a.bogs[0]
+	var out_dir := Vector2.ZERO
+	for i in 16:
+		var d := Vector2.from_angle(TAU * i / 16.0)
+		if not a.in_bog(g.pos + d * (g.radius + 0.5)) and Config.FIELD.has_point(g.pos + d * (g.radius + 0.5)):
+			out_dir = d
+			break
+	_expect(out, "a patch has an edge with dry ground beyond it", out_dir != Vector2.ZERO, true)
+	for side in [[-0.25, B.slow], [0.25, 1.0]]:
+		var w = World.new(1, "knight", "swamp")
+		w.picks = []
+		w.offer = []
+		w.phase = "night"
+		w.next_spawn = NEVER
+		w.player.pos = g.pos + out_dir * (g.radius + side[0])
+		_play(w, 1, "", "down")
+		var speed: float = Config.PLAYER.speed * (w.mod("lit_speed_mult", 1.0))
+		_expect(out, "the keeper %.2f px %s the mud's edge walks at %.1f" % [absf(side[0]), "inside" if side[0] < 0.0 else "outside", speed * side[1]], snappedf(w.player.vel.length(), 0.001), snappedf(speed * side[1], 0.001))
+		for kind in ["slime", "bat", "poison_slime"]:
+			var e = Enemy.new(kind, g.pos + out_dir * (g.radius + side[0]))
+			w.enemies = [e]
+			e.step(w)
+			var base: float = e.T.speed * (1.0 if w.in_light(e.pos) else e.T.get("dark_speed_mult", 1.0))
+			var want: float = base * (B.enemy_slow if side[0] < 0.0 and not e.T.get("flies", false) else 1.0)
+			_expect(out, "a %s %s the mud's edge moves at %.1f" % [kind, "inside" if side[0] < 0.0 else "outside", want], snappedf(e.vel.length(), 0.001), snappedf(want, 0.001))
+	return out
+
+
+## The poison slime (Config.ENEMY_TYPES.poison_slime, Config.POISON): it hunts the keeper; a hurt it gives poisons
+## them, and poisoned they walk slow times as fast for time seconds, then at full speed again; a plain hurt does
+## not poison. Where it dies it leaves a puddle of puddle_radius for puddle_life: standing in it poisons, it dries
+## up, and dawn clears it. A plain slime leaves none.
+static func _poison() -> Array:
+	var out := []
+	var P: Dictionary = Config.POISON
+	var w = _night(DARK)
+	_expect(out, "a poison slime hunts the keeper", Config.ENEMY_TYPES.poison_slime.target, "player")
+	var e = _add(w, "poison_slime", Vector2(Config.PLAYER.radius + e_radius("poison_slime") - 1.0, 0.0))
+	var hp: int = w.player.hp
+	w.step(InputFrame.new())
+	_expect(out, "it hurts and poisons the keeper it touches", [w.player.hp, w.player.poison_t], [hp - 1, P.time])
+	w.enemies.clear()
+	var hurt_steps := roundi(Config.PLAYER.hurt_time / Config.STEP) + 2
+	_play(w, hurt_steps, "", "down")
+	_expect(out, "poisoned, the keeper walks at %.1f" % (Config.PLAYER.speed * P.slow), snappedf(w.player.vel.length(), 0.001), snappedf(Config.PLAYER.speed * P.slow, 0.001))
+	_play(w, roundi(P.time / Config.STEP) - hurt_steps, "", "down")
+	_expect(out, "still poisoned just before it wears off", w.player.poison_t > 0.0, true)
+	_play(w, 2, "", "down")
+	_expect(out, "once it wears off, full speed again", [w.player.poison_t, snappedf(w.player.vel.length(), 0.001)], [0.0, Config.PLAYER.speed])
+	w = _night(DARK)
+	_add(w, "bat", Vector2(Config.PLAYER.radius + e_radius("bat") - 1.0, 0.0))
+	w.step(InputFrame.new())
+	_expect(out, "a bat's hurt does not poison", w.player.poison_t, 0.0)
+	# its puddle
+	w = _night(LIT)
+	w.player.invuln = NEVER
+	var slime = _add(w, "poison_slime", Vector2(60.0, 0.0))
+	var plain = _add(w, "slime", Vector2(-60.0, 0.0))
+	w._damage(plain, 100, w.player.pos)
+	_expect(out, "a plain slime leaves no puddle", w.puddles.size(), 0)
+	w._damage(slime, 100, w.player.pos)
+	_expect(out, "a poison slime leaves a puddle where it died", w.puddles.map(func(pd): return [pd.pos, pd.radius, pd.life]), [[slime.pos, P.puddle_radius, P.puddle_life]])
+	var pd: Dictionary = w.puddles[0]
+	for d in [[-0.25, true], [0.25, false]]:
+		var at: Vector2 = pd.pos + Vector2(0.0, pd.radius + d[0])
+		_expect(out, "%.2f px %s the puddle's edge is %s it" % [absf(d[0]), "inside" if d[1] else "outside", "in" if d[1] else "not in"], w.in_puddle(at), d[1])
+	w.player.pos = pd.pos
+	w.step(InputFrame.new())
+	_expect(out, "standing in the puddle poisons", w.player.poison_t, P.puddle_time)
+	w.player.pos = pd.pos + Vector2(0.0, pd.radius + 30.0)
+	_play(w, roundi(P.puddle_time / Config.STEP) + 1)
+	_expect(out, "out of it, the poison wears off after puddle_time", w.player.poison_t, 0.0)
+	_play(w, roundi(P.puddle_life / Config.STEP))
+	_expect(out, "the puddle dries up after puddle_life", w.puddles.size(), 0)
+	w.puddles.append({ "pos": w.player.pos, "radius": 5.0, "life": 99.0 })
+	w.player.poison_t = 1.0
+	w.time = Config.NIGHT.length
+	w.step(InputFrame.new())
+	_expect(out, "dawn clears puddles and poison", [w.puddles.size(), w.player.poison_t], [0, 0.0])
+	return out
+
+
+static func e_radius(kind: String) -> float:
+	return Config.ENEMY_TYPES[kind].radius
+
+
+## The swamp's fog: at any fuel its light is light_mult of the forest's (which is endless's); what the light does
+## (an enemy in it, the light bonus) follows the smaller light. main.gd sizes the torch's light from light_radius().
+static func _fog() -> Array:
+	var out := []
+	var k: float = Config.REGIONS.swamp.light_mult
+	_expect(out, "the swamp's fog is a mild one", k > 0.6 and k < 1.0, true)
+	for fuel in [10.0, 50.0, 100.0]:
+		var swamp = World.new(1, "knight", "swamp")
+		var forest = World.new(1, "knight", "forest")
+		var endless = World.new(1)
+		for w in [swamp, forest, endless]:
+			w.fuel = fuel
+		_expect(out, "at fuel %d the forest's light is endless's" % fuel, forest.light_radius(), endless.light_radius())
+		_expect(out, "at fuel %d the swamp's light is %.2f of the forest's" % [fuel, k], snappedf(swamp.light_radius(), 0.0001), snappedf(forest.light_radius() * k, 0.0001))
+		var edge: Vector2 = Config.TORCH.pos + Vector2(forest.light_radius() - 1.0, 0.0)
+		_expect(out, "at fuel %d just inside the forest's light is outside the swamp's" % fuel, [forest.in_light(edge), swamp.in_light(edge)], [true, false])
+	return out
+
+
+## The camp (Config.CAMP) on top of the character, level by level: vigor hearts, kindling's fuel at the start,
+## haul's quicker carry and longer reach for a log, reroll's draws again (each drawing the offer anew, none past the
+## last), head_start's upgrades taken before the first offer. No levels is the character as it is. The same levels
+## give the same run; a level from anywhere (a string, too high, below 0) is read within its range.
+static func _camp() -> Array:
+	var out := []
+	var plain = World.new(1)
+	_expect(out, "no camp levels: the character's own stats, fuel, no rerolls, nothing taken", [plain.stats == World.character_stats("knight"), plain.fuel, plain.rerolls, plain.picks], [true, Config.TORCH.start_fuel, Config.BUILD.rerolls, []])
+	for who in Config.CHARACTERS:
+		var base: Dictionary = World.character_stats(who)
+		for n in range(1, Config.CAMP.vigor.levels.size() + 1):
+			var w = World.new(1, who, "", { "vigor": n })
+			_expect(out, "%s vigor %d: %d hearts, full" % [who, n, base.hp + Config.CAMP.vigor.levels[n - 1].value], [w.max_hp(), w.player.hp], [base.hp + Config.CAMP.vigor.levels[n - 1].value, base.hp + Config.CAMP.vigor.levels[n - 1].value])
+		for n in range(1, Config.CAMP.haul.levels.size() + 1):
+			var w = World.new(1, who, "", { "haul": n })
+			var row: Dictionary = Config.CAMP.haul.levels[n - 1]
+			_expect(out, "%s haul %d: carries at %.1f, reaches %.1f for a log" % [who, n, base.carry_speed * row.value, base.grab + row.grab_bonus], [w.player.carry_speed(), w.stats.grab], [base.carry_speed * row.value, base.grab + row.grab_bonus])
+	for n in range(1, Config.CAMP.kindling.levels.size() + 1):
+		var w = World.new(1, "knight", "", { "kindling": n })
+		_expect(out, "kindling %d: the torch starts at %.1f" % [n, Config.TORCH.start_fuel * (1.0 + Config.CAMP.kindling.levels[n - 1].value)], w.fuel, Config.TORCH.start_fuel * (1.0 + Config.CAMP.kindling.levels[n - 1].value))
+	for n in range(1, Config.CAMP.head_start.levels.size() + 1):
+		var w = World.new(1, "knight", "", { "head_start": n })
+		var again = World.new(1, "knight", "", { "head_start": n })
+		_expect(out, "head start %d: one upgrade taken to level %d before the first offer, which is still made" % [n, n], [w.picks.size(), w.level(w.picks[0]) if not w.picks.is_empty() else 0, w.phase, w.offer.size()], [n, n, "pick", Config.NIGHT.offer_size])
+		_expect(out, "head start %d: the same upgrades on the same seed" % n, w.picks, again.picks)
+		_expect(out, "head start %d: only small upgrades" % n, w.picks.all(func(id): return Config.CAMP.head_start.from.has(id)), true)
+	# rerolls: the camp's add to the run's own (Config.BUILD.rerolls), through the same reroll
+	var base: int = Config.BUILD.rerolls
+	_expect(out, "no camp reroll: the run's own rerolls", plain.rerolls, base)
+	for n in range(1, Config.CAMP.reroll.levels.size() + 1):
+		var r = World.new(1, "knight", "", { "reroll": n })
+		_expect(out, "camp reroll %d: %d more draws again" % [n, Config.CAMP.reroll.levels[n - 1].value], r.rerolls, base + Config.CAMP.reroll.levels[n - 1].value)
+		var used := 0
+		for i in base + n + 2:
+			if r.can_reroll():
+				r.step(_pressing("reroll"))
+				used += 1
+		_expect(out, "camp reroll %d: every one of them can be used, as the run's own are" % n, [used, r.rerolls], [base + Config.CAMP.reroll.levels[n - 1].value, 0])
+	# the same profile, the same run
+	var full: Dictionary = Balance.max_meta()
+	var runs := []
+	for levels in [full, full, {}]:
+		var w = World.new(5, "knight", "forest", levels)
+		var bot = Bot.new(2)
+		for i in 60 * 90:
+			w.step(bot.frame(w))
+		runs.append(Replay.digest(w))
+	_expect(out, "the same camp levels give the same run", runs[0], runs[1])
+	_expect(out, "other camp levels give another run", runs[0] != runs[2], true)
+	for odd in [["2", 0], [99, Config.CAMP.vigor.levels.size()], [-3, 0], [1.0, 1], [null, 0]]:
+		_expect(out, "a camp level of %s reads as %d" % [odd[0], odd[1]], World.camp_level({ "vigor": odd[0] }, "vigor"), odd[1])
+	return out
+
+
+## The shards a run earns (Config.SHARDS, World.shards()): for each night kept (all of a cleared region's), for each
+## score_per points, for each boss killed, and a region's clear_shards for clearing it; nothing for a clear that is not.
+static func _shards() -> Array:
+	var out := []
+	var S: Dictionary = Config.SHARDS
+	var w = World.new(1)
+	w.night = 4
+	w.score = 1234
+	w.bosses_killed = 1
+	w.phase = "dead"
+	_expect(out, "an endless run that fell on night 4 with 1234 points and a boss", w.shards(), { "nights": 3 * S.night, "score": 1234 / S.score_per, "bosses": S.boss, "clear": 0, "mastery": 0, "total": 3 * S.night + 1234 / S.score_per + S.boss })
+	for id in Config.REGIONS:
+		var reg: Dictionary = Config.REGIONS[id]
+		var c = World.new(1, "knight", id)
+		c.night = reg.nights
+		c.score = 2000
+		c.bosses_killed = reg.bosses.size()
+		c.phase = "clear"
+		var want: int = reg.nights * S.night + 2000 / S.score_per + reg.bosses.size() * S.boss + reg.clear_shards
+		_expect(out, "clearing the %s earns %d" % [id, want], c.shards().total, want)
+		c.phase = "out"
+		_expect(out, "falling on the %s's last night earns no clear and one night fewer" % id, c.shards().total, want - reg.clear_shards - S.night)
+	_expect(out, "the swamp, harder, pays more for a clear than the forest", Config.REGIONS.swamp.clear_shards > Config.REGIONS.forest.clear_shards, true)
+	return out
+
+
+## Endless is as it was, whatever the camp holds: a run with no camp levels is step for step the run made without the
+## argument at all; the demo bot (and with it the replay and the balance tool, which make their worlds with none) never
+## gets the saved levels, and a person does (main.gd's run_levels, Meta.run_levels).
+static func _endless_clean() -> Array:
+	var out := []
+	var a = World.new(12)
+	var b = World.new(12, "knight", "", {})
+	var bot_a = Bot.new(1)
+	var bot_b = Bot.new(1)
+	var same := true
+	for i in 60 * 30:
+		a.step(bot_a.frame(a))
+		b.step(bot_b.frame(b))
+		if i % 60 == 0 and Replay.digest(a) != Replay.digest(b):
+			same = false
+	_expect(out, "endless with no camp levels is the run with no levels given", same, true)
+	var saved: Dictionary = Balance.max_meta()
+	_expect(out, "the demo bot plays with no camp levels", Main.run_levels(true, "", saved), {})
+	_expect(out, "the demo bot ignores --meta=max too", Main.run_levels(true, "max", saved), {})
+	_expect(out, "a person plays with what the camp bought", Main.run_levels(false, "", { "vigor": 1 }), { "vigor": 1 })
+	_expect(out, "--meta=max gives a person every level", Main.run_levels(false, "max", {}), saved)
+	_expect(out, "--meta=none gives a person none", Main.run_levels(false, "none", saved), {})
+	return out
+
+
+## Mastery (Config.MASTERY): level 0 is the region as it is, step for step; level n draws what comes out of the dark
+## over row n's tier shares (none of it before), spawns row n's spawn times as far apart, makes the night's bosses
+## boss_strength more per level as strong, and pays shards more per level on top of the rest. It is held within
+## 0 and most, and endless has none, whatever it is given. The same level, the same run.
+static func _mastery() -> Array:
+	var out := []
+	var M: Dictionary = Config.MASTERY
+	var plain = World.new(7, "knight", "swamp")
+	var zero = World.new(7, "knight", "swamp", {}, 0)
+	var bots := [Bot.new(1), Bot.new(1)]
+	var same := true
+	for i in 60 * 40:
+		plain.step(bots[0].frame(plain))
+		zero.step(bots[1].frame(zero))
+		if i % 60 == 0 and Replay.digest(plain) != Replay.digest(zero):
+			same = false
+	_expect(out, "mastery 0 is the region as it is", same, true)
+	_expect(out, "endless has no mastery, whatever it is given", World.new(1, "knight", "", {}, 2).mastery, 0)
+	_expect(out, "mastery is held to its most", World.new(1, "knight", "forest", {}, 9).mastery, M.most)
+	for n in range(0, M.most + 1):
+		var w = _journey_night("forest", 4, {})
+		w.mastery = n
+		var base = _journey_night("forest", 4, {})
+		_expect(out, "mastery %d: tier shares" % n, w.tier_shares(), M.levels[n - 1].tiers if n > 0 else [])
+		_expect(out, "mastery %d: spawn gap" % n, snappedf(w.spawn_gap(), 0.0001), snappedf(base.spawn_gap() * (M.levels[n - 1].spawn if n > 0 else 1.0), 0.0001))
+		var b = _journey_night("forest", 5, {})
+		b.mastery = n
+		var boss = b._boss("shade_lord", Config.TORCH.pos + DARK)
+		_expect(out, "mastery %d: the last night's boss" % n, boss.full_hp, ceili(Config.ENEMY_TYPES.shade_lord.hp * Config.REGIONS.forest.bosses[5].strength * (1.0 + M.boss_strength * n)))
+		b.phase = "clear"
+		b.score = 2000
+		b.bosses_killed = 2
+		var base_shards: int = 5 * Config.SHARDS.night + 20 + 2 * Config.SHARDS.boss + Config.REGIONS.forest.clear_shards
+		_expect(out, "mastery %d: shards" % n, [b.shards().mastery, b.shards().total], [roundi(base_shards * M.shards * n), base_shards + roundi(base_shards * M.shards * n)])
+	# with mastery, tiers above the first come out of the dark on the first night already
+	var t = _journey_night("forest", 1, {})
+	t.mastery = M.most
+	t.next_spawn = 0.0
+	var tiers := {}
+	for i in 200:
+		t.next_spawn = 0.0
+		t.time = 1.0
+		t._spawns()
+	for e in t.enemies:
+		tiers[e.tier] = true
+	_expect(out, "at the top mastery every tier comes on the first night", tiers.keys().size(), 3)
+	var runs := []
+	for k in 3:
+		var w = World.new(4, "knight", "swamp", {}, 2 if k < 2 else 1)
+		var bot = Bot.new(1)
+		for i in 60 * 60:
+			w.step(bot.frame(w))
+		runs.append(Replay.digest(w))
+	_expect(out, "the same mastery, the same run; another, another", [runs[0] == runs[1], runs[0] != runs[2]], [true, true])
+	return out
+
+
+## The characters' own camp items (Config.CAMP_CHARACTERS), each only for its character, through World.run_stats,
+## never touching the tables they start from. Knight: sweep spins every value-th swing (a taken spin upgrade's own
+## count wins), long_arm reaches further, ward turns aside the first hit each night (no heart lost, a "warded" event,
+## the time unhurt all the same; dawn gives it back). Woodcutter: wide_chop strikes a wider
+## round, ember_axe feeds the torch for each axe kill (and not for a thorn's); dry_wood makes its logs worth more. Mage: big_splash bursts wider, far_ember
+## flies further, first_pierce sends the night's first ember through every enemy in its way (the next stops as usual;
+## dawn gives it back).
+static func _char_camp() -> Array:
+	var out := []
+	var C: Dictionary = Config.CAMP_CHARACTERS
+	_expect(out, "a knight's item does nothing for the woodcutter", World.new(1, "woodcutter", "", { "knight": { "long_arm": 2, "ward": 1 } }).stats == World.character_stats("woodcutter"), true)
+	# knight: sweep
+	for n in [1, 2]:
+		var every: int = C.knight.sweep.levels[n - 1].value
+		var got := []
+		var w = _night(DARK, [], "knight")
+		w.stats = World.run_stats("knight", { "knight": { "sweep": n } })
+		w.player.P = w.stats
+		for i in every * 2:
+			w.step(_pressing("attack"))
+			got.append(w.player.spin)
+			_play(w, roundi(Config.PLAYER.attack_time / Config.STEP) + 2)
+		var want := []
+		for i in every * 2:
+			want.append((i + 1) % every == 0)
+		_expect(out, "sweep %d: every %dth swing goes round" % [n, every], got, want)
+	var both = _night(DARK, ["spin"], "knight")
+	both.stats = World.run_stats("knight", { "knight": { "sweep": 1 } })
+	both.player.P = both.stats
+	var spun := []
+	for i in 3:
+		both.step(_pressing("attack"))
+		spun.append(both.player.spin)
+		_play(both, roundi(Config.PLAYER.attack_time / Config.STEP) + 2)
+	_expect(out, "with the spin upgrade taken, its own count wins over the sweep", spun, [false, false, true])
+	for n in [1, 2]:
+		var w = World.new(1, "knight", "", { "knight": { "long_arm": n } })
+		_expect(out, "long arm %d: reach +%s" % [n, C.knight.long_arm.levels[n - 1].value], w.reach(), Config.PLAYER.reach + C.knight.long_arm.levels[n - 1].value)
+	# knight: ward
+	var g = _night(DARK, [], "knight")
+	g.stats = World.run_stats("knight", { "knight": { "ward": 1 } })
+	g.player.P = g.stats
+	g.player.wards = g.stats.ward
+	var hp: int = g.player.hp
+	_add(g, "bat", Vector2(Config.PLAYER.radius + e_radius("bat") - 1.0, 0.0))
+	var told := _play(g, 1)
+	_expect(out, "ward: the first hit costs no heart, says so, and leaves the keeper unhurtable a while", [g.player.hp, told.has("warded"), g.player.invuln > 0.0, g.player.wards], [hp, true, true, 0])
+	_play(g, roundi(g.player.invuln_for / Config.STEP) + 2)
+	_expect(out, "ward: the next hit hurts", g.player.hp, hp - 1)
+	g.enemies.clear()
+	g.time = Config.NIGHT.length
+	g.step(InputFrame.new())
+	_expect(out, "ward: dawn gives it back", g.player.wards, 1)
+	# woodcutter
+	for n in [1, 2]:
+		var w = World.new(1, "woodcutter", "", { "woodcutter": { "dry_wood": n, "wide_chop": n } })
+		_expect(out, "dry wood %d: each log %s more fuel" % [n, C.woodcutter.dry_wood.levels[n - 1].value], w.stats.log_bonus, Config.CHARACTERS.woodcutter.stats.log_bonus + C.woodcutter.dry_wood.levels[n - 1].value)
+		_expect(out, "wide chop %d: the round is %s wider" % [n, C.woodcutter.wide_chop.levels[n - 1].value], w.chop_radius(), Config.CHARACTERS.woodcutter.stats.chop.radius + C.woodcutter.wide_chop.levels[n - 1].value)
+	_expect(out, "wide chop leaves the character's own table as it was", Config.CHARACTERS.woodcutter.stats.chop.radius, 14.0)
+	var dry = _night(DARK, [], "woodcutter")
+	dry.stats = World.run_stats("woodcutter", { "woodcutter": { "dry_wood": 1 } })
+	dry.player.P = dry.stats
+	dry.fuel = 10.0
+	dry.player.pos = Config.TORCH.pos + Vector2(Config.TORCH.reach + 2.0, 0.0)
+	dry.player.take_log(dry.carry())
+	_play(dry, 1)
+	_expect(out, "dry wood: a log fed is worth its more", snappedf(dry.fuel - 10.0 + dry.burn_rate() * Config.STEP, 0.01), snappedf(Config.TORCH.log_fuel + Config.CHARACTERS.woodcutter.stats.log_bonus + C.woodcutter.dry_wood.levels[0].value, 0.01))
+	var k = _night(DARK, [], "woodcutter")
+	k.stats = World.run_stats("woodcutter", { "woodcutter": { "ember_axe": 1 } })
+	k.player.P = k.stats
+	k.fuel = 50.0
+	var foe = _add(k, "slime", Vector2(30.0, 0.0))
+	k._damage(foe, 100, k.player.pos, true)
+	_expect(out, "ember axe: an axe kill feeds the torch", k.fuel, 50.0 + C.woodcutter.ember_axe.levels[0].value)
+	var thorned = _add(k, "slime", Vector2(30.0, 0.0))
+	k._damage(thorned, 100, k.player.pos)
+	_expect(out, "ember axe: a kill not by the axe does not", k.fuel, 50.0 + C.woodcutter.ember_axe.levels[0].value)
+	k.fuel = k.max_fuel() - 0.5
+	k._damage(_add(k, "slime", Vector2(30.0, 0.0)), 100, k.player.pos, true)
+	_expect(out, "ember axe: never past a full torch", k.fuel, k.max_fuel())
+	# mage
+	for n in [1, 2]:
+		var w = World.new(1, "mage", "", { "mage": { "big_splash": n, "far_ember": n } })
+		_expect(out, "big splash %d" % n, w.stats.bolt.splash, Config.CHARACTERS.mage.stats.bolt.splash + C.mage.big_splash.levels[n - 1].value)
+		_expect(out, "far ember %d" % n, w.bolt_range(), Config.CHARACTERS.mage.stats.bolt.range + C.mage.far_ember.levels[n - 1].value)
+	_expect(out, "the mage's own table is left as it was", [Config.CHARACTERS.mage.stats.bolt.splash, Config.CHARACTERS.mage.stats.bolt.range], [16.0, 100.0])
+	var m = _night(DARK, [], "mage")
+	m.stats = World.run_stats("mage", { "mage": { "first_pierce": 1 } })
+	m.player.P = m.stats
+	m.first_shot = true
+	var row := []
+	for i in 3:
+		var e = _add(m, "big_slime", Vector2(24.0 + 32.0 * i, 0.0)) # further apart than a burst reaches
+		e.hp = 100
+		row.append(e)
+	m.step(_pressing("attack"))
+	_play(m, 60)
+	_expect(out, "first pierce: the night's first ember goes through all three", row.map(func(e): return e.hp < 100), [true, true, true])
+	for e in row:
+		e.hp = 100
+		e.pos = m.player.pos + Vector2(24.0 + 32.0 * row.find(e), 0.0)
+		e.knock = Vector2.ZERO
+	m.player.attack_t = -1.0
+	m.step(_pressing("attack"))
+	_play(m, 60)
+	_expect(out, "first pierce: the next ember stops at the first", row.map(func(e): return e.hp < 100), [true, false, false])
+	m.enemies.clear()
+	m.time = Config.NIGHT.length
+	m.step(InputFrame.new())
+	_expect(out, "first pierce: dawn gives it back", m.first_shot, true)
+	return out
+
+
+## Hit-stop and the slowed fall of a boss only move when a step comes, never what it is: the bot's run stepped through
+## main.gd's gate (Main.gated, with Juice.step after each step, as main.gd does) is the same run, digest for digest,
+## as the same run stepped straight on (the replay's way), though the gate held it many frames. A player's presses
+## made while the world was held each reach the next step, none lost and none twice.
+static func _hit_stop() -> Array:
+	var out := []
+	var steps := 60 * 100
+	var straight = World.new(Replay.ReplayScript.SEED)
+	var bot_a = Bot.new(1)
+	var marks_a := []
+	for s in steps:
+		straight.step(bot_a.frame(straight))
+		if (s + 1) % 60 == 0:
+			marks_a.append(Replay.digest(straight))
+	var gated = World.new(Replay.ReplayScript.SEED)
+	var bot_b = Bot.new(1)
+	var juice = Juice.new(1)
+	juice.seen(gated)
+	var marks_b := []
+	var held := 0
+	var frames := 0
+	while gated.steps < steps and frames < steps * 3:
+		frames += 1
+		if Main.gated(juice, InputFrame.new()) == null:
+			held += 1
+			continue
+		gated.step(bot_b.frame(gated))
+		juice.step(gated)
+		if gated.steps % 60 == 0:
+			marks_b.append(Replay.digest(gated))
+	_expect(out, "the gate held the bot's run for a while (or this scene shows nothing)", held > 20, true)
+	_expect(out, "the bot's run through the gate is the run stepped straight on, digest for digest", marks_b, marks_a)
+	_expect(out, "every frame either stepped once or held", frames, steps + held)
+	# A player pressing attack every seventh frame, swinging into a crowd of slimes that the blows hold for.
+	var w = _night(DARK)
+	w.player.invuln = NEVER
+	var j2 = Juice.new(1)
+	j2.seen(w)
+	var made := 0
+	var reached := 0
+	var made_held := 0
+	for frame in 600:
+		if frame % 40 == 0:
+			for k in 3:
+				_planted(w, "slime", NEAR + Vector2(0.0, (k - 1) * 5.0))
+		var f := InputFrame.new()
+		if frame % 7 == 0 and frame < 590:
+			f.pressed["attack"] = true
+			made += 1
+		var go = Main.gated(j2, f)
+		if go == null:
+			made_held += 1 if f.pressed.has("attack") else 0
+			continue
+		reached += 1 if go.pressed.has("attack") else 0
+		w.step(go)
+		j2.step(w)
+	_expect(out, "some presses were made while the blows held the world (or this scene shows nothing)", made_held > 0, true)
+	_expect(out, "each press reached exactly one step, held or not", reached, made)
+	return out
+
+
+## The holds of blows and kills draw on Juice.BUDGET: the woodcutter chopping into a crowd that never ends holds the
+## game, but never more than the budget's most and its refill in any second, and on the long run at most the refill.
+static func _hit_stop_budget() -> Array:
+	var out := []
+	var w = _night(DARK, [], "woodcutter")
+	w.player.invuln = NEVER
+	var juice = Juice.new(1)
+	juice.seen(w)
+	var held := []
+	for frame in 1200:
+		if w.enemies.filter(func(e): return not e.dead).size() < 4:
+			for k in 3:
+				_planted(w, "slime", Vector2(w.chop_ahead(), (k - 1) * 4.0))
+		var f := InputFrame.new()
+		f.held["attack"] = true
+		f.pressed["attack"] = true
+		var go = Main.gated(juice, f)
+		held.append(1 if go == null else 0)
+		if go != null:
+			w.step(go)
+			juice.step(w)
+	var most := 0
+	for i in held.size() - 60:
+		most = maxi(most, held.slice(i, i + 60).reduce(func(a, b): return a + b, 0))
+	var all: int = held.reduce(func(a, b): return a + b, 0)
+	_expect(out, "chopping a crowd holds the game (or this scene shows nothing)", all > 0, true)
+	_expect(out, "never more than the budget's most and refill in any 60 frames (%d)" % most, most <= int(Juice.BUDGET.most + Juice.BUDGET.refill), true)
+	_expect(out, "on the long run no more than the refill a second (%d in %d frames)" % [all, held.size()], all <= int(Juice.BUDGET.most + Juice.BUDGET.refill * held.size() / 60.0), true)
+	return out
+
+
+## Juice after one step of a world that told these events (the keeper's swing under way or not).
+static func _told(w, juice, events: Array) -> void:
+	w.events = events
+	juice.step(w)
+
+
+## The field shakes for the big events only: the slime king landing, a boss killed, three or more killed at once by
+## the keeper's own attack. A blow, a kill, a hurt, a boss's arrival, a feeding never shake it. Each kind waits
+## Juice.SHAKE_APART frames before it shakes again.
+static func _big_shakes() -> Array:
+	var out := []
+	var quiet := [
+		[{ "kind": "hit", "enemy": "slime", "pos": Vector2.ZERO, "dir": Vector2.RIGHT, "tier": 1 }],
+		[{ "kind": "kill", "enemy": "slime", "pos": Vector2.ZERO, "dir": Vector2.RIGHT, "tier": 1 }],
+		[{ "kind": "kill", "enemy": "bat", "pos": Vector2.ZERO, "dir": Vector2.RIGHT, "tier": 1 }, { "kind": "kill", "enemy": "bat", "pos": Vector2.ZERO, "dir": Vector2.RIGHT, "tier": 1 }],
+		[{ "kind": "boss", "enemy": "slime_king", "pos": Vector2.ZERO }],
+		[{ "kind": "fed", "pos": Vector2.ZERO }],
+		[{ "kind": "burst", "pos": Vector2.ZERO, "radius": 10.0 }],
+	]
+	for events in quiet:
+		var w = _night(DARK)
+		var juice = Juice.new(1)
+		juice.seen(w)
+		_told(w, juice, events)
+		_expect(out, "%s does not shake the field" % [events.map(func(e): return e.kind)], juice.shake_left, 0)
+	var hurt = _night(DARK)
+	var ouch = Juice.new(1)
+	ouch.seen(hurt)
+	hurt.player.hp -= 1
+	_told(hurt, ouch, [])
+	_expect(out, "a hurt does not shake the field, it flashes the edge red", [ouch.shake_left, ouch.hurt_flash > 0], [0, true])
+	var kill := { "kind": "kill", "enemy": "slime", "pos": Vector2.ZERO, "dir": Vector2.RIGHT, "tier": 1 }
+	var big := {
+		"landed": [{ "kind": "landed", "enemy": "slime_king", "pos": Vector2.ZERO, "shock": 30.0 }],
+		"boss_kill": [{ "kind": "kill", "enemy": "slime_king", "pos": Vector2.ZERO, "dir": Vector2.RIGHT, "tier": 1 }],
+		"multi": [{ "kind": "burst", "pos": Vector2.ZERO, "radius": 10.0 }, kill, kill, kill],
+	}
+	for kind in big:
+		var w = _night(DARK)
+		var juice = Juice.new(1)
+		juice.seen(w)
+		var starts := []
+		for frame in Juice.SHAKE_APART[kind] * 2 + 2:
+			if frame == 0 or frame == 1 or frame == Juice.SHAKE_APART[kind] - 1 or frame == Juice.SHAKE_APART[kind] + 1:
+				var before: int = juice.shake_left
+				_told(w, juice, big[kind])
+				starts.append(juice.shake_left == Juice.SHAKE[kind][1] and before != juice.shake_left)
+			juice.frame()
+		_expect(out, "%s shakes the field, not again within Juice.SHAKE_APART, and again after it" % kind, starts, [true, false, false, true])
+	var two = _night(DARK)
+	var j2 = Juice.new(1)
+	j2.seen(two)
+	_told(two, j2, [{ "kind": "burst", "pos": Vector2.ZERO, "radius": 10.0 }, kill, kill])
+	_expect(out, "two killed at once by an ember do not shake the field", j2.shake_left, 0)
+	return out
+
+
+## The kick: the knight's blade striking and the mage's cast jolt the view a pixel toward the blow for a few frames;
+## the woodcutter's chop never does (nor shakes it).
+static func _kicks() -> Array:
+	var out := []
+	for who in ["knight", "woodcutter", "mage"]:
+		var w = _night(DARK, [], who)
+		var juice = Juice.new(1)
+		juice.seen(w)
+		var kicks := []
+		for i in 40:
+			_play(w, 1, "attack" if i == 0 else "")
+			juice.step(w)
+			juice.frame()
+			if juice.offset != Vector2.ZERO:
+				kicks.append(juice.offset)
+		var want: Array = [] if who == "woodcutter" else [Vector2.RIGHT, Vector2.RIGHT, Vector2.RIGHT]
+		_expect(out, "the %s's blow kicks the view %s" % [who, "never" if want.is_empty() else "a pixel toward it for a few frames"], kicks, want)
+	return out
+
+
+## The run of kills: each kill within Juice.COMBO_STEPS steps of the last carries it on, and the kill sounds rise
+## Juice.COMBO_PITCH a kill, to at most COMBO_PITCH_MOST steps up; past the window it is over (0). The word for it
+## grows and does not shrink as the run gets longer.
+static func _combo() -> Array:
+	var out := []
+	var w = _night(DARK)
+	var juice = Juice.new(1)
+	juice.seen(w)
+	var kill := { "kind": "kill", "enemy": "bat", "pos": Vector2.ZERO, "dir": Vector2.RIGHT, "tier": 1 }
+	var counts := []
+	var pitches := []
+	for n in 12:
+		_told(w, juice, [kill])
+		counts.append(juice.combo)
+		pitches.append(snappedf(juice.pitches.get("kill", 1.0), 0.001))
+		for i in Juice.COMBO_STEPS - 1:
+			_told(w, juice, [])
+	_expect(out, "kills each within the window count on", counts, range(1, 13))
+	var want := []
+	for n in 12:
+		want.append(snappedf(1.0 + Juice.COMBO_PITCH * mini(n, Juice.COMBO_PITCH_MOST), 0.001))
+	_expect(out, "each kill of the run sounds higher, up to the cap", pitches, want)
+	_told(w, juice, [])
+	_expect(out, "the last step of the window still holds the run", juice.combo, 12)
+	_told(w, juice, [])
+	_expect(out, "one step past the window the run is over", juice.combo, 0)
+	_told(w, juice, [kill])
+	_expect(out, "and the next kill starts a new one at its own pitch", [juice.combo, juice.pitches.get("kill", 1.0)], [1, 1.0])
+	_told(w, juice, [kill, kill])
+	_expect(out, "two kills on one step count two", juice.combo, 3)
+	var sizes := []
+	for n in range(Juice.COMBO_SHOWN, 30):
+		sizes.append(Ui.combo_look(n)[0])
+	var sorted := sizes.duplicate()
+	sorted.sort()
+	_expect(out, "the combo's word never gets smaller as the run grows", sizes, sorted)
+	_expect(out, "and a long run is drawn bigger than a short one", sizes[-1] > sizes[0], true)
+	return out
+
+
+## Each kill bursts the way its kind dies (Looks' death): a slime's goo stains the ground as it lands, a shade's
+## smoke curls up in wisps, a bat's chunks hop off the ground; each pops a white ring; a boss bursts with a ring of
+## debris. The stains stay within Effects.MAX_STAINS, and a crowd killed at once bursts its kind's way only
+## Effects.DEATHS_A_STEP times.
+static func _deaths() -> Array:
+	var out := []
+	var w = _night(DARK)
+	for kind in ["slime", "shade", "bat", "slime_king"]:
+		var fx = Effects.new(1)
+		w.events = [{ "kind": "kill", "enemy": kind, "pos": Vector2(200.0, 100.0), "dir": Vector2.RIGHT, "tier": 1 }]
+		fx.step(w)
+		var rings: Array = fx.rings.map(func(r): return r.kind)
+		var hops: bool = fx.bits.any(func(b): return b.floor != INF)
+		var rising: bool = fx.bits.any(func(b): return b.fade and b.fall < 0.0)
+		w.events = []
+		var stained := false
+		for i in 60:
+			fx.step(w)
+			stained = stained or not fx.stains.is_empty()
+		var death: String = Looks.enemy(kind).death
+		_expect(out, "a %s pops a white ring" % kind, rings.has("pop"), true)
+		_expect(out, "a %s's goo stains the ground: %s" % [kind, death == "goo"], stained, death == "goo")
+		_expect(out, "a %s's smoke rises in wisps: %s" % [kind, death == "smoke"], [rising, rings.has("wisp")], [death == "smoke", death == "smoke"])
+		_expect(out, "a %s's chunks hop: %s" % [kind, death == "chunks"], hops, death == "chunks")
+		_expect(out, "a %s bursts with a ring of debris: %s" % [kind, kind == "slime_king"], rings.has("debris"), kind == "slime_king")
+	var many = Effects.new(1)
+	for i in 40:
+		w.events = [{ "kind": "kill", "enemy": "big_slime", "pos": Vector2(200.0, 100.0), "dir": Vector2.RIGHT, "tier": 1 }]
+		many.step(w)
+	w.events = []
+	for i in 30:
+		many.step(w)
+	_expect(out, "the stains stay within MAX_STAINS (%d)" % many.stains.size(), many.stains.size() <= Effects.MAX_STAINS, true)
+	var crowd = Effects.new(1)
+	var kill := { "kind": "kill", "enemy": "slime", "pos": Vector2(200.0, 100.0), "dir": Vector2.RIGHT, "tier": 1 }
+	w.events = []
+	for i in 20:
+		w.events.append(kill)
+	crowd.step(w)
+	_expect(out, "twenty killed in one step: only the first DEATHS_A_STEP burst their kind's way", crowd.rings.filter(func(r): return r.kind == "pop").size(), Effects.DEATHS_A_STEP)
+	return out
+
+
+## The sounds the journey's merge left waiting: the swamp has its own bed and the forest and the endless night the
+## night's; the journey's end plays its fanfare once; the keeper being poisoned and a poison puddle appearing are heard.
+static func _new_sounds() -> Array:
+	var out := []
+	_expect(out, "each place's bed", [Sfx.bed("swamp"), Sfx.bed("forest"), Sfx.bed("")], ["swamp", "night", "night"])
+	_expect(out, "every bed is a loop the game has", Sfx.BEDS.values().all(func(b): return Sfx.LOOPS.has(b)), true)
+	var w = _night(DARK)
+	var juice = Juice.new(1)
+	juice.seen(w)
+	w.player.poison_t = 1.0
+	_told(w, juice, [])
+	_expect(out, "poisoned: the poison sound", juice.sounds, ["poison"])
+	_told(w, juice, [])
+	_expect(out, "and not again while it lasts", juice.sounds, [])
+	w.puddles.append({ "pos": Vector2.ZERO, "radius": 8.0, "life": 3.0 })
+	_told(w, juice, [])
+	_expect(out, "a new puddle: the puddle sound", juice.sounds, ["puddle"])
+	w.phase = "clear"
+	_told(w, juice, [])
+	_told(w, juice, [])
+	_expect(out, "the journey's end: its fanfare, once", juice.sounds, [])
+	var end = _night(DARK)
+	var ear = Juice.new(1)
+	ear.seen(end)
+	end.phase = "clear"
+	_told(end, ear, [])
+	_expect(out, "the step that ends the journey plays its fanfare and not the game over", [ear.sounds.has("journey"), ear.sounds.has("over")], [true, false])
 	return out

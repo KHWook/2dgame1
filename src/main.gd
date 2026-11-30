@@ -20,6 +20,9 @@ const Guide := preload("res://src/guide.gd")
 const Looks := preload("res://src/art/looks.gd")
 const Picker := preload("res://src/picker.gd")
 const GroundShader := preload("res://src/art/ground.gdshader")
+const Meta := preload("res://src/meta.gd")
+const Journey := preload("res://src/journey.gd")
+const Camp := preload("res://src/camp.gd")
 
 const KEYS := {
 	KEY_LEFT: "left", KEY_A: "left", KEY_RIGHT: "right", KEY_D: "right",
@@ -33,6 +36,7 @@ const PAUSE_KEYS := [KEY_P, KEY_ESCAPE]
 const HELP_KEY := KEY_H # brings the first screen back
 const MUSIC_KEY := KEY_M # the music on or off; the effects stay
 const SFX_DB := -12.0 # how loud the sound effects play: over the music (MUSIC_DB)
+const AMBIENCE_DB := -14.0 # the night's bed (Sfx.LOOPS), under everything: its file already sits low (docs/DECISIONS.md)
 const MUSIC_DB := -19.0 # the loops, under the effects: a warning is never the quieter of the two (tools/goals_test.gd)
 const STING_DB := -14.0 # the dawn's and the win's stings
 const MUSIC_WORK_USEC := 3000 # the most of a frame spent making the music's samples, until they are all made
@@ -62,7 +66,7 @@ var seed_value := 1
 var seed_fixed := false
 var torch_lights: Array = [] # one PointLight2D per ring of tongues (Painter.LIGHT_RINGS), turning against each other
 var juice # src/art/juice.gd: hit-stop, shake, and which sounds the last step made
-var sfx := {} # sound name -> its AudioStreamPlayer
+var sfx := {} # sound name -> its AudioStreamPlayer (Sfx.SOUNDS and Sfx.LOOPS)
 var music = Music.new() # src/audio/music.gd: how much of each loop sounds now
 var music_players := {} # loop or sting name -> its AudioStreamPlayer; none in a run without a screen
 var music_makers: Array = [] # the samples still to make, the next one first (Music.Maker)
@@ -72,6 +76,13 @@ var paused := false
 var intro := false # the first screen is up (src/ui.gd, src/guide.gd): the world waits until its start button
 var choosing := false # the choosing screen is up (src/chooser.gd): the world waits until a character is taken
 var chosen_by_flag := false # --char=ID picked the character: the choosing screen is skipped, as for the bot
+var mapping := false # the journey's map is up (src/journey.gd): the world waits until a place is taken
+var camping := false # the camp is up (src/camp.gd), opened from the map
+var meta # src/meta.gd: the ember shards, the camp's levels and the journey's progress on disk
+var region := "" # where the runs go: a region of Config.REGIONS, or "" for endless
+var region_by_flag := false # --region=ID (or --region=endless) picked it, or --char=ID did (endless): the map is skipped
+var meta_flag := "" # --meta=max or --meta=none: a person's runs start with every camp level, or none, whatever is saved
+var mastery_flag := -1 # --mastery=N: the journey is played at that mastery level (dev and bot runs); -1: the chosen one
 var start_night := 0 # --night=N: each run (whoever keeps the torch) starts at the dusk of night N
 var start_slot := 1
 var player_light: PointLight2D
@@ -109,6 +120,13 @@ func _ready() -> void:
 			character = a.substr(7)
 		if a.begins_with("--goal="):
 			goal_flag = int(a.substr(7))
+		if a.begins_with("--region="): # where the run goes, without the map: a region id, or endless
+			region = a.substr(9)
+			region_by_flag = true
+		if a.begins_with("--meta="):
+			meta_flag = a.substr(7)
+		if a.begins_with("--mastery="):
+			mastery_flag = int(a.substr(10))
 	perf = OS.get_cmdline_user_args().has("--perf")
 	if OS.get_cmdline_user_args().has("--bot"):
 		bot = Bot.new(slot)
@@ -120,15 +138,24 @@ func _ready() -> void:
 	ui = Ui.new() # its screens' states are there from here (the chooser's long night); its nodes are built by setup, below
 	records.saves = keeps(bot != null, DisplayServer.get_name() == "headless", staged(Array(OS.get_cmdline_user_args())))
 	records.settle()
+	meta = Meta.new()
+	meta.saves = records.saves # the same runs that may not write the records may not earn shards either
+	if region == Journey.ENDLESS:
+		region = ""
+	if region != "" and not Config.REGIONS.has(region):
+		push_warning("--region=%s is not a region (%s, or endless): the run is endless" % [region, ", ".join(Config.REGIONS.keys())])
+		region = ""
 	if character != "" and not Config.CHARACTERS.has(character):
 		push_warning("--char=%s is not a character (%s): the knight keeps the torch" % [character, ", ".join(Config.CHARACTERS.keys())])
 		character = "knight"
 	chosen_by_flag = character != ""
+	region_by_flag = region_by_flag or chosen_by_flag # --char=ID alone plays endless, as it always has: no map either
 	seed_value = _next_seed()
-	world = World.new(seed_value, character if chosen_by_flag else records.last_character())
+	world = World.new(seed_value, character if chosen_by_flag else records.last_character(), region, _levels(), _mastery(region))
 	if goal_flag > 0:
 		world.goal = goal_flag
 	painter = Painter.new(seed_value)
+	painter.set_look(world)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--night="):
 			start_night = int(a.substr(8))
@@ -139,11 +166,12 @@ func _ready() -> void:
 	for i in skip if bot != null else 0: # --bot --skip=N: the bot plays N steps before the first frame, to look at a late night
 		world.step(bot.frame(world))
 	juice = Juice.new(seed_value)
-	juice.seen(world)
-	for name in Sfx.SOUNDS:
+	juice.seen(world, Painter.fuel_low(world))
+	for name in Sfx.SOUNDS.keys() + Sfx.LOOPS:
 		var player := AudioStreamPlayer.new()
 		player.stream = Sfx.make(name)
-		player.volume_db = SFX_DB
+		player.volume_db = AMBIENCE_DB if Sfx.LOOPS.has(name) else SFX_DB
+		player.max_polyphony = 1 if Sfx.LOOPS.has(name) else Sfx.SOUNDS[name].voices
 		add_child(player)
 		sfx[name] = player
 	if makes_music(DisplayServer.get_name() == "headless"):
@@ -182,6 +210,8 @@ func _ready() -> void:
 		perf_paint_us += Time.get_ticks_usec() - t0)
 	add_child(ui)
 	ui.setup(painter, records, overlay, bot.pick if bot != null else 0, world)
+	ui.meta = meta
+	ui.maps_back = maps_back()
 	ui.coach.on = bot == null and not records.guide_read() # the first night is coached until the guide has been read once
 	_set_intro(bot == null) # the demo bot starts at once
 	ui.chosen.connect(func(slot: int): pending["pick_%d" % (slot + 1)] = true)
@@ -192,10 +222,112 @@ func _ready() -> void:
 	touch = Touch.new()
 	touch_layer.add_child(touch)
 	touch.pause_pressed.connect(_toggle_pause)
-	touch.help_pressed.connect(func(): _set_intro(true)) # the H key's touch: over the pause screen too, as H is
-	touch.music_pressed.connect(func(): records.set_music(not records.music))
+	touch.help_pressed.connect(func(): # the H key's touch: over the pause screen too, as H is
+		_sound("click")
+		_set_intro(true))
+	touch.music_pressed.connect(func():
+		_sound("click")
+		records.set_music(not records.music))
 	get_tree().root.size_changed.connect(_fit)
 	_fit()
+
+
+## The camp's levels a run starts with (Config.CAMP id -> level, a character's own under its id): none for the demo
+## bot, and so for every run it plays (src/meta.gd; the replay and the balance tool make their worlds with none
+## too); for a person, what the camp bought, or with --meta=max every level and with --meta=none none.
+static func run_levels(bot_playing: bool, flag: String, saved: Dictionary) -> Dictionary:
+	if bot_playing:
+		return {}
+	if flag == "max":
+		return World.max_camp()
+	return {} if flag == "none" else Meta.run_levels(false, saved)
+
+
+func _levels() -> Dictionary:
+	return run_levels(bot != null, meta_flag, meta.all_levels())
+
+
+## The mastery level a run of a region is played at: --mastery=N, else none for the bot, else the one chosen.
+func _mastery(id: String) -> int:
+	if mastery_flag >= 0:
+		return mastery_flag
+	return 0 if bot != null or id == "" else meta.mastery(id)
+
+
+## The journey's map: open on where the last run went, the regions not open yet locked, each region's mastery.
+func _set_mapping(on: bool) -> void:
+	mapping = on
+	ui.mapping = on
+	if on:
+		var closed := {}
+		var chosen := {}
+		var most := {}
+		for id in Config.REGIONS:
+			if not meta.unlocked(id):
+				closed[id] = true
+			chosen[id] = meta.mastery(id)
+			most[id] = meta.mastery_most(id)
+		ui.journey.show(region if region != "" else (Journey.ENDLESS if world.steps > 0 else Config.REGIONS.keys()[0]), closed, chosen, most)
+
+
+func _set_camping(on: bool) -> void:
+	camping = on
+	ui.camping = on
+	if on:
+		ui.camp.show(Camp.SHARED)
+
+
+## A place taken on the map: the camp opens, or the next run goes there (from the camp's levels and the mastery as
+## they are now) and the choosing screen opens for it, unless --char=ID already said who keeps the torch.
+func _take_place(id: String) -> void:
+	_set_mapping(false)
+	if id == Journey.CAMP:
+		_set_camping(true)
+		return
+	region = "" if id == Journey.ENDLESS else id
+	if region != "":
+		meta.choose_mastery(region, ui.journey.mastery.get(region, 0))
+	world.set_run(region, _levels(), _mastery(region))
+	_relook()
+	if unasked(bot != null, chosen_by_flag):
+		_take_character(world.character)
+	else:
+		_set_choosing(true)
+
+
+## Where a person's first run begins, once the guide is closed: the map, or with --region=ID the choosing screen.
+## A run after it begins at the choosing screen as before (_again), which can go back to the map (maps_back).
+func _new_run() -> void:
+	if not region_by_flag:
+		_set_mapping(true)
+	else:
+		_set_choosing(true)
+
+
+## Whether the choosing screen offers the way back to the journey's map: not when --region=ID or --char=ID chose.
+func maps_back() -> bool:
+	return not region_by_flag
+
+
+## The choosing screen gives way to the map (Esc, or its "지도" button: Journey.TO_MAP).
+func _back_to_map() -> void:
+	_set_choosing(false)
+	_set_mapping(true)
+
+
+## A camp item bought from the camp's screen: refused for a character not open yet (its items show locked).
+func _buy(key: String) -> void:
+	if "/" in key and not records.is_open(key.get_slice("/", 0)):
+		ui.bought(key, false, true)
+		return
+	ui.bought(key, meta.buy(key))
+
+
+## The ground for where the run is (a region's look, src/art/painter.gd), on the paper too.
+func _relook() -> void:
+	painter.set_look(world)
+	if ground != null:
+		ground.set_shader_parameter("ground", ImageTexture.create_from_image(Painter.ground_map(painter.look_id)))
 
 
 ## The paper ground: one rectangle the size of the view under everything main.gd draws, which the shader fills with
@@ -203,7 +335,7 @@ func _ready() -> void:
 func _lay_paper() -> void:
 	ground = ShaderMaterial.new()
 	ground.shader = GroundShader
-	ground.set_shader_parameter("ground", ImageTexture.create_from_image(Painter.ground_map()))
+	ground.set_shader_parameter("ground", ImageTexture.create_from_image(Painter.ground_map(painter.look_id)))
 	var rect := ColorRect.new()
 	rect.size = Config.VIEW
 	rect.z_index = -1
@@ -220,6 +352,7 @@ func _fit() -> void:
 
 
 func _toggle_pause() -> void:
+	_sound("click")
 	paused = not paused
 	ui.set_paused(paused, world)
 
@@ -251,6 +384,7 @@ func _set_winning(on: bool) -> void:
 
 ## The win box's answer: "go_on" plays on from the same step; "restart" records the run as it stands and starts anew.
 func _win_answer(did: String) -> void:
+	_sound("click")
 	_set_winning(false)
 	if did == "restart":
 		records.close(world, seed_value, Time.get_datetime_string_from_system(false, true))
@@ -271,7 +405,7 @@ func _again(same: bool) -> void:
 ## screen has it on, moves the dawn that wins.
 func _take_character(id: String, same := false) -> void:
 	seed_value = _next_seed(same)
-	var long: bool = ui.chooser.long
+	var long: bool = ui.chooser.long and world.region == "" # the long night is endless's: a journey ends at its clear
 	records.mode = "long" if long else ""
 	if goal_flag <= 0:
 		world.goal = Config.UNLOCKS.long.night if long else Config.GOAL.night
@@ -279,7 +413,8 @@ func _take_character(id: String, same := false) -> void:
 	if start_night > 0:
 		world.begin_at(start_night, start_slot)
 	painter.lay_ground(seed_value)
-	print("run: seed %d, %s" % [seed_value, id])
+	_relook()
+	print("run: seed %d, %s%s" % [seed_value, id, (", " + world.region) if world.region != "" else ""])
 
 
 ## The seed the next world is made from: the fixed one, the one just played (same), or a new one from the system's
@@ -319,6 +454,17 @@ static func unasked(is_bot: bool, by_flag: bool) -> bool:
 ## Whether the music's players and samples are made: not in a run without a screen, which then needs no audio device.
 static func makes_music(headless: bool) -> bool:
 	return not headless
+
+
+## The input the world steps with on this physics frame (f, with what was pressed while it was held), or null while
+## the juice holds it (hit-stop, a boss's slowed fall: Juice.gate). Every step gets the input it would have had; only
+## when it comes moves (tools/rules_test.gd's _hit_stop runs the bot and a player's presses through this).
+static func gated(juice, f: InputFrame):
+	var go = juice.gate(f.pressed)
+	if go == null:
+		return null
+	f.pressed = go
+	return f
 
 
 ## What holds the world this tick, so that it is not stepped: "screen" under the pause, the guide, the choosing
@@ -382,6 +528,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		held.erase(KEYS.get(k.keycode, ""))
 		return
 	if k != null and k.pressed and not k.echo and k.keycode == MUSIC_KEY:
+		_sound("click")
 		records.set_music(not records.music)
 		return
 	if winning and not intro: # the win box takes every key but M, and every click; a tap comes through src/touch.gd
@@ -403,17 +550,47 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				did = ui.guide.release(click.position)
 		if did == "start":
+			_sound("click")
 			records.read_guide()
 			var returning: bool = ui.guide.returning
 			_set_intro(false)
 			if not returning and not unasked(bot != null, chosen_by_flag):
-				_set_choosing(true)
+				_new_run()
 			if touch.on and OS.has_feature("web"): # a tap on the start button asks for the whole screen
 				JavaScriptBridge.eval(FULL_SCREEN_JS, true)
+		return
+	if mapping or camping: # the map and the camp take every key and click
+		var did := ""
+		var moved := event as InputEventMouseMotion
+		var screen = ui.journey if mapping else ui.camp
+		if k != null and k.pressed and not k.echo:
+			did = screen.key(k.keycode)
+		elif click != null and click.button_index == MOUSE_BUTTON_LEFT:
+			if click.pressed:
+				screen.press(click.position)
+			else:
+				did = screen.release(click.position)
+		elif moved != null and mapping and Journey.node_at(moved.position) >= 0 and ui.journey.listening():
+			ui.journey.focus = Journey.node_at(moved.position)
+		if did == "":
+			return
+		if mapping:
+			_take_place(did)
+		elif did == Camp.LEAVE:
+			_set_camping(false)
+			_set_mapping(true)
+		elif did.begins_with(Camp.BUY):
+			_buy(did.substr(Camp.BUY.length()))
 		return
 	if choosing: # the choosing screen takes every key and click; a card taken starts the run with that keeper
 		var took := ""
 		var moved := event as InputEventMouseMotion
+		if maps_back() and k != null and k.pressed and not k.echo and Journey.TO_MAP_KEYS.has(k.keycode):
+			_back_to_map()
+			return
+		if maps_back() and click != null and click.button_index == MOUSE_BUTTON_LEFT and not click.pressed and ui.chooser.listening() and Journey.TO_MAP.grow(Journey.PAD).has_point(click.position):
+			_back_to_map()
+			return
 		if k != null and k.pressed and not k.echo:
 			took = ui.chooser.key(k.keycode)
 		elif click != null and click.button_index == MOUSE_BUTTON_LEFT:
@@ -424,6 +601,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif moved != null:
 			ui.chooser.hover(moved.position)
 		if took != "":
+			_sound("click")
 			records.remember_character(took)
 			_set_choosing(false)
 			_take_character(took)
@@ -434,6 +612,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			pending[asked] = true
 		return
 	if k != null and k.pressed and not k.echo and k.keycode == HELP_KEY:
+		_sound("click")
 		_set_intro(true)
 		return
 	if k != null and k.pressed and not k.echo and PAUSE_KEYS.has(k.keycode):
@@ -473,6 +652,8 @@ func _physics_process(_delta: float) -> void:
 	pending.merge(touch.take())
 	f.pressed = pending
 	pending = {}
+	if mapping or camping: # under the map and the camp the world waits, as under the choosing screen
+		return
 	var holder := held_by(paused, intro, choosing, touch.upright(), winning)
 	if holder == "screen": # keys still held count again once it goes on
 		return
@@ -485,13 +666,17 @@ func _physics_process(_delta: float) -> void:
 		return
 	var again := asks_again(f.pressed, Ui.ENDINGS.has(world.phase), bot != null)
 	if again != "":
+		_sound("click")
 		_again(again == "retry")
 		return
-	var holding: bool = juice.hold > 0 # hit-stop: the world is not stepped, so it is the same step a moment later
-	juice.frame()
+	# Hit-stop and a boss's slowed fall: the world is not stepped, so it is the same step a moment later, and what was
+	# pressed meanwhile is kept for it (Juice.gate). Nothing is caught up afterwards.
+	var go = gated(juice, f)
 	position = juice.offset # the field and its lights; the HUD is on its own layer and stays put
 	painter.shake = juice.offset
-	if holding:
+	painter.danger = juice.danger
+	painter.white = juice.white()
+	if go == null:
 		perf_held += 1
 		overlay.queue_redraw()
 		return
@@ -507,17 +692,22 @@ func _physics_process(_delta: float) -> void:
 	perf_steps += 1
 	if bot == null: # the demo bot's runs are not the player's records
 		records.step(world, seed_value, Time.get_datetime_string_from_system(false, true))
+		meta.step(world) # the run's ember shards, on the step it ends
 	painter.step(world)
-	juice.step(world)
-	for name in juice.sounds:
-		sfx[name].play()
+	juice.step(world, Painter.fuel_low(world))
+	var stung := [] # the music's stings that play this step
 	for name in juice.stings if records.music and music.may_play(OS.has_feature("web")) else []:
 		var sting: AudioStreamPlayer = music_players.get(name)
 		if sting != null and sting.stream != null: # none in a run without a screen, or its sample is not made yet
 			sting.play()
+			stung.append(name)
+	for name in juice.sounds:
+		if not stung.has(Sfx.STAND_INS.get(name, "")): # a sting that plays takes its effect's place (Sfx.STAND_INS)
+			_sound(name, juice.pitches.get(name, 1.0))
 	music.sounded(juice.sounds)
 	if won_in(world.events):
 		_set_winning(true)
+	ui.combo_step(juice.combo, juice.combo_grew)
 	ui.after_step(world)
 	queue_redraw()
 	overlay.queue_redraw()
@@ -526,10 +716,11 @@ func _physics_process(_delta: float) -> void:
 func _process(delta: float) -> void:
 	if perf:
 		_perf(delta)
-	touch.mode = "off" if intro or choosing else "paused" if paused else "won" if winning else "ended" if Ui.ENDINGS.has(world.phase) else world.phase if world.phase == "pick" else "play"
+	touch.mode = "off" if intro or choosing or mapping or camping else "paused" if paused else "won" if winning else "ended" if Ui.ENDINGS.has(world.phase) else world.phase if world.phase == "pick" else "play"
 	touch.targets = ui.targets(world)
 	touch.music_on = records.music
 	_music(delta)
+	_ambience()
 	touch.dash_shown = world.mod("dash_every", 0.0) > 0.0
 	touch.attack_icon = Looks.character(world.character).button
 	touch.guide_controls = intro and ui.guide.page == Guide.CONTROLS
@@ -572,7 +763,7 @@ func _music(delta: float) -> void:
 	if not music_makers.is_empty() and music_makers[0].work(Time.get_ticks_usec() + MUSIC_WORK_USEC):
 		var made = music_makers.pop_front()
 		music_players[made.name].stream = made.stream
-	music.frame(delta, Music.state(world, intro or choosing), Music.urgency(world), records.music)
+	music.frame(delta, Music.state(world, intro or choosing or mapping or camping), Music.urgency(world), records.music)
 	if not music.may_play(OS.has_feature("web")):
 		return
 	var layers_made: bool = Music.LAYERED.all(func(name): return music_players[name].stream != null)
@@ -582,6 +773,33 @@ func _music(delta: float) -> void:
 			continue
 		player.volume_db = MUSIC_DB + linear_to_db(maxf(music.gain(name), 0.0001))
 		if not player.playing:
+			player.play()
+
+
+## A sound effect (Sfx.SOUNDS), from the moment a browser lets the page sound (Music.may_play): one played before that
+## would wait in the suspended page and all sound at once on the first tap. None before _ready has made the players
+## (the touch tests drive a main.gd that never entered the tree).
+## pitch: how much higher this play is (a kill in a combo, Juice.pitches), on top of the sound's own stray.
+func _sound(name: String, pitch := 1.0) -> void:
+	if sfx.has(name) and music.may_play(OS.has_feature("web")):
+		sfx[name].pitch_scale = pitch
+		sfx[name].play()
+
+
+## The bed of where the run is (Sfx.bed: the swamp's own, else the night's) plays from the moment the page may sound,
+## under everything, with the music on or off (M turns the music off; the effects stay, and the bed is one of them).
+## The other beds are stopped. Not in a run without a screen (makes_music): a loop still playing when Godot quits
+## there leaks its playback.
+func _ambience() -> void:
+	if not makes_music(DisplayServer.get_name() == "headless") or not music.may_play(OS.has_feature("web")):
+		return
+	var here := Sfx.bed(world.region)
+	for name in Sfx.LOOPS:
+		var player: AudioStreamPlayer = sfx[name]
+		if name != here:
+			if player.playing:
+				player.stop()
+		elif player.stream != null and not player.playing:
 			player.play()
 
 

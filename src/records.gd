@@ -19,16 +19,18 @@
 extends RefCounted
 
 const Config := preload("res://src/sim/config.gd")
+const World := preload("res://src/sim/world.gd")
 
 const KEEP := 10 # runs kept on disk
 const SHOWN := 5 # runs listed under an ending
 ## Bump when the file's shape changes. 1: runs only, before characters (every run the knight's). 2: each run names
 ## its character. 3: beside the runs, "open" (character ids), "wins" (per character), "music"; a run may say "won"
-## and its "mode".
-const VERSION := 3
-const READS := [1, 2, 3]
+## and its "mode". 4: a run of a journey says its "region" and "mastery", and a run begun with camp levels its "meta"
+## (src/meta.gd; a run without them was endless with none, as every run of an older version was).
+const VERSION := 4
+const READS := [1, 2, 3, 4]
 const FILE := "user://records.json"
-const ENDINGS := ["out", "dead"] # the world's phases that end a run
+const ENDINGS := World.ENDINGS # the world's phases that end a run (a journey's "clear" too)
 const GUIDE_FILE := "user://guide.json"
 const GUIDE_VERSION := 1 # bump when the guide changes enough to be worth showing again: a file of another version is unread
 const CHARACTER_FILE := "user://character.json"
@@ -41,7 +43,7 @@ const AS_READ := "char as read" # in a run in memory only: its "char" in the fil
 var path: String
 var guide_path: String
 var character_path: String
-var runs: Array = [] # best first: { "score", "night", "seed", "picks", "date", "char", "won", "mode" }
+var runs: Array = [] # best first: { "score", "night", "seed", "picks", "date", "char", "won", "mode", "region", "mastery", "meta" }
 var opened: Array = [] # the characters that can be chosen
 var wins := {} # character id -> runs won with it
 var music := true
@@ -100,6 +102,41 @@ static func character_id(value) -> String:
 	return value if typeof(value) == TYPE_STRING and Config.CHARACTERS.has(value) else "knight"
 
 
+## A region id from a file: itself if it is one of Config.REGIONS, else "" (endless).
+static func region_id(value) -> String:
+	return value if typeof(value) == TYPE_STRING and Config.REGIONS.has(value) else ""
+
+
+## A mastery level from a file: a whole number within Config.MASTERY's levels, else 0.
+static func mastery_level(value) -> int:
+	if typeof(value) != TYPE_FLOAT or value != floorf(value) or value < 0 or value > Config.MASTERY.most:
+		return 0
+	return int(value)
+
+
+## Camp levels from a file: each Config.CAMP item's level, if a whole number in its range, and each character's own
+## (Config.CAMP_CHARACTERS) under its id the same way; the rest left out.
+static func camp_levels(value) -> Dictionary:
+	var out := {}
+	if typeof(value) != TYPE_DICTIONARY:
+		return out
+	for id in Config.CAMP:
+		var n = value.get(id)
+		if typeof(n) == TYPE_FLOAT and n == floorf(n) and n > 0 and World.camp_level({ id: n }, id) == int(n):
+			out[id] = int(n)
+	for who in Config.CAMP_CHARACTERS:
+		var mine = value.get(who)
+		if typeof(mine) != TYPE_DICTIONARY:
+			continue
+		for item in Config.CAMP_CHARACTERS[who]:
+			var n = mine.get(item)
+			if typeof(n) == TYPE_FLOAT and n == floorf(n) and n > 0 and World.char_level({ who: { item: n } }, who, item) == int(n):
+				if not out.has(who):
+					out[who] = {}
+				out[who][item] = int(n)
+	return out
+
+
 ## Whether the guide has been read before. A missing, broken or other-version file is not read, never an error.
 func guide_read() -> bool:
 	if not FileAccess.file_exists(guide_path):
@@ -155,6 +192,11 @@ func _run(w, seed_value: int, date: String) -> Dictionary:
 	var run := { "score": w.score, "night": w.night, "seed": seed_value, "picks": w.picks.duplicate(), "date": date, "char": w.character, "won": w.won }
 	if mode != "":
 		run["mode"] = mode
+	if w.region != "":
+		run["region"] = w.region
+		run["mastery"] = w.mastery
+	if not w.meta.is_empty():
+		run["meta"] = w.meta.duplicate(true)
 	return run
 
 
@@ -233,6 +275,14 @@ func _load() -> void:
 		}, true)
 		if r.has("char") and not is_same(r.char, run.char):
 			run[AS_READ] = r.char
+		for key in ["region", "mastery", "meta"]: # a journey's, read only as far as they make sense here
+			if run.has(key):
+				run.erase(key)
+		if region_id(r.get("region")) != "":
+			run["region"] = region_id(r.region)
+			run["mastery"] = mastery_level(r.get("mastery", 0))
+		if not camp_levels(r.get("meta")).is_empty():
+			run["meta"] = camp_levels(r.meta)
 		runs.append(run)
 	runs.sort_custom(_better)
 	runs.resize(mini(runs.size(), KEEP))

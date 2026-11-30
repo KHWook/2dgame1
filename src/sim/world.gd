@@ -2,13 +2,21 @@
 ## Same seed + same inputs = same game, step for step (tools/replay_test.gd holds us to it).
 ##
 ## Phases: "pick" (time stands still while you choose a torch upgrade: at every dusk, and at set hours of the
-## night), "night", and the two endings, "out" (the torch died) and "dead" (you did). Reaching dawn starts the next
-## night. R restarts from an ending; while picking, "reroll" draws the offer again (Config.BUILD.rerolls a run).
+## night), "night", and the endings, "out" (the torch died), "dead" (you did) and, on a journey, "clear" (the
+## region's last night kept, its bosses dead). Reaching dawn starts the next night. R restarts from an ending; while
+## picking, "reroll" draws the offer again (Config.BUILD.rerolls a run, and the camp's reroll more).
+##
+## A run is endless (region "": the game with its night-goal win) or a journey through one of Config.REGIONS (no
+## win at goal: a region ends at its own clear). It starts from the camp's levels it is given (meta: Config.CAMP id
+## -> level, and a character's own items under its id; {} for none), and a journey at a mastery level
+## (Config.MASTERY, 0 for none; endless never has one). All are inputs like the seed: the same seed, keeper, region,
+## meta and mastery give the same run. With no region and no meta, nothing here differs from the game without them.
 ##
 ## events is how the world tells whoever shows it what happened in the last step. The rules only add to it and
 ## never read it. Kinds: "hit" and "kill" { pos, dir (away from the blow), enemy (its kind), tier }; "passed", the same
 ## for a blow that went through an enemy the dark protects; "banished", the same for an enemy the dawn clears
 ## away; "fed" { pos } for a log put on the torch; "healed" { pos } for a berry eaten or a blade that drank enough;
+## "warded" { pos } for a hit the knight's camp ward turned aside;
 ## "dawn" { night } for the night that just ended; "shot" { pos } for a spark the torch fired; "cast" { pos } for an
 ## ember the keeper fired (a character whose attack is "shoot"); "boss" { enemy, pos }
 ## for a boss that came out of the dark; "boss_coming" { enemy, pos } Config.BOSS.warn seconds before it does, from
@@ -29,9 +37,14 @@ const Player := preload("res://src/sim/player.gd")
 const Enemy := preload("res://src/sim/enemy.gd")
 const T := Config.TORCH
 const N := Config.NIGHT
+const ENDINGS := ["out", "dead", "clear"] # the phases that end a run
 
 var seed_value: int
 var character := "knight" # who keeps the torch this run (Config.CHARACTERS); choose() changes it
+var region := "" # the journey's region (Config.REGIONS), "" for endless
+var meta := {} # the camp's levels this run starts with (Config.CAMP id -> level; a character's own under its id)
+var R := {} # the region's row, {} for endless
+var mastery := 0 # the journey's mastery level (Config.MASTERY), 0 for none and always 0 endless
 var stats: Dictionary # Config.PLAYER with the character's stats over it: the player's numbers
 var rng
 var phase := "pick"
@@ -71,6 +84,10 @@ var blade_kills := 0 # kills by the sword toward the next heal from the vampire 
 var haste_until := 0.0 # the night time until which the keeper walks and attacks faster for a kill (haste, haste_attack)
 var next_beacon := 0.0 # the night time from which a blow in the light makes the torch fire again (beacon_every)
 var events: Array = [] # what happened in the last step; see the top of this file
+var bosses_killed := 0 # this run, for the shards (shards())
+var bogs: Array = [] # the region's mud: { pos, radius } (Config.REGIONS' bog), laid at the start of the run
+var puddles: Array = [] # poison left where a poison slime died: { pos, radius, life }
+var first_shot := true # the mage's first ember tonight is still to come (its camp's first_pierce)
 var goal: int = Config.GOAL.night # the dawn that ends this night wins the run (main.gd moves it for the long night and --goal=N)
 var won := false # the run has seen that dawn. Told once (the "won" event); no rule reads it, so the nights after are the same
 var _mods := {} # what mod() looks up: key -> the values the picks set it to (see _remod)
@@ -81,9 +98,24 @@ var _light := 0.0 # light_radius() at _light_fuel
 var _light_fuel := NAN
 
 
-func _init(seed_value_: int = 1, character_: String = "knight") -> void:
+func _init(seed_value_: int = 1, character_: String = "knight", region_: String = "", meta_: Dictionary = {}, mastery_: int = 0) -> void:
 	seed_value = seed_value_
 	character = character_
+	_run_inputs(region_, meta_, mastery_)
+	reset()
+
+
+func _run_inputs(region_: String, meta_: Dictionary, mastery_: int) -> void:
+	region = region_
+	R = Config.REGIONS.get(region, {})
+	meta = meta_.duplicate(true)
+	mastery = clampi(mastery_, 0, Config.MASTERY.most) if not R.is_empty() else 0
+
+
+## Start a new run of another region ("" for endless) from other camp levels and mastery: the same seed and keeper.
+## Only before the run's first step, or from an ending (the journey's map, src/journey.gd, picks where it goes).
+func set_run(region_: String, meta_: Dictionary, mastery_: int = 0) -> void:
+	_run_inputs(region_, meta_, mastery_)
 	reset()
 
 
@@ -99,6 +131,78 @@ func choose(id: String, seed_value_: int) -> void:
 static func character_stats(id: String) -> Dictionary:
 	var out: Dictionary = Config.PLAYER.duplicate()
 	out.merge(Config.CHARACTERS[id].get("stats", {}), true)
+	return out
+
+
+## A character's stats with the camp's levels on top (Config.CAMP: vigor adds hearts, haul quickens carrying and
+## reaches further for a log; Config.CAMP_CHARACTERS: its own items). With no levels it is character_stats() itself.
+static func run_stats(id: String, levels: Dictionary) -> Dictionary:
+	var out := character_stats(id)
+	if camp_level(levels, "vigor") > 0:
+		out.hp += camp_value(levels, "vigor")
+	if camp_level(levels, "haul") > 0:
+		out.carry_speed *= camp_value(levels, "haul")
+		out.grab += camp_row(levels, "haul").grab_bonus
+	for item in Config.CAMP_CHARACTERS.get(id, {}):
+		var n := char_level(levels, id, item)
+		if n > 0:
+			_char_item(out, item, Config.CAMP_CHARACTERS[id][item].levels[n - 1].value)
+	return out
+
+
+## What a character's camp item (Config.CAMP_CHARACTERS) does to its stats, at value.
+static func _char_item(out: Dictionary, item: String, value) -> void:
+	match item:
+		"sweep": out.spin_every = value
+		"long_arm": out.reach += value
+		"ward": out.ward = value
+		"dry_wood": out.log_bonus += value
+		"wide_chop":
+			out.chop = out.chop.duplicate()
+			out.chop.radius += value
+		"ember_axe": out.kill_fuel = value
+		"big_splash":
+			out.bolt = out.bolt.duplicate()
+			out.bolt.splash += value
+		"far_ember":
+			out.bolt = out.bolt.duplicate()
+			out.bolt.range += value
+		"first_pierce": out.first_pierce = true
+
+
+## The level of a camp item in levels, from 0, never past its last (a level from a file can be anything).
+static func camp_level(levels: Dictionary, id: String) -> int:
+	var n = levels.get(id, 0)
+	return clampi(int(n), 0, Config.CAMP[id].levels.size()) if typeof(n) == TYPE_INT or typeof(n) == TYPE_FLOAT else 0
+
+
+## The row of a camp item at its level in levels (call only when that level is above 0), and its value.
+static func camp_row(levels: Dictionary, id: String) -> Dictionary:
+	return Config.CAMP[id].levels[camp_level(levels, id) - 1]
+
+
+static func camp_value(levels: Dictionary, id: String):
+	return camp_row(levels, id).value if camp_level(levels, id) > 0 else 0
+
+
+## The level of a character's camp item in levels (under the character's id), from 0, never past its last.
+static func char_level(levels: Dictionary, who_: String, item: String) -> int:
+	var mine = levels.get(who_, {})
+	if typeof(mine) != TYPE_DICTIONARY or not Config.CAMP_CHARACTERS.get(who_, {}).has(item):
+		return 0
+	var n = mine.get(item, 0)
+	return clampi(int(n), 0, Config.CAMP_CHARACTERS[who_][item].levels.size()) if typeof(n) == TYPE_INT or typeof(n) == TYPE_FLOAT else 0
+
+
+## Every camp item at its last level, the characters' too: the most a profile can hold.
+static func max_camp() -> Dictionary:
+	var out := {}
+	for id in Config.CAMP:
+		out[id] = Config.CAMP[id].levels.size()
+	for who_ in Config.CAMP_CHARACTERS:
+		out[who_] = {}
+		for item in Config.CAMP_CHARACTERS[who_]:
+			out[who_][item] = Config.CAMP_CHARACTERS[who_][item].levels.size()
 	return out
 
 
@@ -125,7 +229,7 @@ func reset() -> void:
 	fuel = T.start_fuel
 	score = 0
 	picks = []
-	rerolls = Config.BUILD.rerolls
+	rerolls = Config.BUILD.rerolls + camp_value(meta, "reroll") # the camp's reroll adds to the run's own
 	picks_done = 0
 	next_spawn = N.first_spawn
 	next_wood = Config.WOOD.first
@@ -141,9 +245,21 @@ func reset() -> void:
 	haste_until = 0.0
 	next_beacon = 0.0
 	omen = ""
+	bosses_killed = 0
+	puddles = []
+	first_shot = true
 	_dusk()
-	stats = character_stats(character)
+	stats = run_stats(character, meta)
 	player = Player.new(stats)
+	bogs = _lay_bogs()
+	if camp_level(meta, "kindling") > 0:
+		fuel = T.start_fuel * (1.0 + camp_value(meta, "kindling"))
+	if camp_level(meta, "head_start") > 0: # one small upgrade, drawn like an offer of one, taken up to value levels
+		var pool: Array = Config.UPGRADES.keys().filter(func(id): return Config.CAMP.head_start.from.has(id) and can_offer(id))
+		if not pool.is_empty():
+			var id: String = pool[rng.index(pool.size())]
+			for i in mini(camp_value(meta, "head_start"), max_level(id)):
+				_take(id)
 	_offer()
 
 
@@ -294,6 +410,8 @@ func light_radius() -> float:
 	if fuel != _light_fuel or not is_same(picks, _mods_for) or picks.size() != _mods_count or omen != _mods_omen:
 		# A big torch's extra fuel is a reserve: the light is as bright as it gets at the usual full tank.
 		_light = lerpf(T.light_min, T.light_max, clampf(fuel / T.max_fuel, 0.0, 1.0)) * mod("light_mult", 1.0)
+		if R.has("light_mult"): # a region's fog
+			_light *= R.light_mult
 		_light_fuel = fuel
 	return _light
 
@@ -407,7 +525,7 @@ func in_swing(at: Vector2, r: float) -> bool:
 func step(inp) -> void:
 	steps += 1
 	events = []
-	if phase in ["out", "dead"]:
+	if phase in ENDINGS:
 		if inp.is_pressed("restart"):
 			reset()
 		return
@@ -436,7 +554,10 @@ func step(inp) -> void:
 		if e.dead:
 			continue
 		e.step(self)
+		var wards: int = player.wards
 		if not e.T.get("harmless", false) and e.touches(player) and player.hurt(e.pos):
+			if e.T.get("poison", false):
+				player.poison_t = maxf(player.poison_t, Config.POISON.time)
 			if e.move == "charge" and e.T.charge.get("drops_logs", false):
 				var across: Vector2 = e.aim.orthogonal() # beside the lane, on the side away from the keeper
 				if across.dot(player.pos - e.pos) > 0.0:
@@ -448,10 +569,14 @@ func step(inp) -> void:
 			var thorns: int = mod("thorns", 0)
 			if thorns > 0:
 				_damage(e, thorns, player.pos)
+		if player.wards < wards:
+			events.append({ "kind": "warded", "pos": player.pos })
 	_blobs()
 	if player.hp < hp_was:
 		_guard()
 	_prickle()
+	if not puddles.is_empty():
+		_puddles()
 	_torch()
 	_sparks()
 	_bolts()
@@ -608,6 +733,9 @@ func _end_or_offer() -> void:
 		phase = "dead"
 	elif fuel <= 0.0:
 		phase = "out"
+	elif time >= N.length and last_night():
+		if not dawn_waits():
+			_clear()
 	elif time >= N.length:
 		_dawn()
 	elif picks_done < N.picks_at.size() and time >= N.length * N.picks_at[picks_done]:
@@ -615,12 +743,53 @@ func _end_or_offer() -> void:
 		_offer()
 
 
+## The night whose end the run is played for: endless's goal (the win), or a journey's last night (its clear). What
+## the HUD counts toward (Painter.goal_pips, Ui.dusk_words).
+func goal_night() -> int:
+	return goal if R.is_empty() else R.nights
+
+
+## Whether this is the journey's last night (never, endless).
+func last_night() -> bool:
+	return not R.is_empty() and night >= R.nights
+
+
+## On the journey's last night, past its end: whether dawn waits because a boss of the night is still to come or
+## still standing. The night goes on (at its end's pace) until the last one falls.
+func dawn_waits() -> bool:
+	return last_night() and (not bosses_due.is_empty() or enemies.any(func(e): return e.T.get("boss", false) and not e.dead and not e.decoy))
+
+
+## The journey is over: its last night kept, every boss of it dead. Dawn's score, and the run ends there.
+func _clear() -> void:
+	score += Config.SCORE.dawn
+	events.append({ "kind": "dawn", "night": night })
+	phase = "clear"
+
+
+## How many nights this run has kept: all of a cleared region's, else every night before the one it ended on.
+func nights_kept() -> int:
+	return night if phase == "clear" else night - 1
+
+
+## The ember shards this run has earned so far (Config.SHARDS): { nights, score, bosses, clear, mastery, total };
+## mastery is what the journey's level adds on top of the rest (Config.MASTERY.shards a level, rounded).
+func shards() -> Dictionary:
+	var S: Dictionary = Config.SHARDS
+	var out := { "nights": nights_kept() * S.night, "score": score / S.score_per, "bosses": bosses_killed * S.boss,
+		"clear": R.clear_shards if phase == "clear" else 0 }
+	var base: int = out.nights + out.score + out.bosses + out.clear
+	out.mastery = roundi(base * Config.MASTERY.shards * mastery)
+	out.total = base + out.mastery
+	return out
+
+
 ## The night is over. The sun clears the field, you rest (fully, from Config.HARDEN.from: with the hearts that night
 ## gives), the torch is topped up, and the next night begins with the torch's offer.
 func _dawn() -> void:
 	score += Config.SCORE.dawn
 	events.append({ "kind": "dawn", "night": night })
-	if night == goal and not won:
+	if night == goal and not won and R.is_empty(): # a journey has no night-goal win: it ends at its own clear
 		won = true
 		events.append({ "kind": "won", "night": night })
 	for e in enemies + born:
@@ -644,6 +813,10 @@ func _dawn() -> void:
 	sparks = []
 	bolts = []
 	blobs = []
+	puddles = []
+	player.poison_t = 0.0
+	player.wards = stats.get("ward", 0)
+	first_shot = true
 	_dusk()
 	player.invuln_for = keeper_invuln()
 	var heal: int = max_hp() if night >= Config.HARDEN.from else Config.DAWN.heal
@@ -886,9 +1059,13 @@ func shoot(p) -> void:
 	var fan: Array = [0.0]
 	if every > 0 and p.swings % every == 0:
 		fan = [-stats.bolt.spread, 0.0, stats.bolt.spread]
+	var pierce: int = stats.bolt.pierce + mod("pierce_bonus", 0)
+	if first_shot and stats.get("first_pierce", false): # the camp's first ember of the night goes through everything
+		pierce = Config.ENEMY.pierce_all
+	first_shot = false
 	for turn in fan:
 		bolts.append({ "pos": p.pos, "dir": p.face.rotated(turn), "left": bolt_range(), "radius": bolt_radius(),
-			"pierce": stats.bolt.pierce + mod("pierce_bonus", 0), "hit": [] })
+			"pierce": pierce, "hit": [] })
 	events.append({ "kind": "cast", "pos": p.pos })
 
 
@@ -966,6 +1143,12 @@ func _damage(e, n: int, from: Vector2, blade := false, push := 1.0) -> void:
 	if not e.dead:
 		return
 	score += e.T.get("score", Config.SCORE.kill)
+	if e.T.get("boss", false):
+		bosses_killed += 1
+	if blade and stats.has("kill_fuel"): # the woodcutter's camp ember_axe: each kill by its own blow feeds the fire
+		fuel = minf(max_fuel(), fuel + stats.kill_fuel)
+	if e.T.get("poison", false):
+		puddles.append({ "pos": e.pos, "radius": Config.POISON.puddle_radius, "life": Config.POISON.puddle_life })
 	if mod("haste_time", 0.0) > 0.0:
 		haste_until = time + mod("haste_time", 0.0)
 	if blade:
@@ -1067,7 +1250,8 @@ func _spawns() -> void:
 ## Seconds from one of the trickle's enemies to the next right now: tonight's gap (_gap_at), further apart on a
 ## night with surges (surge_slow) and as the omen has it (gap_mult).
 func spawn_gap() -> float:
-	return _gap_at(time) * surge_slow * mod("gap_mult", 1.0)
+	var gap: float = _gap_at(time) * surge_slow * mod("gap_mult", 1.0)
+	return gap * Config.MASTERY.levels[mastery - 1].spawn if mastery > 0 else gap
 
 
 ## Tonight's gap at t seconds into the night, before surges and omens: the row's (from dusk to just before dawn),
@@ -1191,6 +1375,8 @@ func surges_coming() -> Array:
 
 ## Whether bosses come tonight.
 func _boss_night() -> bool:
+	if not R.is_empty():
+		return R.bosses.has(night)
 	return night % Config.BOSS.every == 0
 
 
@@ -1200,6 +1386,10 @@ func _boss_night() -> bool:
 func boss_kinds() -> Array:
 	if not _boss_night():
 		return []
+	if not R.is_empty(): # a region's: its own kinds, or the run's boss order at its turn (turn)
+		var B: Dictionary = R.bosses[night]
+		var order: Array = boss_order if not boss_order.is_empty() else Config.BOSS.kinds # drawn at its first boss night's dusk
+		return B.kinds if B.has("kinds") else [order[B.turn % order.size()]]
 	var count := 0
 	for r in Config.BOSS.counts:
 		if night >= r.from:
@@ -1227,6 +1417,8 @@ func bosses_coming() -> Array:
 ## What a boss of kind's hp and summons are multiplied by tonight (Config.BOSS.strength): gentle on the first boss
 ## night (by its kind's opens as well), stronger on each one after it, up to most.
 func boss_strength(kind: String) -> float:
+	if not R.is_empty():
+		return (R.bosses[night].strength if R.bosses.has(night) else 1.0) * (1.0 + Config.MASTERY.boss_strength * mastery)
 	var S: Dictionary = Config.BOSS.strength
 	var before: int = night / Config.BOSS.every - 1
 	return minf(S.most, S.first + S.grow * before) * (S.opens[kind] if before == 0 else 1.0)
@@ -1241,6 +1433,7 @@ func _boss(kind: String, at: Vector2):
 	boss.hp = boss.full_hp
 	if boss.T.has("summon"):
 		boss.summons = maxi(1, roundi(boss.T.summon.count * k))
+		boss.summon_kind = R.get("summon", {}).get(kind, boss.summon_kind) # a region's twist on what it calls
 	if boss.splits > 0:
 		boss.splits = maxi(1, roundi(boss.splits * k))
 	return boss
@@ -1248,7 +1441,8 @@ func _boss(kind: String, at: Vector2):
 
 ## This night's row of Config.NIGHTS; nights past the table use its last row.
 func _night_row() -> Dictionary:
-	return Config.NIGHTS[mini(night, Config.NIGHTS.size()) - 1]
+	var table: Array = R.get("nights_table", Config.NIGHTS)
+	return table[mini(night, table.size()) - 1]
 
 
 ## How many nights past the end of Config.NIGHTS this one is.
@@ -1261,8 +1455,11 @@ func burn() -> float:
 	return _night_row().burn + Config.LATER_NIGHTS.burn * _nights_past()
 
 
-## Tonight's shares of each tier (Config.TIER_NIGHTS), or [] before the first row: then every enemy is tier 1.
+## Tonight's shares of each tier (Config.TIER_NIGHTS; a journey's mastery level's, Config.MASTERY), or [] before the
+## first row: then every enemy is tier 1.
 func tier_shares() -> Array:
+	if mastery > 0:
+		return Config.MASTERY.levels[mastery - 1].tiers
 	var shares := []
 	for r in Config.TIER_NIGHTS:
 		if night >= r.from:
@@ -1331,3 +1528,56 @@ func _free_spot(keep_away: float):
 		if p.distance_to(T.pos) >= keep_away:
 			return p
 	return null
+
+
+## The region's mud (Config.REGIONS' bog), laid from the run's seed: count round patches, each wholly on the field,
+## keep_away from the torch and apart from the others at their nearest; a patch that finds no spot in tries is left
+## out. [] with no bog.
+func _lay_bogs() -> Array:
+	var B: Dictionary = R.get("bog", {})
+	var out := []
+	for i in B.get("count", 0):
+		var r: float = rng.range_f(B.radius[0], B.radius[1])
+		var f := Config.FIELD.grow(-r)
+		for t in B.tries:
+			var p := Vector2(rng.range_f(f.position.x, f.end.x), rng.range_f(f.position.y, f.end.y)).round()
+			if p.distance_to(T.pos) - r >= B.keep_away and out.all(func(o): return p.distance_to(o.pos) - o.radius - r >= B.apart):
+				out.append({ "pos": p, "radius": r })
+				break
+	return out
+
+
+## Whether a point is in the mud: within a patch's radius of its middle. The painter fills exactly the pixels whose
+## middles are (src/art/painter.gd's disc_image), so the mud you see is the mud that slows you.
+func in_bog(p: Vector2) -> bool:
+	for b in bogs:
+		if p.distance_to(b.pos) < b.radius:
+			return true
+	return false
+
+
+## How fast the ground lets the keeper walk at p: the region's bog slow in the mud, 1 elsewhere.
+func ground_speed(p: Vector2) -> float:
+	return R.bog.slow if not bogs.is_empty() and in_bog(p) else 1.0
+
+
+## And an enemy of row row (one that flies is not slowed).
+func enemy_ground_speed(p: Vector2, row: Dictionary) -> float:
+	return R.bog.enemy_slow if not bogs.is_empty() and not row.get("flies", false) and in_bog(p) else 1.0
+
+
+## Whether a point is in a poison puddle.
+func in_puddle(p: Vector2) -> bool:
+	for pd in puddles:
+		if p.distance_to(pd.pos) < pd.radius:
+			return true
+	return false
+
+
+## Poison puddles dry up; one the keeper stands in poisons them (Config.POISON.puddle_time, kept up while they stay).
+func _puddles() -> void:
+	for pd in puddles:
+		pd.life -= Config.STEP
+	puddles = puddles.filter(func(pd): return pd.life > 0.0)
+	if not player.dead and in_puddle(player.pos):
+		player.poison_t = maxf(player.poison_t, Config.POISON.puddle_time)

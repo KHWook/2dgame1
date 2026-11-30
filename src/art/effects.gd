@@ -4,6 +4,9 @@
 ## shock's edge, and rings of smoke where a boss breaks out of the dark and where a decoy appears or breaks; and where
 ## the keeper's own blow lands, each character's mark (STRIKES): the sword's ring, the axe's bite with flying chips,
 ## the ember's pop, a spark trail behind each ember in flight and a fizzle where one flies out its range unspent.
+## A struck enemy kicks up a puff of dust at its feet; a killed one bursts the way its kind dies (Looks' death, DEATHS):
+## chunks that fly and bounce, goo thrown up that splats on the ground and stains it a moment, or wisps of smoke
+## curling up, with a white ring popping out of it; a boss bursts three times as hard, with a ring of debris.
 ## View only (D4): it reads the world and never writes to it. It runs on simulation steps with its own seeded
 ## generator, so the same night always shows the same effects.
 extends RefCounted
@@ -35,7 +38,31 @@ const BURSTS := {
 	"cast": { "count": 4, "fan": 0.45, "speed": [40.0, 90.0], "life": [0.08, 0.16], "keep": 0.02 }, # out of the mage's hand
 	"cast_fan": { "count": 9, "fan": 0.85, "speed": [50.0, 100.0], "life": [0.1, 0.2], "keep": 0.02 }, # three at once
 	"trail": { "count": 1, "fan": 0.7, "speed": [10.0, 30.0], "life": [0.08, 0.18], "keep": 0.05 }, # shed by an ember in flight
+	# a struck enemy's feet; "fade" thins a pixel out over its life, "rise" lifts it (px/s², against fall)
+	"dust": { "count": 3, "fan": 0.9, "speed": [14.0, 34.0], "life": [0.16, 0.28], "keep": 0.05, "rise": 30.0, "fade": true },
+	# how a kill bursts (DEATHS); "bounce" lets a piece hop off the ground under where it burst, "stain" leaves a drop
+	# where it lands, "size" is how big it starts (pixels square, to half its life)
+	"chunks": { "count": 6, "fan": 1.4, "speed": [45.0, 95.0], "life": [0.45, 0.7], "keep": 0.35, "fall": 320.0, "bounce": true, "size": 3.0 },
+	"goo": { "count": 8, "fan": 1.2, "speed": [50.0, 110.0], "life": [0.3, 0.5], "keep": 0.3, "fall": 380.0, "stain": true },
+	"smoke": { "count": 8, "fan": PI, "speed": [8.0, 26.0], "life": [0.5, 0.9], "keep": 0.2, "rise": 45.0, "fade": true },
 }
+## How a killed enemy bursts, by its Looks death: the burst, which way it is thrown (up, or the blow's way), its
+## colours (PALETTE keys added to the kind's own bits), and a ring (RINGS) if any.
+const DEATHS := {
+	"chunks": { "burst": "chunks", "up": true, "keys": ["k"], "ring": "" },
+	"goo": { "burst": "goo", "up": true, "keys": [], "ring": "" },
+	"smoke": { "burst": "smoke", "up": true, "keys": ["K", "z", "X"], "ring": "wisp" },
+}
+const BOSS_POP := 3 # a boss's death bursts this many times over
+const BOSS_DEBRIS := 34.0 # pixels out its ring of debris goes
+const POP_RING := 5.0 # pixels past the enemy's radius the white ring of a kill ends at
+const STAIN_LIFE := 0.9 # seconds a drop of goo stays on the ground
+const BOUNCE := [0.35, 0.6] # what a bouncing piece keeps of its speed up and along at a hop
+const DUST_FOOT := 0.7 # the dust leaves this share of the enemy's radius under its middle
+## A crowd killed (or struck) at once by the rings: past this many kills in one step the rest burst only the plain way
+## (the kill's pixels and puff), and past this many hits the rest kick up no dust, so a late night costs no more to
+## show than a busy one.
+const DEATHS_A_STEP := 4
 ## Where one of the keeper's own blows lands, per character: a picture played frame by frame (steps per frame) and
 ## a burst of BURSTS in colours (PALETTE keys). A blade's blow is a hit told while its swing lands (blow()), an ember's
 ## where it touched (the embers are followed from step to step: _follow); FIZZLE plays where an ember ran out of range.
@@ -68,13 +95,15 @@ const MAX_BITS := 320
 const MAX_POOFS := 40
 const MAX_RINGS := 12
 const MAX_FLASHES := 24
+const MAX_STAINS := 32
 ## Rings thrown out from a spot: debris chunks out to a landing's shock (its "landed" event's shock: as far as it
 ## hurt), or smoke puffs round a boss breaking in or a decoy. kind -> [steps it lasts, pieces round it, radius it
 ## ends at (0: the event's shock)].
 ## A burst: an ember bursting on the enemy it stopped in, out to its "burst" event's radius (World.in_splash: what
 ## the ring is seen to cover, it burns).
 ## Dust: a chop coming down, out to the edge of the round it strikes (world.chop_radius(), about world.chop_centre()).
-const RINGS := { "debris": [18, 16, 0.0], "smoke": [16, 6, 14.0], "wisp": [16, 4, 8.0], "burst": [12, 14, 0.0], "dust": [14, 14, 0.0] }
+## Pop: the white ring a kill throws out, drawn as a line round to the enemy's radius and POP_RING more.
+const RINGS := { "debris": [18, 16, 0.0], "smoke": [16, 6, 14.0], "wisp": [16, 4, 8.0], "burst": [12, 14, 0.0], "dust": [14, 14, 0.0], "pop": [7, 0, 0.0] }
 const DEBRIS := ["m", "M", "t", "T", "c"]
 const DEBRIS_HOP := 3.0 # pixels a chunk rises on its way out
 
@@ -83,6 +112,7 @@ var bits: Array = [] # flying pixels: { pos, vel, keep, age, life, colour }
 var poofs: Array = [] # { pos, age in steps }
 var rings: Array = [] # { pos, age in steps, kind (RINGS), radius it ends at }
 var flashes: Array = [] # a blow's mark or a fizzle: { pos, age in steps, kind ("strike"/"fizzle"), frames, steps }
+var stains: Array = [] # drops of goo on the ground: { pos, age (s), colour }
 var _flying: Array = [] # the embers in flight after the last step: [bolt, enemies it had hit, where it was]
 var flare := 0.0 # 1 the moment the torch is fed, fading to 0: how much brighter it burns
 var _was_t := -1.0 # the keeper's attack_t after the last step: a chop lands on the step it passes attack_hit_at
@@ -95,6 +125,8 @@ func _init(seed_value: int) -> void:
 ## Call once after each world.step(): start what the step's events ask for, and move what is already showing.
 func step(w) -> void:
 	var cast := false
+	var deaths := 0
+	var dusts := 0
 	for ev in w.events:
 		if ev.kind == "cast":
 			cast = true
@@ -108,6 +140,9 @@ func step(w) -> void:
 				_burst(BURSTS.cast_fan if fan else BURSTS.cast, ev.pos + w.player.face * MUZZLE, w.player.face, _keys(FIRE))
 			"hit", "passed":
 				_burst(BURSTS[ev.kind], ev.pos, ev.dir, Looks.bit_colours(ev.enemy, ev.tier))
+				if ev.kind == "hit" and not Looks.enemy(ev.enemy).flies and dusts < DEATHS_A_STEP:
+					dusts += 1
+					_burst(BURSTS.dust, ev.pos + Vector2(0.0, Config.ENEMY_TYPES[ev.enemy].radius * DUST_FOOT), ev.dir, _keys(DUST))
 				if ev.kind == "hit" and _burning(w):
 					_burst(BURSTS.burn, ev.pos, ev.dir, _keys(FIRE))
 			"kill", "banished":
@@ -115,6 +150,9 @@ func step(w) -> void:
 					_burst(BURSTS.burn, ev.pos, ev.dir, _keys(FIRE))
 				_burst(BURSTS.kill, ev.pos, ev.dir, Looks.bit_colours(ev.enemy, ev.tier))
 				poofs.append({ "pos": ev.pos, "age": 0 })
+				if ev.kind == "kill" and (deaths < DEATHS_A_STEP or Config.ENEMY_TYPES[ev.enemy].get("boss", false)):
+					_death(ev)
+				deaths += 1
 			"fed":
 				_burst(BURSTS.sparks, ev.pos + FLAME_MOUTH, Vector2.UP, _keys(FIRE))
 				_burst(BURSTS.wave, ev.pos, Vector2.UP, _keys(FIRE))
@@ -135,6 +173,9 @@ func step(w) -> void:
 				poofs.append({ "pos": ev.pos, "age": 0 })
 				_ring("debris", ev.pos, ev.get("shock", 0.0))
 			"healed":
+				_burst(BURSTS.heal, ev.pos + HEAD, Vector2.UP, _keys(HEAL))
+			"warded": # the knight's ward turned a hit aside: a puff round it and a glint over its head
+				_ring("wisp", ev.pos)
 				_burst(BURSTS.heal, ev.pos + HEAD, Vector2.UP, _keys(HEAL))
 			"burst":
 				_ring("burst", ev.pos, ev.radius)
@@ -164,10 +205,24 @@ func step(w) -> void:
 		b.vel *= pow(b.keep, Config.STEP)
 		b.vel.y += b.fall * Config.STEP
 		b.age += Config.STEP
+		if b.floor != INF and b.pos.y > b.floor and b.vel.y > 0.0: # a piece hits the ground and hops
+			b.pos.y = b.floor
+			b.vel = Vector2(b.vel.x * BOUNCE[1], -b.vel.y * BOUNCE[0])
 		if b.age < b.life:
 			bits[kept] = b
 			kept += 1
+		elif b.stain:
+			stains.append({ "pos": b.pos.round(), "age": 0.0, "colour": b.colour })
 	bits.resize(kept)
+	if stains.size() > MAX_STAINS:
+		stains = stains.slice(stains.size() - MAX_STAINS)
+	kept = 0
+	for st in stains:
+		st.age += Config.STEP
+		if st.age < STAIN_LIFE:
+			stains[kept] = st
+			kept += 1
+	stains.resize(kept)
 	if flashes.size() > MAX_FLASHES:
 		flashes = flashes.slice(flashes.size() - MAX_FLASHES)
 	kept = 0
@@ -243,6 +298,27 @@ func _follow(w) -> void:
 	_flying = w.bolts.map(func(b): return [b, b.hit.size(), b.pos])
 
 
+## A kill bursts the way its kind dies (Looks' death, DEATHS), with a white ring popping out; a boss three times over,
+## with a ring of debris round it.
+func _death(ev: Dictionary) -> void:
+	var d: Dictionary = DEATHS[Looks.enemy(ev.enemy).death]
+	var T: Dictionary = Config.ENEMY_TYPES[ev.enemy]
+	var boss: bool = T.get("boss", false)
+	var colours: Array = Looks.bit_colours(ev.enemy, ev.tier) + _keys(d.keys)
+	var b: Dictionary = BURSTS[d.burst]
+	var dir: Vector2 = Vector2.UP if d.up else ev.get("dir", Vector2.UP)
+	for i in BOSS_POP if boss else 1:
+		_burst(b, ev.pos, dir, colours, ev.pos.y + T.radius * DUST_FOOT)
+	if d.ring != "":
+		_ring(d.ring, ev.pos)
+	_ring("pop", ev.pos, T.radius + POP_RING * (2.0 if boss else 1.0))
+	if boss:
+		_burst(BURSTS.kill, ev.pos, Vector2.UP, colours)
+		_burst(BURSTS.kill, ev.pos, Vector2.UP, _keys(DUST))
+		_ring("debris", ev.pos, BOSS_DEBRIS)
+		_ring("smoke", ev.pos)
+
+
 func _strike(s: Dictionary, at: Vector2, dir: Vector2) -> void:
 	flashes.append({ "pos": at, "age": 0, "kind": "fizzle" if s == FIZZLE else "strike", "frames": s.frames, "steps": s.steps })
 	_burst(BURSTS[s.burst], at, dir, _keys(s.colours))
@@ -255,6 +331,9 @@ func _burning(w) -> bool:
 
 
 func paint(c: CanvasItem) -> void:
+	for st in stains:
+		var k: float = st.age / STAIN_LIFE
+		c.draw_rect(Rect2(st.pos - Vector2(1.0, 0.0), Vector2(2.0, 1.0)), Color(st.colour, 0.8 * (1.0 - k * k)))
 	for r in rings:
 		_paint_ring(c, r)
 	for p in poofs:
@@ -267,8 +346,11 @@ func paint(c: CanvasItem) -> void:
 			var from: Vector2 = b.pos.round()
 			c.draw_line(from, (b.pos - b.vel * STREAK).round(), b.colour, 1.0)
 			continue
-		var size := 2.0 if b.age < b.life * BIG_UNTIL else 1.0
-		c.draw_rect(Rect2((b.pos - Vector2(size, size) / 2.0).round(), Vector2(size, size)), b.colour)
+		var size: float = b.size if b.age < b.life * BIG_UNTIL else maxf(1.0, b.size - 1.0)
+		var colour: Color = b.colour
+		if b.fade:
+			colour.a = 1.0 - b.age / b.life
+		c.draw_rect(Rect2((b.pos - Vector2(size, size) / 2.0).round(), Vector2(size, size)), colour)
 
 
 func _ring(kind: String, at: Vector2, shock := 0.0) -> void:
@@ -287,6 +369,9 @@ func _paint_ring(c: CanvasItem, r: Dictionary) -> void:
 	var n: int = RINGS[r.kind][1]
 	var k := float(r.age) / life
 	var out := ring_radius(r)
+	if r.kind == "pop": # a white ring out to the radius, thinning to nothing
+		c.draw_arc(r.pos.round(), maxf(1.0, out), 0.0, TAU, 16, Color(1.0, 1.0, 1.0, 0.9 * (1.0 - k)), 2.0 if k < 0.4 else 1.0)
+		return
 	for i in n:
 		var a := TAU * (i + 0.37 * (i % 3)) / n
 		var at: Vector2 = r.pos + Vector2.from_angle(a) * out
@@ -314,12 +399,15 @@ static func _keys(keys: Array) -> Array:
 	return keys.map(func(k): return Sprites.PALETTE[k])
 
 
-## Throws out b's pixels, each in one of colours: an enemy's in its tier's (Looks.bit_colours).
-func _burst(b: Dictionary, at: Vector2, dir: Vector2, colours: Array) -> void:
+## Throws out b's pixels, each in one of colours: an enemy's in its tier's (Looks.bit_colours). ground: where a
+## bouncing piece hops (b's bounce), under where it burst.
+func _burst(b: Dictionary, at: Vector2, dir: Vector2, colours: Array, ground := INF) -> void:
 	for i in b.count:
 		var angle: float = dir.angle() + rng.range_f(-b.fan, b.fan)
 		bits.append({
 			"pos": at, "vel": Vector2.from_angle(angle) * rng.range_f(b.speed[0], b.speed[1]), "keep": b.keep,
 			"age": 0.0, "life": rng.range_f(b.life[0], b.life[1]), "colour": colours[rng.index(colours.size())],
-			"streak": b.get("streak", false), "fall": b.get("fall", 0.0),
+			"streak": b.get("streak", false), "fall": b.get("fall", 0.0) - b.get("rise", 0.0),
+			"floor": ground if b.get("bounce", false) else INF, "stain": b.get("stain", false),
+			"fade": b.get("fade", false), "size": b.get("size", 2.0),
 		})

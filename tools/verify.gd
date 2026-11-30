@@ -14,6 +14,8 @@ const RecordsTest := preload("res://tools/records_test.gd")
 const TouchTest := preload("res://tools/touch_test.gd")
 const GoalsTest := preload("res://tools/goals_test.gd")
 const Ui := preload("res://src/ui.gd")
+const Sfx := preload("res://src/audio/sfx.gd")
+const Juice := preload("res://src/art/juice.gd")
 
 
 ## Hears every script error while verify runs (G5). A GDScript function that hits a runtime error stops and hands
@@ -41,10 +43,16 @@ func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.has("--balance"):
 		var character := "knight"
+		var region := ""
+		var mastery := 0
 		for a in args:
+			if a.begins_with("--mastery="):
+				mastery = int(a.substr(10))
 			if a.begins_with("--char="):
 				character = a.substr(7)
-		print(Balance.run(args.has("--late"), character))
+			if a.begins_with("--region="):
+				region = a.substr(9)
+		print(Balance.run(args.has("--late"), character, region, Balance.meta_flag(args), args.has("--long"), mastery))
 		print("verify: PASS")
 		quit(0)
 		return
@@ -76,6 +84,17 @@ func _initialize() -> void:
 		printerr("fonts: " + line)
 	if fonts.is_empty():
 		print("fonts: every character the game writes is in the pixel font (selftest ok)")
+	else:
+		failed = true
+	var sources := []
+	for path in Checks._files("res://src"):
+		if path != "res://src/audio/sfx.gd":
+			sources.append(FileAccess.get_file_as_string(path))
+	var sounds: Array = Sfx.problems(sources, [Juice.SWING, Juice.BLOW, Juice.EVENT_SOUNDS])
+	for line in sounds:
+		printerr("sounds: " + line)
+	if sounds.is_empty():
+		print("sounds: %d effects and %d beds, each played by the code and each with its file (selftest ok)" % [Sfx.SOUNDS.size(), Sfx.LOOPS.size()])
 	else:
 		failed = true
 	var rules: Array = RulesTest.run()
