@@ -54,7 +54,7 @@ func overlay(c: CanvasItem, w, day: float) -> void:
 		var tex := Sprites.texture("brazier_lit" if b.lit > 0.0 else "brazier")
 		c.draw_texture(tex, (b.pos - Vector2(tex.get_width() / 2.0, tex.get_height() - 2.0)).round())
 		if b.lit > 0.0:
-			_ring(c, b.pos, Realm.brazier_radius(b), Color(Sprites.PALETTE[RING], 0.35 + 0.3 * b.lit))
+			_ring(c, b.pos, Realm.brazier_radius(w, b), Color(Sprites.PALETTE[RING], 0.35 + 0.3 * b.lit))
 	for e in w.enemies:
 		if e.dead:
 			continue

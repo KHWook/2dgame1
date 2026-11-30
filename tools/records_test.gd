@@ -11,6 +11,7 @@ const Config := preload("res://src/sim/config.gd")
 const Bot := preload("res://src/bot.gd")
 const InputFrame := preload("res://src/sim/input_frame.gd")
 const Meta := preload("res://src/meta.gd")
+const Ui := preload("res://src/ui.gd")
 
 const FILE := "user://records_test.json"
 const GUIDE_FILE := "user://guide_test.json"
@@ -34,6 +35,7 @@ static func run() -> Array:
 	out.append_array(_unknown_kept())
 	out.append_array(_whole_saves())
 	out.append_array(_settings())
+	out.append_array(_hints_told())
 	out.append_array(_no_writes())
 	out.append_array(_journeys())
 	out.append_array(_meta())
@@ -350,6 +352,45 @@ static func _whole_saves() -> Array:
 		out.append("once a name is free, the file that cannot be read is not set aside under it and the save made")
 	for n in range(1, Records.ASIDE_MOST + 1):
 		DirAccess.remove_absolute(_aside(n))
+	return out
+
+
+## The first-sight hints shown are kept on this device (told), as the music setting is: a thing told once is told
+## again after no restart; a file from before it (none in it) has told nothing, and reads as it was; entries that are
+## not words are dropped, and a thing this version has no hint for is kept. The Ui shows a thing's line once ever,
+## and while a boss is on the field only a boss's own line (Ui.next_hint), the rest waiting until it is gone.
+static func _hints_told() -> Array:
+	var out := []
+	var r = _fresh()
+	if not r.told.is_empty() or r.was_told("bat"):
+		out.append("a fresh file has told something: %s" % [r.told])
+	r.tell("bat")
+	r.tell("bat")
+	r.tell("slime~2")
+	var back = Records.new(FILE)
+	if back.told != ["bat", "slime~2"] or not back.was_told("bat") or back.was_told("slime"):
+		out.append("what was told is not read back as told, once each: %s" % [back.told])
+	_put("{\"version\": 4, \"runs\": [], \"music\": false}")
+	r = Records.new(FILE)
+	if not r.told.is_empty() or r.music:
+		out.append("a file from before told does not read as nothing told, music as it was")
+	_put("{\"version\": 4, \"runs\": [], \"told\": [\"bat\", 3, null, \"moon_beast\", \"bat\"]}")
+	r = Records.new(FILE)
+	if r.told != ["bat", "moon_beast"]:
+		out.append("odd entries of told are not dropped, or an unknown thing is not kept: %s" % [r.told])
+	r.set_music(false)
+	if _on_disk().get("told") != ["bat", "moon_beast"]:
+		out.append("what was told is not written back with another setting: %s" % [_on_disk().get("told")])
+	var w = World.new(1, "knight")
+	var boss = w._boss("slime_king", Vector2(100.0, 100.0))
+	if Ui.next_hint(w, ["bat", "slime"]) != 0:
+		out.append("with no boss on the field the first waiting line does not come next")
+	w.enemies.append(boss)
+	if Ui.next_hint(w, ["bat", "slime"]) != -1 or Ui.next_hint(w, ["bat", "slime_king"]) != 1:
+		out.append("with a boss on the field a line other than a boss's comes up, or the boss's does not")
+	boss.dead = true
+	if Ui.next_hint(w, ["bat"]) != 0:
+		out.append("once the boss is dead the waiting lines do not come up")
 	return out
 
 

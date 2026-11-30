@@ -21,7 +21,7 @@ const SECTOR_STEPS := 18 # points along the sweep's arc
 const ROUND := 8 # points on each round end of the charge's band
 const BLINK_STEPS := 4
 const STARS_AT := Vector2(-3.0, -40.0) # the stagger's stars, from its position
-const BAR := Rect2(130.0, 40.0, 220.0, 5.0) # its bar along the top, under the clock; the ui writes its name above it
+const BAR := Rect2(176.0, 46.0, 128.0, 5.0) # its bar along the top, under the clock's panel and right of the HUD's widest left panel; the ui writes its name above it (tools/touch_test.gd lays them out)
 const BAR_COLOUR := "i"
 const BAR_PANEL := Color(0.08, 0.06, 0.12, 0.62)
 ## Lights in the dark, as main.gd's ember lights take them: [middle, radius, energy].
@@ -65,7 +65,7 @@ static func overlay(c: CanvasItem, w) -> void:
 	if e.move == "drain" or e.move == "wave":
 		for b in w.braziers:
 			if b.lit > 0.0:
-				c.draw_arc(b.pos.round(), Realm.brazier_radius(b), 0.0, TAU, 32, Color(SAFE, 0.9 if blink else 0.5), 2.0)
+				c.draw_arc(b.pos.round(), Realm.brazier_radius(w, b), 0.0, TAU, 32, Color(SAFE, 0.9 if blink else 0.5), 2.0)
 		var r: float = e.wave_r if e.move == "wave" else e.T.radius + 4.0 + 8.0 * k
 		c.draw_arc(e.pos.round(), r, 0.0, TAU, 64, Color(WAVE, 0.85), 3.0)
 		c.draw_arc(e.pos.round(), maxf(1.0, r - 4.0), 0.0, TAU, 64, Color(WAVE, 0.35), 2.0)
@@ -126,7 +126,7 @@ static func lights(w) -> Array:
 	var out := [[w.player.pos, Realm.lantern_radius(w), LANTERN_ENERGY]]
 	for b in w.braziers:
 		if b.lit > 0.0:
-			out.append([b.pos, Realm.brazier_radius(b), BRAZIER_ENERGY])
+			out.append([b.pos, Realm.brazier_radius(w, b), BRAZIER_ENERGY])
 	var e = lord(w)
 	if e != null:
 		out.append([e.pos, Config.FINALE.core, CORE_ENERGY])

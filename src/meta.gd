@@ -2,7 +2,10 @@
 ## (불씨 조각) the runs earned, the camp's levels they bought (Config.CAMP), and for each region (Config.REGIONS)
 ## whether it was cleared and the best it went; and the equipment (src/sim/gear.gd): what is owned, at what level and
 ## with how many spare copies, and what each character wears (a file from before it has none: nothing owned, nothing
-## worn). A journey run's end leaves its chests (last_chests) to choose from; they are not saved. Like src/records.gd it reads files, so it lives outside src/sim/ (S1):
+## worn). A journey run's end leaves its chests (last_chests) to choose from; those not chosen yet are saved with the
+## file ("chests", each with the region it came from), so a tab closed before choosing loses none: the next start offers
+## them (src/main.gd). They stay out of the online save (to_data): a pending chest is this device's, and would come
+## twice if another device took it too. Like src/records.gd it reads files, so it lives outside src/sim/ (S1):
 ## a run is handed the levels it starts with (World's meta) and they stay as they are for the whole run.
 ## A missing, broken or other-version file, or a field of the wrong type, is a fresh profile (or a fresh field), never
 ## an error: every value is checked by its type before it is compared or counted (a mismatched == is a script error).
@@ -17,6 +20,7 @@ const Gear := preload("res://src/sim/gear.gd")
 const VERSION := 1 # bump when the fields change; a file of another version is a fresh profile
 const FILE := "user://meta.json"
 const MOST_SHARDS := 1000000 # a count past this in a file is not one this game wrote
+const MOST_CHESTS := 12 # chest offers kept waiting at most (a few runs' worth, never chosen); a file with more is not one this game wrote
 const PART := "%s.part" # a save's own name until it is whole (as src/records.gd's)
 
 var path: String
@@ -27,7 +31,7 @@ var regions := {} # region id -> { "cleared", "night" (best nights kept), "score
 var last_award := {} # what the run that just ended earned (World.shards()), {} until one has
 var gear := {} # the equipment owned (Config.GEAR, src/sim/gear.gd): item id -> { "level" (0 to GEAR_RAISE.most), "copies" (spare ones, toward raising it) }; a starter is always owned and not here
 var worn := {} # what each character wears into a journey: character id -> { slot -> item id }; a slot not here: the starting weapon, or nothing
-var last_chests: Array = [] # the chest offers the run that just ended left to choose from (Gear.chests), first first; not saved
+var last_chests: Array = [] # the chest offers runs left that are not chosen yet (Gear.chests, each with its "region"), first first; saved as "chests"
 var saves := true # false for a run that may not write the player's files (Main.keeps): nothing is added or written
 var writes := 0 # how many times the store has been written whole: src/online.gd uploads the save after it changes
 var _over := false # whether the world was already in an ending on the last step
@@ -42,6 +46,7 @@ func _init(file: String = FILE) -> void:
 	regions = data.regions
 	gear = data.gear
 	worn = data.worn
+	last_chests = data.chests
 
 
 ## The levels a run starts with: none for the demo bot (and so for every bot run: the replay and the balance tool make
@@ -150,7 +155,10 @@ func step(w) -> void:
 ## A run that ended: its shards (World.shards()) added, the region's best kept, saved. Returns the award.
 func add_run(w) -> Dictionary:
 	last_award = w.shards()
-	last_chests = Gear.chests(w, w.region != "" and not cleared(w.region)) # before this run's clear is kept
+	for o in Gear.chests(w, w.region != "" and not cleared(w.region)): # before this run's clear is kept; after any still waiting
+		o.region = w.region
+		last_chests.append(o)
+	last_chests = last_chests.slice(maxi(0, last_chests.size() - MOST_CHESTS))
 	shards = mini(MOST_SHARDS, shards + last_award.total)
 	if w.region != "":
 		var b := best(w.region)
@@ -174,7 +182,10 @@ func write() -> String:
 	var f := FileAccess.open(part, FileAccess.WRITE)
 	if f == null:
 		return "meta: %s cannot be written: nothing is saved" % part
-	var whole := f.store_string(JSON.stringify(to_data(), "\t"))
+	var data := to_data()
+	if not last_chests.is_empty(): # this device's own, beside the save (not in the online one)
+		data.chests = last_chests
+	var whole := f.store_string(JSON.stringify(data, "\t"))
 	f.close()
 	if not whole:
 		return "meta: %s was not written whole: nothing is saved" % part
@@ -227,7 +238,7 @@ static func _count(value, most: int, fallback := 0) -> int:
 ## What a file holds: { shards, levels, chars, regions }, each field read only if it is of the right type and shape; the
 ## rest fresh. A file of another version, or not a JSON object, is all fresh.
 static func read(file: String) -> Dictionary:
-	var out := { "shards": 0, "levels": {}, "chars": {}, "regions": {}, "gear": {}, "worn": {} }
+	var out := { "shards": 0, "levels": {}, "chars": {}, "regions": {}, "gear": {}, "worn": {}, "chests": [] }
 	if not FileAccess.file_exists(file): # stopped inside a save's rename: the whole part is beside it
 		file = PART % file
 	if not FileAccess.file_exists(file):
@@ -235,7 +246,30 @@ static func read(file: String) -> Dictionary:
 	var json := JSON.new() # parse() reports a broken file by its return value; parse_string() also prints an error
 	if json.parse(FileAccess.get_file_as_string(file)) != OK:
 		return out
-	return from_data(json.data)
+	var got := from_data(json.data)
+	got.chests = read_chests(json.data) if readable(json.data) else []
+	return got
+
+
+## The chests a file says are still to choose ("chests"; a file from before them has none): kept only if each offer
+## is as Gear.offer makes it (items that are items, no starter, none twice, at most GEAR_CHESTS.size; clear and first
+## true or false) and names a region, at most MOST_CHESTS of them. Anything else is none.
+static func read_chests(data: Dictionary) -> Array:
+	var offers := []
+	if typeof(data.get("chests")) != TYPE_ARRAY or data.chests.size() > MOST_CHESTS:
+		return offers
+	for o in data.chests:
+		if typeof(o) != TYPE_DICTIONARY or typeof(o.get("items")) != TYPE_ARRAY or o.items.is_empty() or o.items.size() > Config.GEAR_CHESTS.size:
+			return []
+		var items := []
+		for id in o.items:
+			if typeof(id) != TYPE_STRING or not Config.GEAR.has(id) or Gear.starter(id) or items.has(id):
+				return []
+			items.append(id)
+		if typeof(o.get("clear")) != TYPE_BOOL or typeof(o.get("first")) != TYPE_BOOL or typeof(o.get("region")) != TYPE_STRING or not Config.REGIONS.has(o.region):
+			return []
+		offers.append({ "items": items, "clear": o.clear, "first": o.first, "region": o.region })
+	return offers
 
 
 ## What a save holds (a file's JSON, or the online save's data), each field read as read() says; a save of another

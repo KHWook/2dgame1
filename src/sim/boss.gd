@@ -77,7 +77,7 @@ static func step(e, w) -> void:
 				w.lantern = maxf(0.0, w.lantern - R.drain.lantern)
 				for b in w.braziers:
 					if b.lit > 0.0:
-						Realm.dim_brazier(w, b, R.drain.dim)
+						Realm.dim_brazier(w, b, Realm.drain_dim(w))
 				w.events.append({ "kind": "drained", "pos": p.pos })
 			if e.wave_r > Config.VIEW.length():
 				_rest(e)

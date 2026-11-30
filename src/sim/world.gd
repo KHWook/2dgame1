@@ -749,20 +749,38 @@ func slots_used(side_id: String) -> int:
 	return used
 
 
+## Whether the torch is gone tonight: the heart's finale, from its dusk (the night lord swallows the torch a moment
+## into the night, Realm.swallow) until the lord falls. What works only through the torch (by_torch) is not offered
+## then, and what the torch's numbers would do falls to the lantern and the braziers instead (src/sim/realm.gd).
+func torchless() -> bool:
+	return Realm.finale_night(self) and not finale_won
+
+
+## The words of an upgrade's or a filler's row (World.upgrade, Config.FILLERS) as its card says them now: on the
+## finale's night its dark_text, what it does there, when it has one.
+func card_text(u: Dictionary) -> String:
+	return u.get("dark_text", u.text) if torchless() else u.text
+
+
 ## Whether the torch may put this upgrade on the table now: it is this keeper's to have (only), both upgrades it
-## combines are held (needs), it has a level left and may come tonight (from_night), and it is held already, takes
-## no slot, or its side has a slot free.
+## combines are held (needs), it has a level left and may come tonight (from_night), it does not need a torch that is
+## gone (by_torch, torchless), and it is held already, takes no slot, or its side has a slot free.
 func can_offer(id: String) -> bool:
 	if not open_to(id, character) or not Config.UPGRADES[id].get("needs", []).all(func(part): return level(part) > 0):
+		return false
+	if torchless() and Config.UPGRADES[id].get("by_torch", false):
 		return false
 	if level(id) >= max_level(id) or not offered_on(id, night):
 		return false
 	return level(id) > 0 or not takes_slot(id) or slots_used(side(id)) < slots(side(id))
 
 
-## Whether the torch may put this filler on the table now: it would give something (Config.FILLERS).
+## Whether the torch may put this filler on the table now: it would give something (Config.FILLERS). On the
+## finale's night fuel goes to the lantern (_fill), so it comes only once the dark has fallen and the lantern is not full.
 func can_fill(id: String) -> bool:
 	var row: Dictionary = Config.FILLERS[id]
+	if row.has("fuel") and torchless():
+		return dark and lantern < 1.0
 	return row.has("fuel") or row.has("logs") or row.has("score") or player.hp < max_hp()
 
 
@@ -772,6 +790,8 @@ func can_fill(id: String) -> bool:
 func can_combine(made: String) -> bool:
 	var needs: Array = Config.UPGRADES[made].needs
 	if level(made) > 0 or not (needs + [made]).all(func(id): return open_to(id, character)):
+		return false
+	if torchless() and Config.UPGRADES[made].get("by_torch", false): # the finale is a run's last night: never offered now
 		return false
 	for side_id in Config.BUILD.slots:
 		var wanted: int = needs.filter(func(id): return level(id) == 0 and takes_slot(id) and side(id) == side_id).size()
@@ -843,7 +863,10 @@ func _take(id: String, act := true) -> void:
 
 
 func _fill(row: Dictionary) -> void:
-	fuel = minf(max_fuel(), fuel + row.get("fuel", 0.0))
+	if dark: # the torch is swallowed: its fuel fills the lantern, a share of it as of the torch's tank
+		lantern = minf(1.0, lantern + row.get("fuel", 0.0) / T.max_fuel)
+	else:
+		fuel = minf(max_fuel(), fuel + row.get("fuel", 0.0))
 	player.hp = mini(max_hp(), player.hp + row.get("heal", 0))
 	score += row.get("score", 0)
 	var count: int = row.get("logs", 0)
@@ -1142,7 +1165,7 @@ func _spark_at(target) -> bool:
 ## they would without it.
 func _beacon(e) -> void:
 	var every: float = mod("beacon_every", 0.0)
-	if every > 0.0 and time >= next_beacon and in_light(e.pos) and _spark_at(_nearest(Config.SPARK.speed * Config.SPARK.life) if e.dead else e):
+	if every > 0.0 and not dark and time >= next_beacon and in_light(e.pos) and _spark_at(_nearest(Config.SPARK.speed * Config.SPARK.life) if e.dead else e):
 		next_beacon = time + every
 
 
@@ -1355,7 +1378,10 @@ func _damage(e, n: int, from: Vector2, blade := false, push := 1.0, fire := fals
 		bosses_killed += 1
 	Gear.killed(self, e, blade)
 	if blade and stats.has("kill_fuel"): # the woodcutter's camp ember_axe: each kill by its own blow feeds the fire
-		fuel = minf(max_fuel(), fuel + stats.kill_fuel)
+		if dark: # or, the torch swallowed, the lantern: as large a share of it as of the torch's tank
+			lantern = minf(1.0, lantern + stats.kill_fuel / T.max_fuel)
+		else:
+			fuel = minf(max_fuel(), fuel + stats.kill_fuel)
 	if e.T.get("poison", false):
 		puddles.append({ "pos": e.pos, "radius": Config.POISON.puddle_radius, "life": Config.POISON.puddle_life })
 	if mod("haste_time", 0.0) > 0.0:
@@ -1447,8 +1473,9 @@ func _spawns() -> void:
 		if logs.size() < Config.WOOD.max_on_ground + mod("wood_extra", 0):
 			var spot = _free_spot(Config.WOOD.keep_away, grove if grove != null and rng.chance(Config.TERRAIN.grove_share) else null) # the forest's edge grows most of the wood
 			if spot != null and camp_level(meta, "near_wood") > 0: # the camp's near wood: pulled toward the torch
-				var away: Vector2 = spot - torch
-				spot = torch + away.normalized() * maxf(Config.WOOD.keep_away, away.length() * camp_value(meta, "near_wood"))
+				var to: Vector2 = Realm.wood_anchor(self, spot) # (in the finale, toward the brazier nearest it)
+				var away: Vector2 = spot - to
+				spot = to + away.normalized() * maxf(Config.WOOD.keep_away, away.length() * camp_value(meta, "near_wood"))
 			if spot != null:
 				logs.append(spot)
 	if time >= next_berry:
