@@ -456,6 +456,17 @@ static func makes_music(headless: bool) -> bool:
 	return not headless
 
 
+## The input the world steps with on this physics frame (f, with what was pressed while it was held), or null while
+## the juice holds it (hit-stop, a boss's slowed fall: Juice.gate). Every step gets the input it would have had; only
+## when it comes moves (tools/rules_test.gd's _hit_stop runs the bot and a player's presses through this).
+static func gated(juice, f: InputFrame):
+	var go = juice.gate(f.pressed)
+	if go == null:
+		return null
+	f.pressed = go
+	return f
+
+
 ## What holds the world this tick, so that it is not stepped: "screen" under the pause, the guide, the choosing
 ## screen or a phone held upright (the presses made there are dropped), "win" under the win box alone (which those
 ## presses may answer), "" when nothing does.
@@ -658,11 +669,14 @@ func _physics_process(_delta: float) -> void:
 		_sound("click")
 		_again(again == "retry")
 		return
-	var holding: bool = juice.hold > 0 # hit-stop: the world is not stepped, so it is the same step a moment later
-	juice.frame()
+	# Hit-stop and a boss's slowed fall: the world is not stepped, so it is the same step a moment later, and what was
+	# pressed meanwhile is kept for it (Juice.gate). Nothing is caught up afterwards.
+	var go = gated(juice, f)
 	position = juice.offset # the field and its lights; the HUD is on its own layer and stays put
 	painter.shake = juice.offset
-	if holding:
+	painter.danger = juice.danger
+	painter.white = juice.white()
+	if go == null:
 		perf_held += 1
 		overlay.queue_redraw()
 		return
@@ -689,10 +703,11 @@ func _physics_process(_delta: float) -> void:
 			stung.append(name)
 	for name in juice.sounds:
 		if not stung.has(Sfx.STAND_INS.get(name, "")): # a sting that plays takes its effect's place (Sfx.STAND_INS)
-			_sound(name)
+			_sound(name, juice.pitches.get(name, 1.0))
 	music.sounded(juice.sounds)
 	if won_in(world.events):
 		_set_winning(true)
+	ui.combo_step(juice.combo, juice.combo_grew)
 	ui.after_step(world)
 	queue_redraw()
 	overlay.queue_redraw()
@@ -764,20 +779,27 @@ func _music(delta: float) -> void:
 ## A sound effect (Sfx.SOUNDS), from the moment a browser lets the page sound (Music.may_play): one played before that
 ## would wait in the suspended page and all sound at once on the first tap. None before _ready has made the players
 ## (the touch tests drive a main.gd that never entered the tree).
-func _sound(name: String) -> void:
+## pitch: how much higher this play is (a kill in a combo, Juice.pitches), on top of the sound's own stray.
+func _sound(name: String, pitch := 1.0) -> void:
 	if sfx.has(name) and music.may_play(OS.has_feature("web")):
+		sfx[name].pitch_scale = pitch
 		sfx[name].play()
 
 
-## The night's bed (Sfx.LOOPS) plays from the moment the page may sound, under everything, with the music on or off
-## (M turns the music off; the effects stay, and the bed is one of them).
-## Not in a run without a screen (makes_music): a loop still playing when Godot quits there leaks its playback.
+## The bed of where the run is (Sfx.bed: the swamp's own, else the night's) plays from the moment the page may sound,
+## under everything, with the music on or off (M turns the music off; the effects stay, and the bed is one of them).
+## The other beds are stopped. Not in a run without a screen (makes_music): a loop still playing when Godot quits
+## there leaks its playback.
 func _ambience() -> void:
 	if not makes_music(DisplayServer.get_name() == "headless") or not music.may_play(OS.has_feature("web")):
 		return
+	var here := Sfx.bed(world.region)
 	for name in Sfx.LOOPS:
 		var player: AudioStreamPlayer = sfx[name]
-		if player.stream != null and not player.playing:
+		if name != here:
+			if player.playing:
+				player.stop()
+		elif player.stream != null and not player.playing:
 			player.play()
 
 

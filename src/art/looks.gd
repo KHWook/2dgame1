@@ -17,26 +17,30 @@ const FRAMES := ["%s_a", "%s_b"]
 ## dark_glow: the same, painted only while it is outside the torch's light, with a streak behind it (a kind with
 ## dark_speed_mult in its row, so you see where it is faster). in_dark: [PALETTE key, PALETTE key]: the pixels of its
 ## own sprite drawn with the first key (its eyes) show in the second colour while it is outside the light, where the
-## night is too dark to see the rest of it. A kind with a glow or a dark_glow needs none.
+## night is too dark to see the rest of it. A kind with a glow or a dark_glow needs none. death: how it bursts when
+## it is killed (src/art/effects.gd's DEATHS): "chunks" of it flying and bouncing, "goo" thrown up and splatting on
+## the ground, or "smoke" curling up into wisps.
 const DEFAULT := {
 	"steps": 12, "anchor": Vector2(8.0, 10.0), "shadow": "shadow", "shadow_at": Vector2(-6.0, 1.0),
 	"flies": false, "turns": false, "bits": ["W", "a", "A"], "glow": "", "dark_glow": "", "in_dark": [],
+	"death": "chunks",
 }
+const DEATHS := ["chunks", "goo", "smoke"]
 const ENEMIES := {
-	"slime": { "steps": 14, "bits": ["h", "g", "G"], "in_dark": ["W", "h"] },
+	"slime": { "steps": 14, "bits": ["h", "g", "G"], "in_dark": ["W", "h"], "death": "goo" },
 	"bat": { "steps": 5, "anchor": Vector2(8.0, 11.0), "shadow": "shadow_small", "shadow_at": Vector2(-4.0, 4.0), "flies": true, "bits": ["p", "P", "q"], "dark_glow": "bat_eyes" },
-	"shade": { "steps": 14, "bits": ["7", "8", "l"], "glow": "shade_eyes" },
-	"big_slime": { "steps": 18, "anchor": Vector2(12.0, 13.0), "shadow": "shadow_big", "shadow_at": Vector2(-10.0, 2.0), "bits": ["h", "G", "j"], "in_dark": ["W", "h"] },
+	"shade": { "steps": 14, "bits": ["7", "8", "l"], "glow": "shade_eyes", "death": "smoke" },
+	"big_slime": { "steps": 18, "anchor": Vector2(12.0, 13.0), "shadow": "shadow_big", "shadow_at": Vector2(-10.0, 2.0), "bits": ["h", "G", "j"], "in_dark": ["W", "h"], "death": "goo" },
 	"thief": { "steps": 6, "turns": true, "bits": ["o", "O", "n"], "in_dark": ["W", "y"] },
 	"boar": { "steps": 7, "turns": true, "bits": ["b", "B", "S"], "in_dark": ["i", "i"] },
-	"moth": { "steps": 4, "anchor": Vector2(8.0, 9.0), "shadow": "shadow_small", "shadow_at": Vector2(-4.0, 5.0), "flies": true, "bits": ["w", "c", "d"], "in_dark": ["w", "f"] },
+	"moth": { "steps": 4, "anchor": Vector2(8.0, 9.0), "shadow": "shadow_small", "shadow_at": Vector2(-4.0, 5.0), "flies": true, "bits": ["w", "c", "d"], "in_dark": ["w", "f"], "death": "smoke" },
 	"spitter": { "steps": 16, "bits": ["C", "D", "y"], "in_dark": ["e", "e"] },
 	"drummer": { "steps": 15, "anchor": Vector2(8.0, 11.0), "bits": ["F", "O", "w"], "in_dark": ["w", "y"] },
 	"boar_chief": { "steps": 7, "turns": true, "anchor": Vector2(12.0, 12.0), "shadow": "shadow_big", "shadow_at": Vector2(-10.0, 4.0), "bits": ["b", "B", "W"], "in_dark": ["i", "i"] },
-	"poison_slime": { "steps": 16, "bits": ["p", "P", "g"], "in_dark": ["W", "g"] },
-	"slime_king": { "steps": 20, "anchor": Vector2(16.0, 17.0), "shadow": "shadow_huge", "shadow_at": Vector2(-14.0, 5.0), "bits": ["h", "g", "Y"], "in_dark": ["W", "h"] },
-	"shade_lord": { "steps": 16, "anchor": Vector2(12.0, 14.0), "shadow": "shadow_big", "shadow_at": Vector2(-10.0, 6.0), "bits": ["7", "8", "Y"], "glow": "shade_lord_eyes" },
-	"shade_decoy": { "steps": 16, "anchor": Vector2(12.0, 14.0), "shadow": "shadow_big", "shadow_at": Vector2(-10.0, 6.0), "bits": ["7", "8", "9"], "glow": "shade_decoy_eyes" },
+	"poison_slime": { "steps": 16, "bits": ["p", "P", "g"], "in_dark": ["W", "g"], "death": "goo" },
+	"slime_king": { "steps": 20, "anchor": Vector2(16.0, 17.0), "shadow": "shadow_huge", "shadow_at": Vector2(-14.0, 5.0), "bits": ["h", "g", "Y"], "in_dark": ["W", "h"], "death": "goo" },
+	"shade_lord": { "steps": 16, "anchor": Vector2(12.0, 14.0), "shadow": "shadow_big", "shadow_at": Vector2(-10.0, 6.0), "bits": ["7", "8", "Y"], "glow": "shade_lord_eyes", "death": "smoke" },
+	"shade_decoy": { "steps": 16, "anchor": Vector2(12.0, 14.0), "shadow": "shadow_big", "shadow_at": Vector2(-10.0, 6.0), "bits": ["7", "8", "9"], "glow": "shade_decoy_eyes", "death": "smoke" },
 }
 ## What a boss's decoys (its row's split) look like: a look above, drawn as <look>_a and <look>_b. The shade lord's
 ## have its shape under a plain hood, with dull eyes where its own burn blue: the real one has the crown and the blue eyes.
@@ -238,6 +242,7 @@ static func problems() -> Array:
 		if Sprites.missing(frames).is_empty():
 			out.append_array(dark_problems(kind, look, frames.map(func(f): return Sprites.rows(f))))
 		out.append_array(tier_problems(kind, Config.ENEMY_TYPES[kind].get("boss", false), Sprites.TIERS.get(kind, []), TIER_NAMES.get(kind, []), Config.TIERS.size()))
+		out.append_array(death_problems(kind, look))
 	for kind in Config.ENEMY_TYPES:
 		if Config.ENEMY_TYPES[kind].has("split") and not DECOYS.has(kind):
 			out.append("Boss '%s' splits off decoys but they have no look. Fix: add it to DECOYS in src/art/looks.gd (and draw that look's _a and _b in src/art/sprites.gd)." % kind)
@@ -277,6 +282,13 @@ static func problems() -> Array:
 		else:
 			wanted.append(CAMP_ICONS[id])
 	return out + Sprites.missing(wanted)
+
+
+## What is wrong with how an enemy kind dies on screen: its death is one Effects knows how to burst (DEATHS).
+static func death_problems(kind: String, look: Dictionary) -> Array:
+	if DEATHS.has(look.get("death", "")):
+		return []
+	return ["Enemy kind '%s' dies as '%s', which is no death the effects know. Fix: give it one of %s in ENEMIES in src/art/looks.gd." % [kind, look.get("death", ""), DEATHS]]
 
 
 ## What is wrong with the characters' looks: every character in the rules (ids) has one, with a sprite and a weapon
@@ -356,4 +368,10 @@ static func selftest() -> Array:
 		fails.append("[A2] missed a character swinging a weapon nobody drew")
 	if not character_problems(["a"], { "a": look }).is_empty():
 		fails.append("[A2] flagged a character with a full look")
+	var melts: Dictionary = DEFAULT.duplicate()
+	melts.death = "melt"
+	if death_problems("x", melts).is_empty():
+		fails.append("[A2] missed an enemy dying in a way the effects do not know")
+	if not death_problems("x", DEFAULT).is_empty():
+		fails.append("[A2] flagged an enemy dying in chunks")
 	return fails

@@ -23,6 +23,7 @@ const Winbox := preload("res://src/winbox.gd")
 const Journey := preload("res://src/journey.gd")
 const Camp := preload("res://src/camp.gd")
 const Meta := preload("res://src/meta.gd")
+const Juice := preload("res://src/art/juice.gd")
 
 signal chosen(slot: int) # a card was clicked: main.gd presses that slot's key for the next step
 signal rerolled # the reroll button was clicked: main.gd presses "reroll" for the next step
@@ -98,6 +99,16 @@ const FADE := 0.2
 const POP_TIME := 0.3
 const POP_GROW := 0.3
 const GAIN_TIME := 0.9
+## The run of kills (Juice.combo), over the keeper's head from Juice.COMBO_SHOWN kills on: bigger and hotter the
+## longer it runs (COMBO_LOOKS: [from this many kills, font size, colour], the first that fits), popping at each kill,
+## and rising away as it fades once the run is over.
+const COMBO_WORD := "%d연속!"
+const COMBO_LOOKS := [[12, HUGE, Color("#ff5a4a")], [8, BIG, Color("#ff9a3c")], [5, BIG, Color("#ffd84a")], [0, SMALL, Color("#ffe6a8")]]
+const COMBO_ABOVE := 24.0 # from the keeper's position to the word's bottom
+const COMBO_POP := 0.22 # seconds a kill's pop takes to settle
+const COMBO_GROW := 0.45 # how much bigger it is at the pop
+const COMBO_FADE := 0.5 # seconds it takes to fade once the run is over
+const COMBO_RISE := 8.0
 const GAIN_RISE := 6.0
 ## Hints: along the bottom, under what glows (so a warning line shows through), faded when something is behind them.
 const HINT_STEPS := 60 * 4 # simulation steps a hint stays up
@@ -329,6 +340,10 @@ var night_label: Label
 var score_word: Label
 var score_label: Label
 var gain_label: Label
+var combo_label: Label
+var combo_n := 0 # the run it shows (0: none)
+var combo_pop := 0.0
+var combo_fade := -1.0 # seconds into its fade, -1 while the run goes on
 var clock_word: Label
 var clock: Label
 var fuel_time: Label
@@ -411,6 +426,8 @@ func setup(the_painter, the_records, overlay: Node2D, slot: int, w) -> void:
 	score_word.text = "점수"
 	score_label = _label(self, BIG, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 	gain_label = _label(self, SMALL, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+	combo_label = _label(self, SMALL, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+	combo_label.visible = false
 	clock_word = _label(self, SMALL, MUTED)
 	clock_word.text = "새벽까지"
 	clock = _label(self, BIG, CREAM)
@@ -598,6 +615,51 @@ func after_step(w) -> void:
 	_hints(w)
 
 
+## Call after each world step with the run of kills (Juice.combo) and whether that step added to it.
+func combo_step(n: int, grew: bool) -> void:
+	if grew and n >= Juice.COMBO_SHOWN:
+		combo_n = n
+		combo_pop = 1.0
+		combo_fade = -1.0
+	elif n < combo_n and combo_fade < 0.0: # the run is over (or a new one has started under the shown count)
+		combo_fade = 0.0
+
+
+## The font size and colour of a run of n kills (COMBO_LOOKS).
+static func combo_look(n: int) -> Array:
+	for look in COMBO_LOOKS:
+		if n >= look[0]:
+			return [look[1], look[2]]
+	return [SMALL, CREAM]
+
+
+func _combo_frame(w, delta: float) -> void:
+	if combo_fade >= 0.0:
+		combo_fade += delta
+		if combo_fade >= COMBO_FADE:
+			combo_n = 0
+			combo_fade = -1.0
+	combo_label.visible = combo_n > 0 and not ENDINGS.has(w.phase) and not paused
+	if not combo_label.visible:
+		return
+	combo_pop = maxf(0.0, combo_pop - delta / COMBO_POP)
+	var look := combo_look(combo_n)
+	var f := font(look[0])
+	if f != null:
+		combo_label.add_theme_font_override("font", f)
+	combo_label.add_theme_font_size_override("font_size", look[0])
+	combo_label.add_theme_color_override("font_color", look[1].lerp(Color.WHITE, combo_pop * combo_pop))
+	combo_label.text = COMBO_WORD % combo_n
+	var k := maxf(0.0, combo_fade) / COMBO_FADE
+	combo_label.modulate.a = 1.0 - k * k
+	var width := _width(combo_label) + 2.0
+	combo_label.size = Vector2(width, look[0] + 4.0)
+	var at: Vector2 = w.player.pos + Vector2(-width / 2.0, -COMBO_ABOVE - combo_label.size.y - COMBO_RISE * k)
+	combo_label.position = at.clamp(Vector2(2.0, 2.0), Painter.VIEW - combo_label.size - Vector2(2.0, 2.0)).round()
+	combo_label.pivot_offset = Vector2(width / 2.0, combo_label.size.y)
+	combo_label.scale = Vector2.ONE * (1.0 + COMBO_GROW * combo_pop * combo_pop)
+
+
 func set_paused(on: bool, w) -> void:
 	paused = on
 	if on:
@@ -634,6 +696,7 @@ func frame(w, delta: float) -> void:
 	_flight(w, delta)
 	_told(w, delta)
 	_hint_frame(w, delta)
+	_combo_frame(w, delta)
 	pause_box.visible = paused
 	if paused:
 		pause_box.reset_size()
