@@ -7,14 +7,15 @@
 extends RefCounted
 
 const Chooser := preload("res://src/chooser.gd")
+const Frame := preload("res://src/frame.gd")
 
 const WAIT := Chooser.WAIT
-const CARD := Vector2(144.0, 168.0)
-const TOP := 40.0
-const LEFT := 20.0
-const CARD_GAP := 4.0
+const CARD := Vector2(146.0, 168.0) # as tall as the card with the most words (tools/gear_test.gd lays each out)
+const TOP := Frame.TOP
+const LEFT := Frame.LEFT
+const CARD_GAP := 5.0
 const PAD := 1.5
-const TAKE := Rect2(192.0, 236.0, 96.0, 24.0)
+const TAKE := Rect2(368.0, 230.0, 96.0, 24.0) # the screen's act, the last of the line of buttons (Frame.right_button(0))
 const TAKE_KEYS := Chooser.START_KEYS
 const LEFT_KEYS := [KEY_LEFT, KEY_A]
 const RIGHT_KEYS := [KEY_RIGHT, KEY_D]

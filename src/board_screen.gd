@@ -17,32 +17,36 @@ extends RefCounted
 
 const Config := preload("res://src/sim/config.gd")
 const Chooser := preload("res://src/chooser.gd")
+const Frame := preload("res://src/frame.gd")
 
 const WAIT := Chooser.WAIT
 const ENDLESS := "endless"
-const LEFT := 16.0
-const TAB_TOP := 24.0
-const TAB := Vector2(84.0, 22.0)
+const LEFT := Frame.LEFT
+const TAB_TOP := Frame.TABS_TOP
+const TAB := Vector2(84.0, Frame.TAB_TALL)
 const TAB_GAP := 4.0
-const TOP := 50.0 # the first row's top edge
-const ROW := Vector2(394.0, 16.0)
-const ROW_GAP := 1.0
+const TOP := 53.0 # the first row's top edge
+const ROW := Vector2(394.0, 15.0) # a line of a list, not a thing to press: no edge, one after another (ROW_GAP 0)
+const ROW_GAP := 0.0
 const PER_PAGE := 10
-const MINE := Rect2(16.0, 222.0, 394.0, 16.0) # this player's best, under the rows, when it is not among them
-const PAGE_UP := Rect2(418.0, 50.0, 46.0, 52.0)
-const PAGE_DOWN := Rect2(418.0, 167.0, 46.0, 52.0)
-const BACK := Rect2(16.0, 242.0, 96.0, 24.0)
-const NAME := Rect2(120.0, 242.0, 96.0, 24.0)
-const LINK := Rect2(224.0, 242.0, 96.0, 24.0)
-const UPLOAD := Rect2(328.0, 242.0, 136.0, 24.0)
+const MINE := Rect2(16.0, 206.0, 394.0, 18.0) # this player's best, under the rows, when it is not among them
+const PAGE_UP := Rect2(418.0, 53.0, 46.0, 52.0)
+const PAGE_DOWN := Rect2(418.0, 151.0, 46.0, 52.0)
+const BACK := Frame.BACK
+const NAME := Rect2(144.0, 230.0, 96.0, 24.0) # the screen's own acts, from the right end of the line of buttons
+const LINK := Rect2(248.0, 230.0, 96.0, 24.0)
+const UPLOAD := Rect2(352.0, 230.0, 112.0, 24.0)
 const BUTTONS := ["back", "name", "link", "upload"] # along the bottom, left to right
-const BOX := Rect2(72.0, 48.0, 336.0, 176.0) # a box over the board: the name, the link, the code, the question
-const FIELD := Rect2(96.0, 120.0, 288.0, 26.0)
-const YES := Rect2(144.0, 190.0, 92.0, 24.0) # a box's two buttons: save / move / replace, and cancel
-const NO := Rect2(244.0, 190.0, 92.0, 24.0)
-const MAKE := Rect2(88.0, 190.0, 100.0, 24.0) # the link's three
-const ENTER := Rect2(192.0, 190.0, 100.0, 24.0)
-const CLOSE := Rect2(296.0, 190.0, 96.0, 24.0)
+## A box over the board (the name, the link, the code, the question) is the frame again, small: its title on top,
+## what it holds, its line of buttons, and the line of keys under them.
+const BOX := Rect2(72.0, 48.0, 336.0, 176.0)
+const FIELD := Rect2(96.0, 110.0, 288.0, 26.0)
+const YES := Rect2(144.0, 176.0, 92.0, 24.0) # a box's two buttons: save / move / replace, and cancel
+const NO := Rect2(244.0, 176.0, 92.0, 24.0)
+const MAKE := Rect2(88.0, 176.0, 100.0, 24.0) # the link's three
+const ENTER := Rect2(192.0, 176.0, 100.0, 24.0)
+const CLOSE := Rect2(296.0, 176.0, 96.0, 24.0)
+const BOX_HINT := Rect2(78.0, 205.0, 324.0, 12.0) # the box's line of keys
 const PAD := 1.5 # a tab, a button or the field answers this far past its drawn edge (less than half of every gap)
 const CODE_LENGTH := 6
 const CODE_FORM := "코드는 영문과 숫자 6자"
