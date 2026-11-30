@@ -743,6 +743,12 @@ func _end_or_offer() -> void:
 		_offer()
 
 
+## The night whose end the run is played for: endless's goal (the win), or a journey's last night (its clear). What
+## the HUD counts toward (Painter.goal_pips, Ui.dusk_words).
+func goal_night() -> int:
+	return goal if R.is_empty() else R.nights
+
+
 ## Whether this is the journey's last night (never, endless).
 func last_night() -> bool:
 	return not R.is_empty() and night >= R.nights

@@ -452,22 +452,22 @@ const ATTACK_TIMES := ["attack_time", "attack_hit_at", "attack_hit_until"]
 ## keeper walks slow times as fast
 ## inside one, and enemies that walk (not those that fly) enemy_slow times as fast.
 const SWAMP_NIGHTS := [
-	{ "burn": 2.3, "spawn": [2.8, 1.9], "who": { "slime": 0.55, "bat": 0.2, "poison_slime": 0.25 } },
-	{ "burn": 2.7, "spawn": [2.35, 1.6], "who": { "slime": 0.45, "bat": 0.2, "thief": 0.1, "poison_slime": 0.25 } },
-	{ "burn": 3.25, "spawn": [1.9, 1.28], "who": { "slime": 0.35, "bat": 0.15, "thief": 0.1, "shade": 0.15, "poison_slime": 0.25 } },
-	{ "burn": 3.65, "spawn": [1.66, 1.09], "who": { "slime": 0.3, "bat": 0.15, "thief": 0.1, "shade": 0.15, "big_slime": 0.05, "poison_slime": 0.25 } },
-	{ "burn": 3.95, "spawn": [1.47, 0.95], "who": { "slime": 0.3, "bat": 0.15, "thief": 0.1, "shade": 0.15, "big_slime": 0.05, "poison_slime": 0.25 } },
-	{ "burn": 4.25, "spawn": [1.33, 0.87], "who": { "slime": 0.25, "bat": 0.15, "thief": 0.1, "shade": 0.15, "big_slime": 0.05, "poison_slime": 0.3 } },
+	{ "burn": 2.65, "spawn": [2.8, 1.9], "who": { "slime": 0.55, "bat": 0.2, "poison_slime": 0.25 } },
+	{ "burn": 3.05, "spawn": [2.35, 1.6], "who": { "slime": 0.45, "bat": 0.2, "thief": 0.1, "poison_slime": 0.25 } },
+	{ "burn": 3.6, "spawn": [1.52, 1.02], "who": { "slime": 0.35, "bat": 0.15, "thief": 0.1, "shade": 0.15, "poison_slime": 0.25 } },
+	{ "burn": 4.0, "spawn": [1.33, 0.87], "who": { "slime": 0.3, "bat": 0.15, "thief": 0.1, "shade": 0.15, "big_slime": 0.05, "poison_slime": 0.25 } },
+	{ "burn": 4.3, "spawn": [1.18, 0.76], "who": { "slime": 0.3, "bat": 0.15, "thief": 0.1, "shade": 0.15, "big_slime": 0.05, "poison_slime": 0.25 } },
+	{ "burn": 4.6, "spawn": [1.06, 0.7], "who": { "slime": 0.25, "bat": 0.15, "thief": 0.1, "shade": 0.15, "big_slime": 0.05, "poison_slime": 0.3 } },
 ]
 const REGIONS := {
 	"forest": {
 		"name": "어두운 숲", "nights": 5, "text": "늘 지키던 숲. 셋째 밤과 다섯째 밤에 보스가 온다", "after": "",
-		"bosses": { 3: { "turn": 0, "strength": 0.5 }, 5: { "turn": 1, "strength": 0.7 } },
+		"bosses": { 3: { "turn": 0, "strength": 0.6 }, 5: { "turn": 1, "strength": 1.0 } },
 		"clear_shards": 60,
 	},
 	"swamp": {
 		"name": "안개 늪", "nights": 6, "text": "안개에 빛이 좁고 진흙이 발을 잡는다. 독 슬라임이 산다", "after": "forest",
-		"bosses": { 3: { "kinds": ["shade_lord"], "strength": 0.5 }, 6: { "kinds": ["slime_king"], "strength": 1.6 } },
+		"bosses": { 3: { "kinds": ["shade_lord"], "strength": 0.5 }, 6: { "kinds": ["slime_king"], "strength": 2.4 } },
 		"clear_shards": 100, "nights_table": SWAMP_NIGHTS, "light_mult": 0.82, "look": "swamp",
 		"summon": { "slime_king": "poison_slime" },
 		"bog": { "count": 6, "radius": [13.0, 22.0], "keep_away": 34.0, "apart": 6.0, "tries": 20, "slow": 0.6, "enemy_slow": 0.7 },

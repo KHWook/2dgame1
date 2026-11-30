@@ -21,9 +21,10 @@ const Config := preload("res://src/sim/config.gd")
 const SEEDS := 20
 const STEPS := 60 * 600 # a bot still standing after this long is counted where it stands
 const LONG_STEPS := 60 * 60 * 20
-## About 110 shards spent with sense after one or two forest clears (a clear pays some 125): a heart and a small
-## upgrade to start with (the two items that do the most for their price). What the swamp is tuned for.
-const TYPICAL := { "vigor": 1, "head_start": 1 }
+## About 105 shards spent with sense after one or two forest clears (a clear pays some 125): a heart, a little fuel at
+## the start, a little quicker hauling (the three that do the most for their price since the merge with main, where
+## the head start's small upgrade takes a slot a later card wanted). What the swamp is tuned for.
+const TYPICAL := { "vigor": 1, "kindling": 1, "haul": 1 }
 const LATE_FROM := 10
 const LATE_STEPS := 60 * 60 * 12 # twelve nights: past the twentieth
 

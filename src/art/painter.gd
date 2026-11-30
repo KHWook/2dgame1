@@ -783,7 +783,7 @@ func _night_bar(c: CanvasItem, w) -> void:
 ## Where the goal's pips are, the first dawn's first: none when the row would not fit (GOAL_MOST).
 static func goal_pips(w) -> Array:
 	var out := []
-	var n: int = w.goal
+	var n: int = w.goal_night()
 	if n > GOAL_MOST:
 		return out
 	var left := roundf(NIGHT_BAR.get_center().x - (n * GOAL_PIP.x + (n - 1) * GOAL_GAP) / 2.0)

@@ -190,6 +190,8 @@ const NEW_KEYS := "R 새 판"
 const NEW_TOUCH := "새 판"
 const GOAL_FIRST := "%d번째 새벽까지 지키면 이긴다 · "
 const GOAL_LEFT := "새벽이 왔다! 승리까지 %d번 · "
+const JOURNEY_FIRST := "%d번째 밤의 보스를 쓰러뜨리면 여정 완료 · "
+const JOURNEY_LEFT := "새벽이 왔다! 여정 완료까지 %d밤 · "
 const OPENED := "새로 열렸다: %s"
 const LONG_NAME := "긴 밤"
 const LONG_KEYS := "L 긴 밤 · %d번째 새벽까지: %s"
@@ -801,6 +803,8 @@ func _offer(w, delta: float) -> void:
 ## What a dusk's offer says first: on the first night the goal, on a later one that dawn came and how many more
 ## dawns win the run; once the run is won (or its start was past the goal), only that dawn came.
 static func dusk_words(w) -> String:
+	if w.region != "": # a journey: toward its clear, not the win
+		return JOURNEY_FIRST % w.R.nights if w.night == 1 else JOURNEY_LEFT % (w.R.nights - w.night + 1)
 	if w.won or w.night > w.goal:
 		return "새벽이 왔다! "
 	return GOAL_FIRST % w.goal if w.night == 1 else GOAL_LEFT % (w.goal - w.night + 1)

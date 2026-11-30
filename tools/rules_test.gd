@@ -4540,6 +4540,10 @@ static func _journey() -> Array:
 	g.time = L - Config.STEP * 0.5
 	var heard := _play(g, 1)
 	_expect(out, "a journey's dawn at the goal's night is no win", [heard.has("dawn"), heard.has("won"), g.won], [true, false, false])
+	for id in Config.REGIONS:
+		var h = World.new(1, "knight", id)
+		_expect(out, "%s: the HUD counts toward its last night, not the win" % id, [Painter.goal_pips(h).size(), Ui.dusk_words(h).contains("여정 완료")], [Config.REGIONS[id].nights, true])
+	_expect(out, "endless: the HUD counts toward the win as before", Painter.goal_pips(World.new(1)).size(), Config.GOAL.night)
 	var eg = _journey_night("", 3)
 	eg.goal = 3
 	eg.bosses_due = []
