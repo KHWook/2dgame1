@@ -1622,8 +1622,8 @@ func _camp_build() -> void:
 	camp_leave.position = Camp.BACK.position
 	camp_leave.size = Camp.BACK.size
 	camp_hint = _label(self, SMALL, MUTED)
-	camp_hint.size = Vector2(150.0, 12.0)
-	camp_hint.position = Vector2(Camp.row_rect(0).position.x, Camp.BACK.position.y + 6.0)
+	camp_hint.size = Vector2(Camp.ROW.x, 12.0)
+	camp_hint.position = Vector2(Camp.row_rect(0).position.x, Camp.TOP - 14.0)
 	camp_note = _label(self, SMALL, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 	camp_note.size = Vector2(150.0, 12.0)
 	camp_note.position = Vector2(Camp.row_rect(0).end.x - 150.0, Camp.BACK.position.y + 6.0)
@@ -1673,11 +1673,7 @@ func _camp_frame(delta: float) -> void:
 		for k in r.pips.size():
 			r.pips[k].color = GOLD if k < n else CHOOSE_PIP_OFF
 		var cost: int = meta.cost(id)
-		r.text.text = (rows[n].text if n < rows.size() else rows[-1].text + " (최대)") if n < rows.size() or n > 0 else rows[0].text
-		if n >= rows.size():
-			r.text.text = rows[-1].text + " · 최대"
-		elif n > 0:
-			r.text.text = "%s → %s" % [rows[n - 1].text, rows[n].text]
+		r.text.text = rows[-1].text + " · 최대" if n >= rows.size() else ("다음: " if n > 0 else "") + rows[n].text
 		r.cost.text = str(cost) if cost >= 0 else "최대"
 		r.shard.visible = cost >= 0
 		r.cost.add_theme_color_override("font_color", (GOLD if meta.shards >= cost else RED) if cost >= 0 else FRESH)

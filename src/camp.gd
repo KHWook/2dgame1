@@ -11,11 +11,11 @@ const Config := preload("res://src/sim/config.gd")
 const Chooser := preload("res://src/chooser.gd")
 
 const WAIT := Chooser.WAIT
-const ROW := Vector2(372.0, 34.0)
-const TOP := 34.0 # the first row's top edge; the heading and the shards are above it
+const ROW := Vector2(372.0, 32.0)
+const TOP := 42.0 # the first row's top edge; the heading, the shards and what to press are above it
 const GAP := 5.0
 const PAD := 2.0 # a row answers this far past its drawn edge (less than half the gap, so rows never overlap)
-const BACK := Rect2(192.0, 230.0, 96.0, 24.0)
+const BACK := Rect2(192.0, 234.0, 96.0, 24.0)
 const BUY_KEYS := Chooser.START_KEYS
 const LEAVE_KEYS := [KEY_ESCAPE, KEY_BACKSPACE]
 const NEXT_KEYS := [KEY_RIGHT, KEY_D, KEY_DOWN, KEY_S]

@@ -354,8 +354,8 @@ const CAMP := {
 		{ "cost": 35, "text": "장작을 들고 5% 빨리, 조금 멀리서 줍는다", "value": 1.05, "grab_bonus": 1.0 },
 		{ "cost": 90, "text": "장작을 들고 10% 빨리, 더 멀리서 줍는다", "value": 1.1, "grab_bonus": 2.0 }] },
 	"reroll": { "name": "다시 뽑기", "levels": [
-		{ "cost": 50, "text": "판마다 한 번 강화 카드를 다시 뽑는다", "value": 1 },
-		{ "cost": 130, "text": "판마다 두 번 강화 카드를 다시 뽑는다", "value": 2 }] },
+		{ "cost": 50, "text": "판마다 강화 카드를 한 번 다시 뽑는다", "value": 1 },
+		{ "cost": 130, "text": "판마다 강화 카드를 두 번 다시 뽑는다", "value": 2 }] },
 	"head_start": { "name": "첫 불씨", "from": ["long_blade", "thorns", "dash", "wide_swing"], "levels": [
 		{ "cost": 70, "text": "작은 강화 하나를 들고 시작한다", "value": 1 },
 		{ "cost": 180, "text": "작은 강화 하나를 2단계로 들고 시작한다", "value": 2 }] },
