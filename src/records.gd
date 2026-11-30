@@ -1,6 +1,6 @@
 ## What is kept on disk between plays, in one file (user://records.json) with one writer (save): the best runs (the
 ## top KEEP by score, then by how many nights were reached), which characters are open, how often each has won, and
-## whether the music plays.
+## whether the music plays, and whether the runs and the save go up online (src/online.gd).
 ## It reads files and is handed the date, so it lives outside src/sim/ (S1, D2): the simulation only keeps the score.
 ## main.gd calls step() after every world step: a run is written once, on the step its ending begins (or when the
 ## player leaves a won run for a new one: close), a character opens on the dawn its row names (Config.UNLOCKS) and a
@@ -48,6 +48,7 @@ var runs: Array = [] # best first: { "score", "night", "seed", "picks", "date", 
 var opened: Array = [] # the characters that can be chosen
 var wins := {} # character id -> runs won with it
 var music := true
+var online := true # whether the runs and the save go up to the online leaderboard (src/online.gd); a setting of this device, like the music
 var mode := "" # set by main.gd when a run starts: "" as usual or "long", kept in its record
 var fresh: Array = [] # what this run opened, for the screen to say so: character ids, and LONG; emptied when the next run starts
 var place := 0 # where the run that just ended landed, from 1; 0 if it missed the list or none has ended
@@ -237,6 +238,40 @@ func set_music(on: bool) -> void:
 	save()
 
 
+## Turns the online upload (src/online.gd) on or off, and remembers it.
+func set_online(on: bool) -> void:
+	online = on
+	save()
+
+
+## What is open and the wins, as the online save carries them beside the store (src/online.gd).
+func progress() -> Dictionary:
+	return { "open": opened.duplicate(), "wins": wins.duplicate() }
+
+
+## Takes in what another device opened and won (the online save's "records", or a device link): every character
+## either opened stays open, and each count of wins is the larger. Nothing here is ever taken away. Saves if anything
+## changed; whether it did.
+func merge_progress(other) -> bool:
+	if typeof(other) != TYPE_DICTIONARY:
+		return false
+	var changed := false
+	if typeof(other.get("open")) == TYPE_ARRAY:
+		for id in other.open:
+			if typeof(id) == TYPE_STRING and Config.CHARACTERS.has(id) and not opened.has(id):
+				opened.append(id)
+				changed = true
+	if typeof(other.get("wins")) == TYPE_DICTIONARY:
+		for id in other.wins:
+			var n = other.wins[id]
+			if Config.CHARACTERS.has(id) and [TYPE_FLOAT, TYPE_INT].has(typeof(n)) and n == floorf(n) and n > wins.get(id, 0) and n < 1000000:
+				wins[id] = int(n)
+				changed = true
+	if changed:
+		save()
+	return changed
+
+
 ## The best score so far, 0 when there is none.
 func best() -> int:
 	return runs[0].score if not runs.is_empty() else 0
@@ -307,6 +342,7 @@ func _load() -> void:
 			if Config.CHARACTERS.has(id) and typeof(data.wins[id]) == TYPE_FLOAT and data.wins[id] >= 1.0:
 				wins[id] = int(data.wins[id])
 	music = not is_same(data.get("music"), false)
+	online = not is_same(data.get("online"), false)
 
 
 ## Saves everything kept (write), and warns when it could not be.
@@ -331,7 +367,7 @@ func write() -> String:
 	var all_wins: Dictionary = _raw.wins.duplicate() if typeof(_raw.get("wins")) == TYPE_DICTIONARY else {}
 	all_wins.merge(wins, true)
 	var data: Dictionary = _raw.duplicate()
-	data.merge({ "version": VERSION, "runs": runs.map(_as_read) + _odd, "open": opened + _odd_open, "wins": all_wins, "music": music }, true)
+	data.merge({ "version": VERSION, "runs": runs.map(_as_read) + _odd, "open": opened + _odd_open, "wins": all_wins, "music": music, "online": online }, true)
 	var part := PART % path
 	var f := FileAccess.open(part, FileAccess.WRITE)
 	if f == null:

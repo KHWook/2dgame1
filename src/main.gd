@@ -27,6 +27,9 @@ const Gear := preload("res://src/sim/gear.gd")
 const GearScreen := preload("res://src/gear_screen.gd")
 const ChestScreen := preload("res://src/chest_screen.gd")
 const GearView := preload("res://src/gear_view.gd")
+const Online := preload("res://src/online.gd")
+const BoardScreen := preload("res://src/board_screen.gd")
+const BoardView := preload("res://src/board_view.gd")
 
 const KEYS := {
 	KEY_LEFT: "left", KEY_A: "left", KEY_RIGHT: "right", KEY_D: "right",
@@ -85,6 +88,9 @@ var camping := false # the camp is up (src/camp.gd), opened from the map
 var gearing := false # the equipment screen is up (src/gear_screen.gd), opened from the camp
 var chesting := false # a journey run's chests are up (src/chest_screen.gd), over its ending
 var chest_total := 0 # how many offers the run that just ended left (src/meta.gd's last_chests when they came up)
+var boarding := false # the leaderboard is up (src/board_screen.gd), opened from the map or the camp
+var board_from := "" # where it goes back to: "map" or "camp"
+var online # src/online.gd: the online save, the runs that go up, the leaderboard
 var meta # src/meta.gd: the ember shards, the camp's levels and the journey's progress on disk
 var region := "" # where the runs go: a region of Config.REGIONS, or "" for endless
 var region_by_flag := false # --region=ID (or --region=endless) picked it, or --char=ID did (endless): the map is skipped
@@ -151,6 +157,15 @@ func _ready() -> void:
 	records.settle()
 	meta = Meta.new()
 	meta.saves = records.saves # the same runs that may not write the records may not earn shards either
+	online = Online.new()
+	online.meta = meta
+	online.records = records
+	online.uploads = Online.counts(records.saves, seed_fixed, Array(OS.get_cmdline_user_args())) # only a person's own runs
+	online.syncs = meta.saves
+	online.took_save.connect(_took_save)
+	add_child(online)
+	if DisplayServer.get_name() != "headless":
+		online.start()
 	if region == Journey.ENDLESS:
 		region = ""
 	if region != "" and not Config.REGIONS.has(region):
@@ -225,6 +240,7 @@ func _ready() -> void:
 	ui.maps_back = maps_back()
 	ui.coach.on = bot == null and not records.guide_read() # the first night is coached until the guide has been read once
 	_set_intro(bot == null) # the demo bot starts at once
+	ui.board_view.asked.connect(_board_act)
 	ui.chosen.connect(func(slot: int): pending["pick_%d" % (slot + 1)] = true)
 	ui.rerolled.connect(func(): pending["reroll"] = true)
 	var touch_layer := CanvasLayer.new()
@@ -318,6 +334,94 @@ func _set_chesting(on: bool) -> void:
 		ui.chests.show(meta.last_chests[0], 1, chest_total)
 
 
+## The leaderboard (src/board_screen.gd), opened from the map or the camp (from), on the tab of where the runs go;
+## closing it goes back there.
+func _set_boarding(on: bool, from := "") -> void:
+	boarding = on
+	ui.boarding = on
+	if not on:
+		if board_from == "camp":
+			_set_camping(true)
+		else:
+			_set_mapping(true)
+		return
+	board_from = from
+	var s = ui.board_screen
+	s.upload = records.online
+	s.my_name = online.my_name
+	s.me = online.user_id
+	s.boards = {}
+	_board_act(s.show(world.region if world.region != "" else BoardScreen.ENDLESS))
+
+
+## What the leaderboard asked for (a key, a tap, Enter or Esc in its field): src/online.gd does it and the screen is
+## told how it went. Nothing here waits: every answer comes back later, or never (offline), and the game goes on.
+func _board_act(did: String) -> void:
+	if did == "":
+		return
+	var s = ui.board_screen
+	if did != BoardScreen.LOAD:
+		_sound("click")
+	match did:
+		BoardScreen.LEAVE:
+			_set_boarding(false)
+		BoardScreen.LOAD:
+			_load_board(s.tab_id())
+		BoardScreen.TOGGLE:
+			records.set_online(not records.online)
+			s.upload = records.online
+			s.tell(BoardView.UPLOAD_NOW_ON if records.online else BoardView.UPLOAD_NOW_OFF, records.online)
+		BoardScreen.FIELD_ACT:
+			ui.board_view.ask_keyboard()
+		BoardScreen.SAVE_NAME:
+			var name_: String = s.text.strip_edges()
+			if name_ == "":
+				s.tell(BoardView.NAME_EMPTY, false)
+				return
+			s.tell(BoardView.SAVING, true)
+			online.set_name_online(name_, func(ok: bool):
+				if not ok:
+					s.tell(BoardView.NO_ANSWER, false)
+					return
+				if s.panel == "name":
+					s.cancel()
+				s.tell(BoardView.NAME_SAVED, true)
+				_load_board(s.tab_id()))
+		BoardScreen.MAKE_CODE:
+			s.tell(BoardView.MAKING, true)
+			online.make_code(func(code: String):
+				if code == "":
+					s.tell(BoardView.NO_ANSWER, false)
+					return
+				s.code = code
+				s.code_until = Time.get_unix_time_from_system() + Online.CODE_LIFE
+				s.note_age = -1.0)
+		BoardScreen.USE_CODE:
+			s.tell(BoardView.MOVING, true)
+			online.use_code(s.text, func(ok: bool, data, why: String):
+				if not ok:
+					s.tell({ "bad": BoardView.BAD_CODE, "same": BoardView.SAME_DEVICE }.get(why, BoardView.NO_ANSWER), false)
+					return
+				s.panel = ""
+				s.me = online.user_id
+				s.tell(BoardView.MOVED if online.take_save(data) else BoardView.NOTHING_TO_MOVE, true)
+				s.boards = {}
+				_load_board(s.tab_id()))
+
+
+## Reads a tab's board: loading until it is answered, then its rows (or offline).
+func _load_board(id: String) -> void:
+	var s = ui.board_screen
+	s.loading(id)
+	online.board(BoardScreen.mode_of(id), BoardScreen.region_of(id), func(got: Dictionary): s.loaded(id, got))
+
+
+## The online save (or a device link) replaced the store: what the map shows of it is read again.
+func _took_save() -> void:
+	if mapping:
+		_set_mapping(true)
+
+
 ## What the equipment screen or the chests asked for: wear or take off an item, raise one, take a chest, or go back.
 func _gear_act(did: String) -> void:
 	_sound("click")
@@ -365,6 +469,10 @@ func _take_place(id: String) -> void:
 	_set_mapping(false)
 	if id == Journey.CAMP:
 		_set_camping(true)
+		return
+	if id == Journey.TO_BOARD:
+		_sound("click")
+		_set_boarding(true, "map")
 		return
 	region = "" if id == Journey.ENDLESS else id
 	if region != "":
@@ -472,6 +580,8 @@ func _win_answer(did: String) -> void:
 	_set_winning(false)
 	if did == "restart":
 		records.close(world, seed_value, Time.get_datetime_string_from_system(false, true))
+		if online != null:
+			online.close(world, seed_value)
 		_again(false)
 
 
@@ -643,6 +753,19 @@ func _unhandled_input(event: InputEvent) -> void:
 			if touch.on and OS.has_feature("web"): # a tap on the start button asks for the whole screen
 				JavaScriptBridge.eval(FULL_SCREEN_JS, true)
 		return
+	if boarding: # the leaderboard takes every key and click (a key typed into its field never gets here)
+		var asked := ""
+		if k != null and k.pressed and not k.echo:
+			asked = ui.board_screen.key(k.keycode)
+		elif click != null and click.button_index == MOUSE_BUTTON_LEFT:
+			if click.pressed:
+				ui.board_screen.press(click.position)
+			else:
+				asked = ui.board_screen.release(click.position)
+		elif click != null and click.pressed and ui.board_screen.listening() and [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN].has(click.button_index):
+			ui.board_screen.turn_page(-1 if click.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
+		_board_act(asked)
+		return
 	if gearing or chesting: # the equipment and the chests take every key and click
 		var acted := ""
 		var front = ui.gear if gearing else ui.chests
@@ -683,6 +806,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			var tab: String = Camp.tabs()[ui.camp.tab]
 			_set_camping(false)
 			_set_gearing(true, tab if Config.CHARACTERS.has(tab) else world.character)
+		elif did == Camp.TO_BOARD:
+			_sound("click")
+			_set_camping(false)
+			_set_boarding(true, "camp")
 		elif did.begins_with(Camp.BUY):
 			_buy(did.substr(Camp.BUY.length()))
 		return
@@ -756,7 +883,7 @@ func _physics_process(_delta: float) -> void:
 	pending.merge(touch.take())
 	f.pressed = pending
 	pending = {}
-	if mapping or camping or gearing or chesting: # under the map, the camp, the equipment and the chests the world waits
+	if mapping or camping or gearing or chesting or boarding: # under the map, the camp, the equipment, the chests and the leaderboard the world waits
 		return
 	var holder := held_by(paused, intro, choosing, touch.upright(), winning)
 	if holder == "screen": # keys still held count again once it goes on
@@ -798,6 +925,8 @@ func _physics_process(_delta: float) -> void:
 	if bot == null: # the demo bot's runs are not the player's records
 		records.step(world, seed_value, Time.get_datetime_string_from_system(false, true))
 		meta.step(world) # the run's ember shards, on the step it ends
+		if online != null:
+			online.step(world, seed_value) # the run goes up, if it counts (Online.counts)
 		if not chesting and not meta.last_chests.is_empty() and Ui.ENDINGS.has(world.phase):
 			_set_chesting(true) # its chests come up over its ending
 	painter.step(world)
@@ -823,7 +952,11 @@ func _physics_process(_delta: float) -> void:
 func _process(delta: float) -> void:
 	if perf:
 		_perf(delta)
-	touch.mode = "off" if intro or choosing or mapping or camping or gearing or chesting else "paused" if paused else "won" if winning else "ended" if Ui.ENDINGS.has(world.phase) else world.phase if world.phase == "pick" else "play"
+	if boarding:
+		ui.board_screen.status = online.status_text()
+		ui.board_screen.me = online.user_id
+		ui.board_screen.my_name = online.my_name
+	touch.mode = "off" if intro or choosing or mapping or camping or gearing or chesting or boarding else "paused" if paused else "won" if winning else "ended" if Ui.ENDINGS.has(world.phase) else world.phase if world.phase == "pick" else "play"
 	touch.targets = ui.targets(world)
 	touch.music_on = records.music
 	_music(delta)
@@ -873,7 +1006,7 @@ func _music(delta: float) -> void:
 	if not music_makers.is_empty() and music_makers[0].work(Time.get_ticks_usec() + MUSIC_WORK_USEC):
 		var made = music_makers.pop_front()
 		music_players[made.name].stream = made.stream
-	music.frame(delta, Music.state(world, intro or choosing or mapping or camping or gearing or chesting), Music.urgency(world), records.music)
+	music.frame(delta, Music.state(world, intro or choosing or mapping or camping or gearing or chesting or boarding), Music.urgency(world), records.music)
 	if not music.may_play(OS.has_feature("web")):
 		return
 	var layers_made: bool = Music.LAYERED.all(func(name): return music_players[name].stream != null)

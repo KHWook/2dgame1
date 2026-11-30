@@ -26,6 +26,10 @@ const MORE := Rect2(388.0, 180.0, 26.0, 24.0)
 ## The choosing screen's way back to the map (src/main.gd): this button in its top-left corner, or Esc.
 const TO_MAP := Rect2(4.0, 1.0, 56.0, 20.0)
 const TO_MAP_KEYS := [KEY_ESCAPE, KEY_BACKSPACE]
+## The way to the leaderboard (src/board_screen.gd): this button in the map's top-left corner, one tap; or ← past the
+## camp (the first node) and Enter (→ comes back off it).
+const BOARD := Rect2(6.0, 4.0, 64.0, 22.0)
+const TO_BOARD := "board"
 const UP_KEYS := [KEY_UP, KEY_W]
 const DOWN_KEYS := [KEY_DOWN, KEY_S]
 const START_KEYS := Chooser.START_KEYS
@@ -39,7 +43,8 @@ var locked := {} # node id -> true for a region not open yet (set by show())
 var refused := 0.0 # real seconds left of the "locked" shake after a locked node was taken
 var mastery := {} # region id -> the mastery level chosen for its next run
 var mastery_most := {} # region id -> the highest it may be (set by show())
-var _down := -1 # the node (or GO: -2) a press that began while it was listening landed on, -1 otherwise
+var on_board := false # the focus is on the leaderboard's button (← past the first node)
+var _down := -1 # the node (or GO: -2, LESS -3, MORE -4, BOARD -5) a press that began while it was listening landed on, -1 otherwise
 
 
 ## The nodes along the path, in order.
@@ -71,6 +76,7 @@ func show(last: String, closed: Dictionary, chosen: Dictionary = {}, most: Dicti
 	focus = maxi(0, ids().find(last))
 	quiet = WAIT
 	refused = 0.0
+	on_board = false
 	_down = -1
 
 
@@ -87,7 +93,7 @@ func press(pos: Vector2) -> void:
 	_down = -1
 	if not listening():
 		return
-	_down = -2 if GO.grow(PAD).has_point(pos) else -3 if LESS.grow(PAD).has_point(pos) else -4 if MORE.grow(PAD).has_point(pos) else node_at(pos)
+	_down = -2 if GO.grow(PAD).has_point(pos) else -3 if LESS.grow(PAD).has_point(pos) else -4 if MORE.grow(PAD).has_point(pos) else -5 if BOARD.grow(PAD).has_point(pos) else node_at(pos)
 
 
 ## The press let go at pos. Returns the node taken (and closes), or "".
@@ -104,6 +110,8 @@ func release(pos: Vector2) -> String:
 	if was == -4 and MORE.grow(PAD).has_point(pos):
 		step_mastery(1)
 		return ""
+	if was == -5 and BOARD.grow(PAD).has_point(pos):
+		return _to_board()
 	if was < 0 or node_at(pos) != was:
 		return ""
 	if was != focus: # the first tap on a node shows what it is
@@ -116,9 +124,16 @@ func release(pos: Vector2) -> String:
 func key(keycode: int) -> String:
 	if not listening():
 		return ""
+	if on_board:
+		if START_KEYS.has(keycode):
+			return _to_board()
+		on_board = not NEXT_KEYS.has(keycode)
+		return ""
 	if START_KEYS.has(keycode):
 		return _take(focus)
-	if NEXT_KEYS.has(keycode):
+	if BACK_KEYS.has(keycode) and focus == 0:
+		on_board = true
+	elif NEXT_KEYS.has(keycode):
 		focus = mini(focus + 1, ids().size() - 1)
 	elif BACK_KEYS.has(keycode):
 		focus = maxi(focus - 1, 0)
@@ -142,6 +157,13 @@ func step_mastery(by: int) -> bool:
 ## The mastery level the focused place would be played at (0 for one that has none).
 func chosen() -> int:
 	return mastery.get(ids()[focus], 0)
+
+
+func _to_board() -> String:
+	open = false
+	on_board = false
+	_down = -1
+	return TO_BOARD
 
 
 func _take(i: int) -> String:

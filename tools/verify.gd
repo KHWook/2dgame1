@@ -13,6 +13,7 @@ const RulesTest := preload("res://tools/rules_test.gd")
 const RecordsTest := preload("res://tools/records_test.gd")
 const TouchTest := preload("res://tools/touch_test.gd")
 const GoalsTest := preload("res://tools/goals_test.gd")
+const OnlineTest := preload("res://tools/online_test.gd")
 const Ui := preload("res://src/ui.gd")
 const Sfx := preload("res://src/audio/sfx.gd")
 const Juice := preload("res://src/art/juice.gd")
@@ -123,6 +124,13 @@ func _initialize() -> void:
 		printerr("touch: " + line)
 	if touches.is_empty():
 		print("touch: the stick, the buttons and the taps give the keys' actions; phones scale as chosen")
+	else:
+		failed = true
+	var online: Array = OnlineTest.run()
+	for line in online:
+		printerr(line)
+	if online.is_empty():
+		print("online: sign-in, refresh, offline, the queue and its retries, the merge rule, no runs from the bot or a seed; the leaderboard's keys, taps and words (fake network)")
 	else:
 		failed = true
 	if not args.has("--check"):
