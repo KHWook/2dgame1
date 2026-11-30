@@ -1289,9 +1289,7 @@ func _charge_mark(c: CanvasItem, w, e, blink: bool) -> void:
 		Pixels.area(c, charge_band(e, floorf(k * length / LANE_STEP) * LANE_STEP / length), Color(LANE, LANE_FILL), Color(LANE, 0.0), 1)
 	var side: Vector2 = e.aim.orthogonal()
 	for tip in chevrons(e):
-		var back: Vector2 = tip - e.aim * CHEVRON_SIZE
-		Pixels.stroke(c, tip, back + side * CHEVRON_SIZE, Color(LANE, CHEVRON))
-		Pixels.stroke(c, tip, back - side * CHEVRON_SIZE, Color(LANE, CHEVRON))
+		Pixels.chevron(c, tip, e.aim, CHEVRON_SIZE, Color(LANE, CHEVRON))
 	var seed_ := _hash(int(e.move_to.x), int(e.move_to.y))
 	if e.move == "warn":
 		for i in PAW_DUST:

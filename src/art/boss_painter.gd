@@ -17,7 +17,7 @@ const MARK_FILL := [0.28, 0.6] # how solid the pixels of a mark's checkerboard a
 const MARK_EDGE := 0.9
 const BAND_STEP := 8.0 # pixels the charge's band is drawn shorter by at a time as the lord runs along it
 const SAFE_DASHES := 20 # dashes round a lit ring while the wave gathers
-const WAVE_BEHIND := 4.0 # pixels behind the wave's line its fading second line follows
+const WAVE_BEHIND := 4 # pixels behind the wave's line its fading second line follows
 const SNUFF_DASH := [4, 3] # the snuff line's pixels on and off
 const WAVE := Color("#9a7cff") # the drain wave, cold
 const SAFE := Color("#ffd84a") # a lit ring while the wave gathers: stand here
@@ -66,8 +66,7 @@ static func overlay(c: CanvasItem, w) -> void:
 			if b.lit > 0.0:
 				Pixels.dashed_ring(c, b.pos, Realm.brazier_radius(b), Color(SAFE, 0.95 if blink else 0.6), SAFE_DASHES, 0.0, 2)
 		var r: float = e.wave_r if e.move == "wave" else e.T.radius + 4.0 + 8.0 * k
-		Pixels.ring(c, e.pos, r, Color(WAVE, 0.9), 2)
-		Pixels.ring(c, e.pos, maxf(1.0, r - WAVE_BEHIND), Color(WAVE, 0.7), 1, true)
+		Pixels.wave(c, e.pos, r, Color(WAVE, 0.9), 2, WAVE_BEHIND)
 	if e.move == "snuff" and e.target >= 0 and e.target < w.braziers.size(): # a dark line with a cold dashed core
 		var to: Vector2 = w.braziers[e.target].pos
 		var beside := Vector2(0.0, 1.0) if absf(to.x - e.pos.x) > absf(to.y - e.pos.y) else Vector2(1.0, 0.0)

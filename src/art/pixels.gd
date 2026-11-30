@@ -12,6 +12,7 @@ static var _discs := {} # radius * 2 (+ 1 on a checkerboard) -> a disc of white 
 static var _dashed := {} # "radius,width,dashes,turn" -> a ring of dashes
 static var _quarters := {} # "radius,width,checker" -> a quarter of a big ring: only the last QUARTERS
 static var _areas := {} # a polygon's hash -> [its border, its inside, where its pictures go] (area)
+static var _chevrons := {} # "way,size" -> a chevron of white pixels pointing that way (chevron)
 static var _checker: Image # a row of every other pixel, which _run copies runs from
 const SWEEP_SAMPLES := 8 # points along each band's sweep that bound the pixels sweep() looks at
 const BIG := 96 # a ring wider than this is drawn as a quarter mirrored, and only the last few are kept
@@ -19,6 +20,8 @@ const QUARTERS := 6
 const KEPT := 160 # pictures of dashed rings, and of areas, kept before they are thrown away to start again
 const CHECKER := 1024
 const DASH := 0.55 # the share of its place on a ring that a dash covers
+const FORMAT := Image.FORMAT_LA8 # the pictures made by rows are white and see-through only: two bytes a pixel, not four
+const TRAIL := 0.75 # how solid a wave's second ring is, of its first
 const TURNS := 8 # steps a dashed ring's turn is taken in, per dash
 
 
@@ -122,16 +125,35 @@ static func dashed_ring_image(r: int, dashes: int, turn := 0.0, width := 1) -> I
 	return _picture(ring_pixels(r, width).filter(func(p): return fposmod(atan2(p.y, p.x) / TAU * dashes - turn, 1.0) < DASH), r)
 
 
-static func _big_ring(c: CanvasItem, at: Vector2, r: int, colour: Color, width: int, checker: bool) -> void:
-	var key := "%d,%d,%s" % [r, width, checker]
+## A wave rolling out: a ring width thick at r and, behind pixels inside it, a second ring one pixel wide on a
+## checkerboard, fainter (TRAIL of the colour's alpha): the line and its fading wake. Past BIG both are one picture.
+static func wave(c: CanvasItem, at: Vector2, r: float, colour: Color, width: int, behind: int) -> void:
+	var ri := maxi(1, roundi(r))
+	if ri > BIG:
+		_big_ring(c, at.round(), ri, colour, width, false, behind)
+		return
+	ring(c, at, ri, colour, width)
+	if ri - behind >= 1:
+		ring(c, at, ri - behind, Color(colour, colour.a * TRAIL), 1, true)
+
+
+## A ring too big to keep per radius: the quarter right of and below its middle's own column and row is made (by
+## rows) and drawn four times mirrored, then that column and row. trail: a second ring that far inside, see wave().
+static func _big_ring(c: CanvasItem, at: Vector2, r: int, colour: Color, width: int, checker: bool, trail := 0) -> void:
+	var key := "%d,%d,%s,%d" % [r, width, checker, trail]
 	if not _quarters.has(key):
 		if _quarters.size() >= QUARTERS:
 			_quarters.clear()
-		var img := Image.create_empty(r, r, false, Image.FORMAT_RGBA8) # right of and below the middle's own column and row
+		var img := Image.create_empty(r, r, false, FORMAT)
 		for y in range(1, r + 1):
 			var span := ring_span(r, width, y)
 			var from := maxi(1, span.x)
 			_run(img, from - 1, y - 1, span.y - from + 1, (from + y) & 1 if checker else -1)
+			if trail > 0 and y <= r - trail:
+				span = ring_span(r - trail, 1, y)
+				from = maxi(1, span.x)
+				for x in range(from + ((from + y) & 1), span.y + 1, 2):
+					img.set_pixel(x - 1, y - 1, Color(1.0, 1.0, 1.0, TRAIL))
 		_quarters[key] = ImageTexture.create_from_image(img)
 	var tex: Texture2D = _quarters[key]
 	c.draw_texture(tex, at + Vector2.ONE, colour)
@@ -139,11 +161,17 @@ static func _big_ring(c: CanvasItem, at: Vector2, r: int, colour: Color, width: 
 	c.draw_texture_rect(tex, Rect2(at + Vector2(1, -r), Vector2(r, -r)), false, colour)
 	c.draw_texture_rect(tex, Rect2(at + Vector2(-r, -r), Vector2(-r, -r)), false, colour)
 	var span := ring_span(r, width, 0) # and the middle's own row and column
-	for d in range(span.x, span.y + 1):
-		if checker and d & 1 == 1:
-			continue
-		for way in [Vector2.RIGHT, Vector2.LEFT, Vector2.DOWN, Vector2.UP]:
-			c.draw_rect(Rect2(at + way * d, Vector2.ONE), colour)
+	for way in [Vector2.RIGHT, Vector2.LEFT, Vector2.DOWN, Vector2.UP]:
+		var a: Vector2 = at + way * span.x
+		var b: Vector2 = at + way * span.y
+		if not checker:
+			c.draw_rect(Rect2(a.min(b), (a - b).abs() + Vector2.ONE), colour)
+		if trail > 0 and (r - trail) & 1 == 0:
+			c.draw_rect(Rect2(at + way * (r - trail), Vector2.ONE), Color(colour, colour.a * TRAIL))
+	if checker:
+		for d in range(span.x + (span.x & 1), span.y + 1, 2):
+			for way in [Vector2.RIGHT, Vector2.LEFT, Vector2.DOWN, Vector2.UP]:
+				c.draw_rect(Rect2(at + way * d, Vector2.ONE), colour)
 
 
 ## A filled disc of whole pixels about at, r out; checker: only every other pixel of it (a shadow, a mark's inside:
@@ -157,7 +185,7 @@ static func disc(c: CanvasItem, at: Vector2, r: float, colour: Color, checker :=
 
 
 static func disc_image(r: int, checker := false) -> Image:
-	var img := Image.create_empty(2 * r + 1, 2 * r + 1, false, Image.FORMAT_RGBA8)
+	var img := Image.create_empty(2 * r + 1, 2 * r + 1, false, FORMAT)
 	for y in range(-r, r + 1):
 		var half := ring_span(r, r + 1, absi(y)).y
 		_run(img, r - half, y + r, 2 * half + 1, (half + y) & 1 if checker else -1)
@@ -173,7 +201,7 @@ static func _run(img: Image, x: int, y: int, n: int, skip := -1) -> void:
 		img.fill_rect(Rect2i(x, y, n, 1), Color.WHITE)
 		return
 	if _checker == null:
-		_checker = Image.create_empty(CHECKER, 1, false, Image.FORMAT_RGBA8)
+		_checker = Image.create_empty(CHECKER, 1, false, FORMAT)
 		for i in range(0, CHECKER, 2):
 			_checker.set_pixel(i, 0, Color.WHITE)
 	while n > 0:
@@ -244,8 +272,8 @@ static func area_images(poly: PackedVector2Array, inside := 0) -> Array:
 			x1 = maxi(x1, row[row.size() - 1])
 	if x1 < x0:
 		return []
-	var border := Image.create_empty(x1 - x0 + 1, rows.size(), false, Image.FORMAT_RGBA8)
-	var middle := Image.create_empty(x1 - x0 + 1, rows.size(), false, Image.FORMAT_RGBA8)
+	var border := Image.create_empty(x1 - x0 + 1, rows.size(), false, FORMAT)
+	var middle := Image.create_empty(x1 - x0 + 1, rows.size(), false, FORMAT)
 	var none := PackedInt32Array()
 	for i in rows.size():
 		var row: PackedInt32Array = rows[i]
@@ -307,6 +335,26 @@ static func dashes(c: CanvasItem, a: Vector2, b: Vector2, colour: Color, on := 4
 		last = p
 	if open:
 		c.draw_rect(Rect2(first.min(last), (first - last).abs() + Vector2.ONE), colour)
+
+
+## A chevron of whole pixels with its tip on tip, pointing along way: two arms size pixels back and size to each
+## side. One picture per way it points (to a hundredth) and size, so the dozen sliding along a band are a dozen
+## draws of one picture.
+static func chevron(c: CanvasItem, tip: Vector2, way: Vector2, size: float, colour: Color) -> void:
+	var key := "%d,%d,%d" % [roundi(way.x * 100.0), roundi(way.y * 100.0), roundi(size * 4.0)]
+	var half := int(ceilf(size * 1.5)) + 1
+	if not _chevrons.has(key):
+		if _chevrons.size() >= KEPT:
+			_chevrons.clear()
+		var img := Image.create_empty(2 * half + 1, 2 * half + 1, false, Image.FORMAT_RGBA8)
+		for arm in [1.0, -1.0]:
+			var to: Vector2 = (-way * size + way.orthogonal() * size * arm).round()
+			var n := int(maxf(absf(to.x), absf(to.y)))
+			for i in n + 1:
+				var p := (to * (float(i) / maxi(1, n))).round()
+				img.set_pixel(int(p.x) + half, int(p.y) + half, Color.WHITE)
+		_chevrons[key] = ImageTexture.create_from_image(img)
+	c.draw_texture(_chevrons[key], tip.round() - Vector2(half, half), colour)
 
 
 ## A line of whole pixels in one colour, its pixels that share a row or a column drawn as one rectangle.
