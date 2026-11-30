@@ -126,7 +126,8 @@ static func _scatter(w, counts: Dictionary, within: Rect2) -> void:
 
 
 ## A broken line across the field: one kind, width wide, at x (or y) moved by up to sway, with gaps gaps of gap
-## each, one in each equal share of the way. Its ends run past the field's edge so nothing slips round them.
+## each, one in each equal share of the way. Its ends run past the field's edge so nothing slips round them. With
+## near_side, most of the wood falls on the torch's side of it (World.grove).
 static func _line(w, L: Dictionary) -> void:
 	var down: bool = L.has("x") # a line from top to bottom
 	var at: float = (L.x if down else L.y) + w.rng.range_f(-L.sway, L.sway)
@@ -139,6 +140,12 @@ static func _line(w, L: Dictionary) -> void:
 		cuts.append(mid - L.gap / 2.0)
 		cuts.append(mid + L.gap / 2.0)
 	cuts.append(hi + 40.0)
+	if L.get("near_side", false): # most of the wood falls on the torch's side of it
+		var f: Rect2 = w.field
+		if down:
+			w.grove = Rect2(f.position, Vector2(at - L.width / 2.0 - f.position.x, f.size.y)) if w.torch.x < at else Rect2(Vector2(at + L.width / 2.0, f.position.y), Vector2(f.end.x - at - L.width / 2.0, f.size.y))
+		else:
+			w.grove = Rect2(f.position, Vector2(f.size.x, at - L.width / 2.0 - f.position.y)) if w.torch.y < at else Rect2(Vector2(f.position.x, at + L.width / 2.0), Vector2(f.size.x, f.end.y - at - L.width / 2.0))
 	for i in range(0, cuts.size(), 2):
 		var a: float = cuts[i]
 		var b: float = cuts[i + 1]
@@ -149,14 +156,17 @@ static func _line(w, L: Dictionary) -> void:
 		w.looks.append(L.kind)
 
 
-## Rubble walls round the torch, half its half size off it each way, each side broken by a gate in its middle and
-## open at the corners; arches stand in that many gates of the top and bottom sides.
+## Rubble walls round the torch, its half size off it each way, each side broken by a gate in its middle and open at
+## the corners wide enough to walk round (separate walls, so what walks goes round each one by its corners). Most of
+## the wood falls in the courtyard (World.grove).
 static func _court(w, C: Dictionary) -> void:
 	var c: Vector2 = w.torch
 	var h: Vector2 = C.half
 	var g: float = C.gate / 2.0
 	var k: float = C.corner / 2.0
 	var t: float = C.width
+	if C.get("yard_wood", false):
+		w.grove = Rect2(c - h, h * 2.0) # inside the walls the wood falls, as in the forest's grove
 	for y in [c.y - h.y - t / 2.0, c.y + h.y - t / 2.0]:
 		w.walls.append(Rect2(c.x - h.x + k, y, h.x - k - g, t))
 		w.looks.append("rubble")
@@ -167,11 +177,6 @@ static func _court(w, C: Dictionary) -> void:
 		w.looks.append("rubble")
 		w.walls.append(Rect2(x, c.y + g, t, h.y - k - g))
 		w.looks.append("rubble")
-	var tops := [c.y - h.y, c.y + h.y]
-	var size: Vector2 = TR.kinds.arch.size
-	for i in C.arches:
-		var y: float = tops.pop_at(w.rng.index(tops.size()))
-		add(w, "arch", Rect2(Vector2(c.x - size.x / 2.0, y + t / 2.0 - size.y).round(), size))
 
 
 ## Pillars in rows (each rows' y off the torch), from from to to every step along x, none within skip of the torch's x.

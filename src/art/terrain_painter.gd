@@ -98,17 +98,27 @@ static func stands(w, list: Array) -> void:
 		list.append([w.player.pos.y + 0.5, list.size(), flame, (at - flame.get_size() / 2.0).round(), Color.WHITE])
 
 
-## Paints the walkable ground the region adds onto the ground map: the forest's grove, the heart's road.
+## Paints the walkable ground the region adds onto the ground map: the forest's grove, the heart's road and the
+## throne room's floor.
 static func paint_ground(img: Image, w) -> void:
-	if w.grove != null:
+	if w.grove != null and _laid_grove(w): # the forest's edge is darker where the trees stand (a court's or a river's side is not)
 		img.fill_rect(Rect2i(w.grove), Sprites.PALETTE[GROVE])
 	if w.climb.is_empty():
 		return
 	var road: Color = Sprites.PALETTE[ROAD]
+	img.fill_rect(Rect2i(Config.FIELD), road) # the throne room's floor, paved like the road up to it
 	for i in w.climb.legs.size():
 		var way: Array = [w.climb.stands[i]] + w.climb.legs[i]
 		for j in way.size() - 1:
 			_stroke(img, way[j], way[j + 1], ROAD_HALF, road)
+
+
+## Whether the world's layout lays a grove of its own (Config.TERRAIN's grove), not one its walls make.
+static func _laid_grove(w) -> bool:
+	for row in Config.TERRAIN.layouts.get(w.region, []):
+		if row.id == w.layout:
+			return row.has("grove")
+	return false
 
 
 ## A thick line onto img: every pixel whose middle is within half of the segment from a to b.

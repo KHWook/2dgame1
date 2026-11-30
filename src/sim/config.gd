@@ -679,10 +679,11 @@ const RUBBLE := { "around": 4.0, "there": 3.0, "skin": 0.5 }
 ## size their layout gives and painted to it (src/art/terrain_painter.gd).
 ## A layout row: torch (where it stands) and jitter (how far either way, seeded); then any of grove (a Rect2: the
 ## forest's edge, where grove_share of the logs fall), line (a broken line of one kind across the field: x or y, the
-## kind, width, gaps, gap: how wide each gap is, sway: how far its place may move), bog (mud pools, as REGIONS' bog:
+## kind, width, gaps, gap: how wide each gap is, sway: how far its place may move; near_side: its torch's side is the
+## grove), bog (mud pools, as REGIONS' bog:
 ## count, radius, keep_away), ring (pools round the torch: count, radius, at: how far out, open: how many left out),
-## court (rubble walls round the torch: half (its half size), gate (each side's gap), arches: how many gates get an
-## arch), colonnade (pillars in rows: rows (y off the torch), from, to, step), rubble (REGIONS.ruins.rubble's count),
+## court (rubble walls round the torch: half (its half size), gate (each side's gap), corner (how far open each
+## corner is)), colonnade (pillars in rows: rows (y off the torch), from, to, step), rubble (REGIONS.ruins.rubble's count),
 ## scatter (kind -> count, each placed keep_away from the torch, apart from the rest, edge in from the field),
 ## grove_scatter (the same, inside the grove).
 const TERRAIN := {
@@ -704,18 +705,18 @@ const TERRAIN := {
 				"scatter": { "log": 3, "bush": 4, "rock": 2 } },
 			{ "id": "edge", "torch": Vector2(245.0, 138.0), "jitter": Vector2(12.0, 10.0), "grove": Rect2(352.0, 8.0, 120.0, 254.0),
 				"grove_scatter": { "bush": 5, "rock": 1 }, "scatter": { "log": 2, "bush": 2, "rock": 1 } },
-			{ "id": "ridge", "torch": Vector2(175.0, 135.0), "jitter": Vector2(12.0, 12.0),
-				"line": { "x": 335.0, "kind": "ridge", "width": 14.0, "gaps": 3, "gap": 34.0, "sway": 12.0 },
+			{ "id": "ridge", "torch": Vector2(205.0, 135.0), "jitter": Vector2(12.0, 12.0),
+				"line": { "x": 352.0, "kind": "ridge", "width": 14.0, "gaps": 3, "gap": 34.0, "sway": 10.0, "near_side": true },
 				"scatter": { "log": 2, "bush": 2, "rock": 1 } },
 		],
 		"swamp": [
 			{ "id": "pools", "torch": Vector2(240.0, 135.0), "jitter": Vector2(16.0, 10.0),
 				"bog": { "count": 6, "radius": [13.0, 22.0], "keep_away": 34.0 }, "scatter": { "reeds": 3, "stump": 3 } },
-			{ "id": "river", "torch": Vector2(170.0, 135.0), "jitter": Vector2(12.0, 12.0),
-				"line": { "x": 330.0, "kind": "water", "width": 26.0, "gaps": 2, "gap": 36.0, "sway": 14.0 },
+			{ "id": "river", "torch": Vector2(200.0, 135.0), "jitter": Vector2(12.0, 12.0),
+				"line": { "x": 352.0, "kind": "water", "width": 26.0, "gaps": 2, "gap": 36.0, "sway": 10.0, "near_side": true },
 				"bog": { "count": 3, "radius": [12.0, 18.0], "keep_away": 40.0 }, "scatter": { "reeds": 2, "stump": 2 } },
 			{ "id": "isle", "torch": Vector2(240.0, 135.0), "jitter": Vector2(14.0, 8.0),
-				"ring": { "count": 7, "radius": [15.0, 19.0], "at": 74.0, "open": 2 }, "scatter": { "reeds": 3, "stump": 3 } },
+				"ring": { "count": 6, "radius": [13.0, 17.0], "at": 88.0, "open": 2 }, "scatter": { "reeds": 3, "stump": 3 } },
 		],
 		"ruins": [
 			{ "id": "scatter", "torch": Vector2(240.0, 135.0), "jitter": Vector2(12.0, 8.0), "rubble": 5,
@@ -723,8 +724,8 @@ const TERRAIN := {
 			{ "id": "hall", "torch": Vector2(240.0, 135.0), "jitter": Vector2(10.0, 6.0), "rubble": 2,
 				"colonnade": { "rows": [-64.0, 54.0], "from": 64.0, "to": 420.0, "step": 64.0, "skip": 40.0 } },
 			{ "id": "court", "torch": Vector2(240.0, 135.0), "jitter": Vector2(14.0, 8.0),
-				"court": { "half": Vector2(104.0, 72.0), "gate": 40.0, "corner": 26.0, "width": 9.0, "arches": 1 },
-				"scatter": { "pillar": 3 } },
+				"court": { "half": Vector2(104.0, 74.0), "gate": 40.0, "corner": 58.0, "width": 9.0 },
+				"scatter": { "pillar": 3, "arch": 1 } },
 		],
 	},
 }
