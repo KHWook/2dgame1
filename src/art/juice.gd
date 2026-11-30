@@ -66,7 +66,7 @@ const SWING := { "knight": "swing", "woodcutter": "axe" }
 ## the rings, the thorns) is the plain "hit".
 const BLOW := { "knight": "slash", "woodcutter": "chop", "mage": "hit" }
 ## Enemies whose death is a squelch rather than a puff.
-const SLIMY := ["slime", "big_slime", "slime_king", "poison_slime"]
+const SLIMY := ["slime", "big_slime", "slime_king", "poison_slime", "leech"]
 ## What each event sounds like when it is the same for everything (the others are worked out in step()).
 const EVENT_SOUNDS := {
 	"fed": "fed", "boss": "boss", "dawn": "dawn", "won": "victory", "landed": "landed", "boss_coming": "coming",

@@ -54,7 +54,7 @@ Godot 내장 물리(`CharacterBody2D`, `move_and_slide`)는 게임 규칙에 쓰
 | A3 | 화면에 쓰는 글자(`src/`의 문자열에서 ASCII가 아닌 것)는 전부 픽셀 폰트(`assets/fonts/`, 한글에 필요한 만큼 잘라 넣음)에 있다. 다른 폰트로 대신 그려지는 글자가 없게 | `ui.gd`의 `font_problems()` (`./verify`의 fonts 줄, 자체 bad/good 포함) |
 | A4 | 코드가 울리는 효과음(`_sound("…")`의 이름과 `Juice`의 소리 표)은 전부 `Sfx.SOUNDS`에 있고 `assets/sfx/<이름>.ogg` 파일이 있다. 표의 줄과 파일은 전부 어딘가에서 울린다(안 쓰는 파일이 웹 내보내기를 키우지 않게) | `sfx.gd`의 `problems()` (`./verify`의 sounds 줄, 자체 bad/good 포함) |
 | A5 | 행동하는 것(캐릭터의 모든 프레임, 적 종류·보스·분신의 `_a`·`_b`와 그 등급, 줍는 것 `log`·`berry`)은 공용 외곽선 `k`(1픽셀)를 두른다. 실루엣 가장자리 픽셀의 70% 이상이 `k` | `checks.gd`의 `outline_problems` (`./verify`의 check 줄, bad/good 포함) |
-| A6 | 걷는 땅 위의 장식(`Painter.LOOKS`의 `scenery` 스프라이트와 공터 흙)은 외곽선 `k`를 쓰지 않고, 모든 픽셀이 그 지역 땅 색과 밝기(luma, `Color.get_luminance()`) 0.10 안에 있다. 눈이 미끄러져 지나가게 | `checks.gd`의 `decor_problems` (bad/good 포함) |
+| A6 | 걷는 땅 위의 장식(`Painter.LOOKS`의 `scenery` 스프라이트와 공터 흙)은 외곽선 `k`를 쓰지 않고, 모든 픽셀이 그 지역 땅 색과 밝기(luma, `Color.get_luminance()`) 0.10 안에 있다. 눈이 미끄러져 지나가게. 걸을 수 없는 장애물(성터의 무너진 벽, `RealmPainter.wall_image`)은 장식이 아니라서 A6 밖이다: 길이 막힌 곳은 보여야 하므로 외곽선 없이 돌 색으로 땅보다 밝게 그린다. 장애물이 늘면 이 줄에 이름을 더한다 | `checks.gd`의 `decor_problems` (bad/good 포함) |
 | A7 | 행동하는 것의 몸 색(`k`를 뺀 가장 많이 쓴 색, 등급이면 등급 색)은 모든 지역의 걷는 땅 색(땅, 공터 흙, 늪의 진흙)과 밝기가 0.14 이상 다르다. 장식의 한계(0.10)보다 커서, 땅 위의 어떤 장식도 행동하는 것만큼 튀지 않는다 | `checks.gd`의 `body_problems` (bad/good 포함) |
 | A8 | 빛은 위에서 온다: 한 색의 밝은 단은 위쪽에, 어두운 단은 아래쪽(발, 배, 머리카락 아래)에. 좌우는 정하지 않는다(옆모습은 그리는 쪽이 거울로 뒤집어 쓰므로 왼쪽 빛이 오른쪽 빛이 된다). 외곽선은 한 색 `k` 한 겹, 밀도는 격자 글자 하나가 화면 픽셀 하나(스프라이트를 늘려 그리지 않는다. 보스는 더 큰 격자로 그린다. 맞을 때 납작해짐·불꽃 일렁임 같은 잠깐의 변형만 예외) | 글. 외곽선은 A5. 빛 방향은 검사 후보 |
 | R1 | 적 종류·강화·줍는 것을 더하면 그 규칙을 보여 주는 장면을 `tools/rules_test.gd`에 더한다 | 장면 테스트(`./verify`) + 글 |
