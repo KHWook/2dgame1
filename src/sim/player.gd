@@ -29,6 +29,7 @@ var dashed: Array = [] # the enemies this dash has hurt (World._trample): each o
 var dropped = null # where the log you just put down lies, until you step off it; null otherwise
 var poison_t := 0.0 # time it stays poisoned (Config.POISON): it walks slower meanwhile
 var wards := 0 # hits still to be turned aside tonight (the knight's camp ward): it does not lose a heart to them
+var log_guards := 0 # hits tonight that a log it carries can still take instead of a heart (the woodcutter's camp log guard)
 
 
 func _init(stats: Dictionary = Config.PLAYER) -> void:
@@ -37,6 +38,7 @@ func _init(stats: Dictionary = Config.PLAYER) -> void:
 	hp = P.hp
 	invuln_for = P.invuln
 	wards = P.get("ward", 0)
+	log_guards = P.get("log_guard", 0)
 
 
 func step(world, inp) -> void:
@@ -134,6 +136,11 @@ func hurt(from_pos: Vector2) -> bool:
 		return false
 	if wards > 0: # turned aside: no heart lost, no knockback, but the time unhurt after a hit all the same
 		wards -= 1
+		invuln = invuln_for
+		return false
+	if log_guards > 0 and held > 0: # a log it carries takes the hit: it is lost, and the time unhurt follows as after a hit
+		log_guards -= 1
+		lose_log()
 		invuln = invuln_for
 		return false
 	hp -= 1

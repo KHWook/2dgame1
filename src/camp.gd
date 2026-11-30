@@ -1,12 +1,14 @@
 ## The camp (야영지): tabs along the top, one for the items every keeper shares (Config.CAMP) and one for each
-## character's own (Config.CAMP_CHARACTERS); under the tab in front, a row per item, where the ember shards buy its
-## next level; and a back button to the journey's map (src/journey.gd). ← → (A D) or a tap on a tab brings another
-## tab to the front; ↑ ↓ (W S) or a tap moves the focus between the rows; Enter or Space, or a tap on the row already
-## in focus, buys its next level (the first tap only shows it, so a stray tap spends nothing); Esc or the back button
-## goes back. Like the other screens it hears nothing for WAIT seconds after it opens, and a tap counts only when it
-## is let go where it landed.
-## This is the camp's state and what its input means; src/ui.gd draws it at tab_rect(), row_rect() and BACK,
-## src/main.gd feeds it and does the buying (src/meta.gd).
+## character's own (Config.CAMP_CHARACTERS); under the tab in front, its items PER_PAGE rows to a page, where the ember
+## shards buy an item's next level; beside the rows, a button up and a button down to turn the pages (a tab of one
+## page has none); and a back button to the journey's map (src/journey.gd). ← → (A D) or a tap on a tab brings another
+## tab to the front; ↑ ↓ (W S) or a tap moves the focus between the rows, turning the page at its first and last row;
+## Page Up and Page Down or the page buttons turn the page (the focus goes to its first row); Enter or Space, or a tap
+## on the row already in focus, buys its next level (the first tap only shows it, so a stray tap spends nothing); Esc
+## or the back button goes back. Like the other screens it hears nothing for WAIT seconds after it opens, and a tap
+## counts only when it is let go where it landed.
+## This is the camp's state and what its input means; src/ui.gd draws it at tab_rect(), row_rect(), PAGE_UP,
+## PAGE_DOWN and BACK, src/main.gd feeds it and does the buying (src/meta.gd).
 extends RefCounted
 
 const Config := preload("res://src/sim/config.gd")
@@ -14,13 +16,18 @@ const Chooser := preload("res://src/chooser.gd")
 
 const WAIT := Chooser.WAIT
 const SHARED := "shared" # the first tab: the items every keeper shares
-const ROW := Vector2(372.0, 30.0)
+const PER_PAGE := 5 # rows on a page: as many as fit, a thumb tall, between the tabs and the back button
+const LEFT := 16.0 # the rows' and the tabs' left edge
+const ROW := Vector2(394.0, 30.0)
 const TOP := 54.0 # the first row's top edge; the heading, the shards and the tabs are above it
 const GAP := 5.0
 const PAD := 2.0 # a row or a tab answers this far past its drawn edge (less than half the gap, so none overlap)
 const TAB_TOP := 26.0
 const TAB := Vector2(89.0, 24.0)
 const TAB_GAP := 5.0
+const PAGE_UP := Rect2(418.0, 54.0, 46.0, 52.0) # beside the rows: the page before, and (PAGE_DOWN) the page after
+const PAGE_DOWN := Rect2(418.0, 172.0, 46.0, 52.0)
+const RIGHT := 464.0 # the screen's right edge of what the camp draws (the page buttons' and the shards')
 const BACK := Rect2(192.0, 234.0, 96.0, 24.0)
 const BUY_KEYS := Chooser.START_KEYS
 const LEAVE_KEYS := [KEY_ESCAPE, KEY_BACKSPACE]
@@ -28,14 +35,20 @@ const NEXT_TAB_KEYS := [KEY_RIGHT, KEY_D]
 const PREV_TAB_KEYS := [KEY_LEFT, KEY_A]
 const NEXT_KEYS := [KEY_DOWN, KEY_S]
 const PREV_KEYS := [KEY_UP, KEY_W]
+const NEXT_PAGE_KEYS := [KEY_PAGEDOWN]
+const PREV_PAGE_KEYS := [KEY_PAGEUP]
 const BUY := "buy:" # what an action that buys starts with: "buy:<item id>", or "buy:<character>/<item>"
 const LEAVE := "back"
+const UP_SPOT := -100 # what spot_at() says of the page buttons
+const DOWN_SPOT := -101
 
 var open := false
 var tab := 0 # the tab in front, from 0 (tabs())
-var focus := 0 # the row in focus, from 0; items().size() is the back button
+var focus := 0 # the item in focus, from 0 (of items(), over all its pages); items().size() is the back button
+var page := 0 # the page shown, from 0: the focus's while it is on an item
 var quiet := 0.0
-var _down := -1 # what a press began on: a row, items().size() for the back button, -2 - i for tab i; -1 for nothing
+var _down := -1 # what a press began on: an item, items().size() for the back button, -2 - i for tab i, UP_SPOT or
+				# DOWN_SPOT for a page button; -1 for nothing
 
 
 ## The tabs: the shared items, then each character's.
@@ -50,28 +63,49 @@ static func items_of(t: String) -> Array:
 	return Config.CAMP_CHARACTERS[t].keys().map(func(item): return t + "/" + item)
 
 
+## How many pages a tab's items take.
+static func pages_of(t: String) -> int:
+	return maxi(1, ceili(items_of(t).size() / float(PER_PAGE)))
+
+
 func items() -> Array:
 	return items_of(tabs()[tab])
 
 
+func pages() -> int:
+	return pages_of(tabs()[tab])
+
+
+## The items on the page shown, in their rows' order.
+func shown() -> Array:
+	return items().slice(page * PER_PAGE, (page + 1) * PER_PAGE)
+
+
+## Where the row of slot i (from 0) of a page is.
 static func row_rect(i: int) -> Rect2:
-	return Rect2(Vector2((Config.VIEW.x - ROW.x) / 2.0, TOP + i * (ROW.y + GAP)), ROW)
+	return Rect2(Vector2(LEFT, TOP + i * (ROW.y + GAP)), ROW)
 
 
 static func tab_rect(i: int) -> Rect2:
-	return Rect2(Vector2((Config.VIEW.x - ROW.x) / 2.0 + i * (TAB.x + TAB_GAP), TAB_TOP), TAB)
+	return Rect2(Vector2(LEFT + i * (TAB.x + TAB_GAP), TAB_TOP), TAB)
 
 
-## What is at pos: a row of the tab in front, items().size() for the back button, -2 - i for tab i, or -1.
+## What is at pos: an item on the page shown (its index in items()), items().size() for the back button, -2 - i for
+## tab i, UP_SPOT or DOWN_SPOT for a page button (only on a tab of more than one page), or -1.
 func spot_at(pos: Vector2) -> int:
 	if BACK.grow(PAD).has_point(pos):
 		return items().size()
 	for i in tabs().size():
 		if tab_rect(i).grow(PAD).has_point(pos):
 			return -2 - i
-	for i in items().size():
+	if pages() > 1:
+		if PAGE_UP.grow(PAD).has_point(pos):
+			return UP_SPOT
+		if PAGE_DOWN.grow(PAD).has_point(pos):
+			return DOWN_SPOT
+	for i in shown().size():
 		if row_rect(i).grow(PAD).has_point(pos):
-			return i
+			return page * PER_PAGE + i
 	return -1
 
 
@@ -80,6 +114,7 @@ func show(who: String = SHARED) -> void:
 	open = true
 	tab = maxi(0, tabs().find(who))
 	focus = 0
+	page = 0
 	quiet = WAIT
 	_down = -1
 
@@ -102,12 +137,15 @@ func release(pos: Vector2) -> String:
 	_down = -1
 	if was == -1 or not listening() or spot_at(pos) != was:
 		return ""
+	if was == UP_SPOT or was == DOWN_SPOT:
+		turn_page(-1 if was == UP_SPOT else 1)
+		return ""
 	if was <= -2:
 		_turn_to(-2 - was)
 		return ""
 	if was == items().size() or was == focus:
 		return _act(was)
-	focus = was
+	_focus_on(was)
 	return ""
 
 
@@ -124,20 +162,41 @@ func key(keycode: int) -> String:
 	elif PREV_TAB_KEYS.has(keycode):
 		_turn_to(maxi(tab - 1, 0))
 	elif NEXT_KEYS.has(keycode):
-		focus = mini(focus + 1, items().size())
+		_focus_on(mini(focus + 1, items().size()))
 	elif PREV_KEYS.has(keycode):
-		focus = maxi(focus - 1, 0)
+		_focus_on(maxi(focus - 1, 0))
+	elif NEXT_PAGE_KEYS.has(keycode):
+		turn_page(1)
+	elif PREV_PAGE_KEYS.has(keycode):
+		turn_page(-1)
 	return ""
+
+
+## Shows the page by pages before (-1) or after (1) the one shown, within the first and the last, its first row in
+## focus.
+func turn_page(by: int) -> void:
+	var to := clampi(page + by, 0, pages() - 1)
+	if to != page:
+		page = to
+		focus = page * PER_PAGE
+
+
+## Moves the focus to item i (or the back button), and the page with it to the item's.
+func _focus_on(i: int) -> void:
+	focus = i
+	if i < items().size():
+		page = i / PER_PAGE
 
 
 func _turn_to(t: int) -> void:
 	if t != tab:
 		tab = t
 		focus = 0
+		page = 0
 
 
 func _act(i: int) -> String:
-	focus = i
+	_focus_on(i)
 	if i >= items().size():
 		open = false
 		return LEAVE

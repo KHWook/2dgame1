@@ -484,7 +484,7 @@ const MASTERY := {
 	"levels": [
 		{ "spawn": 0.95, "tiers": [0.9, 0.1, 0.0] },
 		{ "spawn": 0.91, "tiers": [0.8, 0.18, 0.02] },
-		{ "spawn": 0.87, "tiers": [0.7, 0.25, 0.05] },
+		{ "spawn": 0.84, "tiers": [0.62, 0.3, 0.08] },
 	],
 }
 
@@ -501,9 +501,17 @@ const SHARDS := { "night": 5, "score_per": 100, "boss": 10 }
 ## The camp (야영지): what the shards buy, for every run after (src/meta.gd). levels: one row per level, its cost in
 ## shards, what the camp says it does, and value: vigor (hearts added to the character's hp), kindling (share more of
 ## the torch's starting fuel), haul (carry_speed multiplied, and pixels added to how far the keeper reaches for a log
-## or a berry: grab_bonus), reroll (rerolls added to the run's own, Config.BUILD.rerolls), head_start (one small upgrade drawn at random
-## from its from and taken value levels, before the first offer). World applies them on top of the character's stats (World.run_stats), from the
-## levels the run starts with, so the same profile gives the same run.
+## or a berry: grab_bonus), stride (the keeper's walking speed with empty hands multiplied), sweet_berry (hearts a
+## berry heals besides BERRY.heal; every: the seconds between berries multiplied), near_wood (a log that falls by
+## itself lands value times as far from the torch, never nearer than WOOD.keep_away), reroll (rerolls added to the
+## run's own, Config.BUILD.rerolls), banked (for the first value seconds of every night the torch burns mult times as
+## fast), head_start (one small upgrade drawn at random from its from and taken value levels, before the first offer),
+## gleaning (the run's shards, mastery's share and all, value more: World.shards), room (slots added to each side's
+## BUILD.slots: keeper, torch), second_wind (once a run, a keeper that falls gets up with value hearts, unhurtable for
+## invuln seconds, and throws back what stands within reach of it, push of a blow's knockback).
+## World applies them on top of the character's stats (World.run_stats) or where they act, from the levels the run
+## starts with, so the same profile gives the same run. after (optional): a region (REGIONS) that must be cleared
+## before the item can be bought (src/meta.gd). The order here is the camp's order: the cheap first.
 const CAMP := {
 	"vigor": { "name": "단단한 몸", "levels": [
 		{ "cost": 40, "text": "최대 체력 +1", "value": 1 }, { "cost": 110, "text": "최대 체력 +2", "value": 2 }] },
@@ -513,23 +521,53 @@ const CAMP := {
 	"haul": { "name": "가벼운 장작", "levels": [
 		{ "cost": 35, "text": "장작을 들고 5% 빨리, 조금 멀리서 줍는다", "value": 1.05, "grab_bonus": 1.0 },
 		{ "cost": 90, "text": "장작을 들고 10% 빨리, 더 멀리서 줍는다", "value": 1.1, "grab_bonus": 2.0 }] },
+	"stride": { "name": "날랜 걸음", "levels": [
+		{ "cost": 35, "text": "빈손으로 걷는 빠르기 +2%", "value": 1.02 },
+		{ "cost": 80, "text": "빈손으로 걷는 빠르기 +3%", "value": 1.03 },
+		{ "cost": 150, "text": "빈손으로 걷는 빠르기 +5%", "value": 1.05 }] },
+	"sweet_berry": { "name": "단 열매", "levels": [
+		{ "cost": 40, "text": "열매가 15% 자주 난다", "value": 0, "every": 0.85 },
+		{ "cost": 110, "text": "열매가 15% 자주 나고 체력 2를 채운다", "value": 1, "every": 0.85 }] },
+	"near_wood": { "name": "가까운 장작", "levels": [
+		{ "cost": 45, "text": "장작이 횃불에 4% 가까이 떨어진다", "value": 0.96 },
+		{ "cost": 110, "text": "장작이 횃불에 8% 가까이 떨어진다", "value": 0.92 }] },
 	"reroll": { "name": "다시 뽑기", "levels": [
 		{ "cost": 50, "text": "판마다 다시 뽑기 +1번", "value": 1 },
-		{ "cost": 130, "text": "판마다 다시 뽑기 +2번", "value": 2 }] },
+		{ "cost": 130, "text": "판마다 다시 뽑기 +2번", "value": 2 },
+		{ "cost": 200, "text": "판마다 다시 뽑기 +3번", "value": 3 }] },
+	"banked": { "name": "묻어 둔 숯불", "levels": [
+		{ "cost": 50, "text": "밤마다 처음 6초는 연료가 절반만 탄다", "value": 6.0, "mult": 0.5 },
+		{ "cost": 120, "text": "밤마다 처음 10초는 연료가 절반만 탄다", "value": 10.0, "mult": 0.5 },
+		{ "cost": 200, "text": "밤마다 처음 14초는 연료가 절반만 탄다", "value": 14.0, "mult": 0.5 }] },
 	"head_start": { "name": "첫 불씨", "from": ["long_blade", "thorns", "dash", "wide_swing"], "levels": [
 		{ "cost": 70, "text": "작은 강화 하나를 들고 시작한다", "value": 1 },
 		{ "cost": 180, "text": "작은 강화 하나를 2단계로 들고 시작한다", "value": 2 }] },
+	"gleaning": { "name": "불씨 줍기", "levels": [
+		{ "cost": 60, "text": "판마다 얻는 불씨 조각 +10%", "value": 0.1 },
+		{ "cost": 160, "text": "판마다 얻는 불씨 조각 +20%", "value": 0.2 },
+		{ "cost": 300, "text": "판마다 얻는 불씨 조각 +30%", "value": 0.3 }] },
+	"room": { "name": "넓은 품", "after": "forest", "levels": [
+		{ "cost": 160, "text": "캐릭터의 힘 칸 +1 (4칸 → 5칸)", "value": 1, "keeper": 1, "torch": 0 },
+		{ "cost": 340, "text": "횃불의 힘 칸도 +1 (6칸 → 7칸)", "value": 2, "keeper": 1, "torch": 1 }] },
+	"second_wind": { "name": "다시 일어서기", "after": "forest", "levels": [
+		{ "cost": 200, "text": "판마다 한 번, 쓰러지면 체력 1로 일어난다", "value": 1, "invuln": 2.5, "reach": 40.0, "push": 1.5 },
+		{ "cost": 300, "text": "판마다 한 번, 쓰러지면 일어나 4초 무적, 더 멀리 밀쳐 낸다", "value": 1, "invuln": 4.0, "reach": 60.0, "push": 2.0 }] },
 }
 
 
 ## The camp's items for one character each (src/meta.gd keeps them under its id), applied only when that character
-## keeps the torch, through the same path as CAMP (World.run_stats), rows as CAMP's. Two items of two levels and one
-## that changes how it plays, one level. What each value does:
+## keeps the torch, through the same path as CAMP (World.run_stats), rows as CAMP's. What each value does:
 ## knight: sweep (every value-th swing goes all the way round, as the spin upgrade; that upgrade's own count wins
-## when it is taken), long_arm (pixels more reach), ward (the first value hits each night do not hurt);
+## when it is taken), long_arm (pixels more reach), vigil (hearts dawn heals besides DAWN.heal), ward (the first value
+## hits each night do not hurt), bane (every value-th blow the sword lands on a boss does one more damage);
 ## woodcutter: dry_wood (fuel more each log it brings adds: its log_bonus), wide_chop (pixels more on the round its
-## axe comes down on), ember_axe (fuel the torch gains for each enemy the axe kills); mage: big_splash (pixels more on its embers' burst), far_ember
-## (pixels further its embers fly), first_pierce (the first ember it fires each night goes through every enemy).
+## axe comes down on), quick_chop (the times of its chop, ATTACK_TIMES, multiplied), ember_axe (fuel the torch gains
+## for each enemy the axe kills), log_guard (the first value hits each night that land while it carries a log cost
+## that log, not a heart); mage: big_splash (pixels more on its embers' burst), far_ember (pixels further its embers
+## fly), hand_lamp (an enemy whose body comes within value pixels of the mage is struck by its embers as if it stood
+## in the torch's light: the light's damage and pierce, and the dark no longer shields it), first_pierce (the first
+## ember it fires each night goes through every enemy), flare (a hit that costs it a heart bursts round it: value
+## damage to every enemy within reach, thrown back by push of a blow's knockback).
 const CAMP_CHARACTERS := {
 	"knight": {
 		"sweep": { "name": "휘도는 칼", "levels": [
@@ -537,23 +575,41 @@ const CAMP_CHARACTERS := {
 			{ "cost": 120, "text": "네 번째 베기마다 한 바퀴를 벤다", "value": 4 }] },
 		"long_arm": { "name": "긴 팔", "levels": [
 			{ "cost": 45, "text": "베기 거리 +3", "value": 3.0 }, { "cost": 110, "text": "베기 거리 +6", "value": 6.0 }] },
+		"vigil": { "name": "불침번", "levels": [
+			{ "cost": 50, "text": "새벽에 체력을 1 더 채운다", "value": 1 },
+			{ "cost": 130, "text": "새벽에 체력을 2 더 채운다", "value": 2 }] },
 		"ward": { "name": "수호의 불씨", "levels": [
 			{ "cost": 150, "text": "밤마다 처음 맞는 한 번은 다치지 않는다", "value": 1 }] },
+		"bane": { "name": "보스 사냥꾼", "levels": [
+			{ "cost": 70, "text": "보스를 다섯 번 벨 때마다 한 번은 피해 +1", "value": 5 },
+			{ "cost": 160, "text": "보스를 네 번 벨 때마다 한 번은 피해 +1", "value": 4 }] },
 	},
 	"woodcutter": {
 		"dry_wood": { "name": "바싹 마른 나무", "levels": [
 			{ "cost": 50, "text": "나무꾼의 장작 하나에 연료 +2 더", "value": 2.0 }, { "cost": 120, "text": "나무꾼의 장작 하나에 연료 +4 더", "value": 4.0 }] },
 		"wide_chop": { "name": "넓은 도끼날", "levels": [
 			{ "cost": 45, "text": "찍는 자리 반경 +3", "value": 3.0 }, { "cost": 110, "text": "찍는 자리 반경 +6", "value": 6.0 }] },
+		"quick_chop": { "name": "손에 익은 도끼", "levels": [
+			{ "cost": 50, "text": "도끼질 간격이 6% 짧아진다", "value": 0.94 },
+			{ "cost": 130, "text": "도끼질 간격이 12% 짧아진다", "value": 0.88 }] },
 		"ember_axe": { "name": "불씨 도끼", "levels": [
 			{ "cost": 150, "text": "도끼로 처치할 때마다 횃불 연료 +3", "value": 3.0 }] },
+		"log_guard": { "name": "장작 방패", "levels": [
+			{ "cost": 70, "text": "장작을 든 채 맞으면 하트 대신 장작을 잃는다 (밤마다 1번)", "value": 1 },
+			{ "cost": 160, "text": "장작을 든 채 맞으면 하트 대신 장작을 잃는다 (밤마다 2번)", "value": 2 }] },
 	},
 	"mage": {
 		"big_splash": { "name": "큰 불꽃", "levels": [
 			{ "cost": 50, "text": "불씨가 터지는 반경 +2", "value": 2.0 }, { "cost": 120, "text": "불씨가 터지는 반경 +4", "value": 4.0 }] },
 		"far_ember": { "name": "먼 불꽃", "levels": [
 			{ "cost": 45, "text": "불씨가 날아가는 거리 +8", "value": 8.0 }, { "cost": 110, "text": "불씨가 날아가는 거리 +15", "value": 15.0 }] },
+		"hand_lamp": { "name": "손등불", "levels": [
+			{ "cost": 50, "text": "곁의 적(16 안)은 빛 밖에서도 빛 안처럼 맞는다", "value": 16.0 },
+			{ "cost": 130, "text": "곁의 적(24 안)은 빛 밖에서도 빛 안처럼 맞는다", "value": 24.0 }] },
 		"first_pierce": { "name": "꿰뚫는 첫 불씨", "levels": [
 			{ "cost": 150, "text": "밤마다 첫 불씨는 모든 적을 꿰뚫는다", "value": 1 }] },
+		"flare": { "name": "불꽃 터뜨리기", "levels": [
+			{ "cost": 70, "text": "맞으면 곁 22 안의 적을 태워 피해 1, 밀쳐 낸다", "value": 1, "reach": 22.0, "push": 1.5 },
+			{ "cost": 160, "text": "맞으면 곁 30 안의 적을 태워 피해 1, 밀쳐 낸다", "value": 1, "reach": 30.0, "push": 1.5 }] },
 	},
 }

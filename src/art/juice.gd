@@ -71,7 +71,7 @@ const SLIMY := ["slime", "big_slime", "slime_king", "poison_slime"]
 const EVENT_SOUNDS := {
 	"fed": "fed", "boss": "boss", "dawn": "dawn", "won": "victory", "landed": "landed", "boss_coming": "coming",
 	"pack_coming": "coming", "burned": "sizzle", "spat": "spit", "splat": "splat", "beat": "drum", "cast": "cast",
-	"burst": "burst", "faded": "fizzle", "passed": "fizzle", "healed": "heal", "took": "pick",
+	"burst": "burst", "faded": "fizzle", "passed": "fizzle", "healed": "heal", "revived": "heal", "took": "pick",
 }
 const SHAKE_EVERY := 2 # frames between new shake offsets: every frame is a buzz, this is a jolt
 const MARGIN := 4.0 # painter.gd paints the edge this far past the view, so a shake never shows the void

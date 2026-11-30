@@ -69,10 +69,18 @@ func cost(key: String) -> int:
 	return rows[n].cost if n < rows.size() else -1
 
 
-## Buys the next level of a camp item if there is one and the shards cover it; saves. Whether it was bought.
+## The region that must be cleared before a camp item can be bought (its row's after), "" when it needs none or that
+## region is cleared.
+func waits_for(key: String) -> String:
+	var after: String = row(key).get("after", "")
+	return after if after != "" and not cleared(after) else ""
+
+
+## Buys the next level of a camp item if there is one, nothing it waits for (waits_for) and the shards cover it; saves.
+## Whether it was bought.
 func buy(key: String) -> bool:
 	var c := cost(key)
-	if c < 0 or shards < c:
+	if c < 0 or shards < c or waits_for(key) != "":
 		return false
 	shards -= c
 	var n := level(key) + 1
