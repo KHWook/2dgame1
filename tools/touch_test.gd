@@ -16,6 +16,8 @@ const Ui := preload("res://src/ui.gd")
 const Chooser := preload("res://src/chooser.gd")
 const Picker := preload("res://src/picker.gd")
 const Main := preload("res://src/main.gd")
+const Journey := preload("res://src/journey.gd")
+const Camp := preload("res://src/camp.gd")
 
 const AT := Vector2(100.0, 180.0) # where the left thumb lands
 
@@ -30,6 +32,8 @@ static func run() -> Array:
 	out.append_array(_guide())
 	out.append_array(_chooser())
 	out.append_array(_picker())
+	out.append_array(_journey())
+	out.append_array(_camp())
 	out.append_array(_scaling())
 	return out
 
@@ -527,4 +531,104 @@ static func _scaling() -> Array:
 	for size in want:
 		if Touch.stretch_for(size) != want[size]:
 			out.append("a %dx%d screen scales %s" % [size.x, size.y, "by a fraction" if want[size] == Window.CONTENT_SCALE_STRETCH_INTEGER else "by whole pixels"])
+	return out
+
+
+static func _tap(screen, at: Vector2):
+	screen.press(at)
+	return screen.release(at)
+
+
+## The journey's map: deaf for WAIT after it opens; a first tap on a node shows it, a second (or the go button, or
+## Enter) takes it; a locked region is never taken, by tap, key or button; a press let go elsewhere takes nothing;
+## ← → move along the path and stop at its ends; every node and the go button are on screen, apart, and big enough
+## for a thumb.
+static func _journey() -> Array:
+	var out := []
+	var ids: Array = Journey.ids()
+	var j = Journey.new()
+	j.show("forest", { "swamp": true })
+	if _tap(j, Journey.node_rect(0).get_center()) != "" or j.key(KEY_ENTER) != "" or j.focus != ids.find("forest"):
+		out.append("the map answers a tap or a key before its %.1f s are up" % Journey.WAIT)
+	j.frame(Journey.WAIT)
+	if _tap(j, Journey.node_rect(0).get_center()) != "" or j.focus != 0 or not j.open:
+		out.append("a first tap on a node takes it instead of showing it")
+	if _tap(j, Journey.node_rect(0).get_center()) != Journey.CAMP or j.open:
+		out.append("a second tap on the camp does not take it")
+	j.show("forest", { "swamp": true })
+	j.frame(Journey.WAIT)
+	var swamp := ids.find("swamp")
+	_tap(j, Journey.node_rect(swamp).get_center())
+	if _tap(j, Journey.node_rect(swamp).get_center()) != "" or _tap(j, Journey.GO.get_center()) != "" or j.key(KEY_ENTER) != "" or not j.open:
+		out.append("a locked region is taken")
+	if j.refused <= 0.0:
+		out.append("taking a locked region does not show that it is locked")
+	j.press(Journey.node_rect(1).get_center())
+	if j.release(Journey.node_rect(3).get_center()) != "" or j.focus != swamp:
+		out.append("a press let go on another node does something")
+	j.show("endless", {})
+	j.frame(Journey.WAIT)
+	if _tap(j, Journey.GO.get_center()) != Journey.ENDLESS:
+		out.append("the go button does not take the node in focus")
+	j.show("camp", {})
+	j.frame(Journey.WAIT)
+	j.key(KEY_LEFT)
+	if j.focus != 0:
+		out.append("← past the first node moves the focus")
+	for i in ids.size() + 2:
+		j.key(KEY_RIGHT)
+	if j.focus != ids.size() - 1 or j.key(KEY_SPACE) != ids[-1]:
+		out.append("→ does not walk to the last node, or Space does not take it")
+	var screen := Rect2(Vector2.ZERO, Touch.VIEW)
+	for i in ids.size():
+		var r: Rect2 = Journey.node_rect(i)
+		if not screen.encloses(r.grow(Journey.PAD)) or r.size.x < 40.0:
+			out.append("node %s is off the screen or too small for a thumb: %s" % [ids[i], r])
+		if i > 0 and r.grow(Journey.PAD).intersects(Journey.node_rect(i - 1).grow(Journey.PAD)):
+			out.append("nodes %d and %d overlap" % [i - 1, i])
+		if r.grow(Journey.PAD).intersects(Journey.GO.grow(Journey.PAD)):
+			out.append("node %s overlaps the go button" % ids[i])
+	if not screen.encloses(Journey.GO) or Journey.GO.size.y < 24.0:
+		out.append("the go button is off the screen or too small")
+	return out
+
+
+## The camp: deaf for WAIT after it opens; a first tap on a row shows it, a second buys its next level (so a stray
+## tap spends nothing); the back button leaves at once, and Esc too; the keys move the focus, Enter buys; every row
+## and the back button are on screen and apart.
+static func _camp() -> Array:
+	var out := []
+	var ids: Array = Camp.ids()
+	var c = Camp.new()
+	c.show()
+	if _tap(c, Camp.row_rect(1).get_center()) != "" or c.key(KEY_ENTER) != "":
+		out.append("the camp answers a tap or a key before its %.1f s are up" % Camp.WAIT)
+	c.frame(Camp.WAIT)
+	if _tap(c, Camp.row_rect(1).get_center()) != "" or c.focus != 1:
+		out.append("a first tap on a row buys instead of showing it")
+	if _tap(c, Camp.row_rect(1).get_center()) != Camp.BUY + ids[1] or not c.open:
+		out.append("a second tap on a row does not buy it, or closes the camp")
+	c.press(Camp.row_rect(2).get_center())
+	if c.release(Camp.row_rect(3).get_center()) != "":
+		out.append("a press let go on another row buys")
+	if _tap(c, Camp.BACK.get_center()) != Camp.LEAVE or c.open:
+		out.append("the back button does not leave the camp")
+	c.show()
+	c.frame(Camp.WAIT)
+	c.key(KEY_DOWN)
+	if c.key(KEY_ENTER) != Camp.BUY + ids[1]:
+		out.append("↓ and Enter do not buy the second row")
+	if c.key(KEY_ESCAPE) != Camp.LEAVE:
+		out.append("Esc does not leave the camp")
+	var screen := Rect2(Vector2.ZERO, Touch.VIEW)
+	for i in ids.size():
+		var r: Rect2 = Camp.row_rect(i)
+		if not screen.encloses(r.grow(Camp.PAD)) or r.size.y < 30.0:
+			out.append("camp row %s is off the screen or too small for a thumb: %s" % [ids[i], r])
+		if i > 0 and r.grow(Camp.PAD).intersects(Camp.row_rect(i - 1).grow(Camp.PAD)):
+			out.append("camp rows %d and %d overlap" % [i - 1, i])
+		if r.grow(Camp.PAD).intersects(Camp.BACK.grow(Camp.PAD)):
+			out.append("camp row %s overlaps the back button" % ids[i])
+	if not screen.encloses(Camp.BACK):
+		out.append("the camp's back button is off the screen")
 	return out

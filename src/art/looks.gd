@@ -29,6 +29,7 @@ const ENEMIES := {
 	"big_slime": { "steps": 18, "anchor": Vector2(12.0, 13.0), "shadow": "shadow_big", "shadow_at": Vector2(-10.0, 2.0), "bits": ["h", "G", "j"], "in_dark": ["W", "h"] },
 	"thief": { "steps": 6, "turns": true, "bits": ["o", "O", "n"], "in_dark": ["W", "y"] },
 	"boar": { "steps": 7, "turns": true, "bits": ["b", "B", "S"], "in_dark": ["i", "i"] },
+	"poison_slime": { "steps": 16, "bits": ["p", "P", "g"], "in_dark": ["W", "g"] },
 	"slime_king": { "steps": 20, "anchor": Vector2(16.0, 17.0), "shadow": "shadow_huge", "shadow_at": Vector2(-14.0, 5.0), "bits": ["h", "g", "Y"], "in_dark": ["W", "h"] },
 	"shade_lord": { "steps": 16, "anchor": Vector2(12.0, 14.0), "shadow": "shadow_big", "shadow_at": Vector2(-10.0, 6.0), "bits": ["7", "8", "Y"], "glow": "shade_lord_eyes" },
 	"shade_decoy": { "steps": 16, "anchor": Vector2(12.0, 14.0), "shadow": "shadow_big", "shadow_at": Vector2(-10.0, 6.0), "bits": ["7", "8", "9"], "glow": "shade_decoy_eyes" },
@@ -46,6 +47,7 @@ const HINTS := {
 	"shade": "그림자: 횃불 빛 안에서만 벨 수 있다",
 	"big_slime": "큰 슬라임: 죽으면 둘로 갈라진다",
 	"boar": "멧돼지: 멈춰 붉은 띠가 깔리면 곧장 돌진한다, 띠 밖으로 비켜라. 돌진 뒤 어지러울 때 베라",
+	"poison_slime": "독 슬라임: {who}를 쫓는다. 맞거나 죽은 자리의 독 웅덩이를 밟으면 느려진다",
 	"slime_king": "슬라임 왕: 가까이 가면 뛰어올라 덮친다, 빨간 원 밖으로 피하라",
 	"shade_lord": "그림자 군주: 어둠 속을 돌다 횃불로 달려든다, 빛 안에 있을 때 베라. 왕관이 없고 눈이 흐린 분신은 가짜다",
 	"berry": "열매: 다쳤을 때 밟으면 체력이 회복된다",
@@ -60,6 +62,7 @@ const TIER_NAMES := {
 	"big_slime": ["큰 주황 슬라임", "큰 빨간 슬라임"],
 	"thief": ["잿빛 도둑 비버", "붉은 도둑 비버"],
 	"boar": ["잿빛 멧돼지", "붉은 멧돼지"],
+	"poison_slime": ["누런 독 슬라임", "붉은 독 슬라임"],
 }
 const TIER_HINTS := ["더 튼튼하고 빠르다", "훨씬 튼튼하고 빠르며, 칼에 덜 밀린다"]
 
@@ -88,6 +91,13 @@ const WEAPONS := {
 	"axe": { "grip": Vector2(1.5, 3.5) },
 }
 const WEAPON_FRAMES := ["%s", "%s_fire", "%s_long", "%s_long_fire"]
+
+## The journey's map (src/journey.gd, drawn by src/ui.gd): each place's picture, node_<region id> for a region of
+## Config.REGIONS; and the camp's (Config.CAMP) item icons, one per item.
+const PLACES := { "camp": "node_camp", "endless": "node_endless" }
+const PLACE := "node_%s"
+const MAP_MARKS := ["lock", "flag", "shard", "icon_reroll"]
+const CAMP_ICONS := { "vigor": "icon_sturdy", "kindling": "icon_big_logs", "haul": "icon_quick_hands", "reroll": "icon_reroll", "head_start": "icon_spark" }
 
 static var _looks := {} # kind -> its finished look, made the first time it is asked for
 static var _bits := {} # "kind~tier" -> bit_colours(), made once
@@ -122,6 +132,11 @@ static func bit_colours(kind: String, tier: int) -> Array:
 		var colours: Dictionary = Sprites.tier_colours(Sprites.tiered(FRAMES[0] % kind, tier))
 		_bits[key] = enemy(kind).bits.map(func(b): return Color(colours[b]) if colours.has(b) else Sprites.PALETTE[b])
 	return _bits[key]
+
+
+## The picture of a place on the journey's map: the camp, the endless night, or a region.
+static func place(id: String) -> String:
+	return PLACES.get(id, PLACE % id)
 
 
 static func character(id: String) -> Dictionary:
@@ -219,6 +234,16 @@ static func problems() -> Array:
 			if weapon != "":
 				for f in WEAPON_FRAMES:
 					wanted.append(f % weapon)
+	for id in Config.REGIONS:
+		wanted.append(place(id))
+	for id in PLACES:
+		wanted.append(PLACES[id])
+	wanted.append_array(MAP_MARKS)
+	for id in Config.CAMP:
+		if not CAMP_ICONS.has(id):
+			out.append("Camp item '%s' has no icon. Fix: add it to CAMP_ICONS in src/art/looks.gd." % id)
+		else:
+			wanted.append(CAMP_ICONS[id])
 	for id in TORCH_SIDE:
 		if not Config.UPGRADES.has(id):
 			out.append("TORCH_SIDE names '%s', which is not an upgrade. Fix: remove it from TORCH_SIDE in src/art/looks.gd." % id)

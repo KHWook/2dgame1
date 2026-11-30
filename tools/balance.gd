@@ -3,6 +3,13 @@
 ## ./verify --balance --late   from the dusk of night LATE_FROM (World.begin_at: the offers of the nights before it
 ##                             drawn and taken by the same slot), for at most LATE_STEPS, to see the late nights
 ## --char=ID                   with that character (Config.CHARACTERS; the knight by default), --char=all for each
+## --region=ID                 a journey through that region (Config.REGIONS), --region=all for each: how often the
+##                             bot clears it, and the night it falls on when it does not
+## --long                      for at most LONG_STEPS (about the twentieth night) instead of STEPS, so a strong run
+##                             is not counted where the shorter run leaves it standing (with --meta=max: the camp's gain)
+## --meta=max                  with every camp item at its last level (Config.CAMP); --meta=vigor:2,haul:1 with those;
+##                             without it, none: the bot never reads the player's saved camp (src/meta.gd), so a
+##                             balance run is a clean profile
 extends RefCounted
 
 const Replay := preload("res://tools/replay_test.gd")
@@ -11,18 +18,48 @@ const Bot := preload("res://src/bot.gd")
 const Config := preload("res://src/sim/config.gd")
 const SEEDS := 20
 const STEPS := 60 * 600 # a bot still standing after this long is counted where it stands
+const LONG_STEPS := 60 * 60 * 20
 const LATE_FROM := 10
 const LATE_STEPS := 60 * 60 * 12 # twelve nights: past the twentieth
 
 
-static func run(late := false, character := "knight") -> String:
+## The camp levels --meta= asks for: "max", or "id:level,id:level"; none without it.
+static func meta_flag(args: Array) -> Dictionary:
+	for a in args:
+		if a == "--meta=max":
+			return max_meta()
+		if a.begins_with("--meta="):
+			var out := {}
+			for pair in a.substr(7).split(","):
+				if Config.CAMP.has(pair.get_slice(":", 0)):
+					out[pair.get_slice(":", 0)] = int(pair.get_slice(":", 1))
+			return out
+	return {}
+
+
+## Every camp item at its last level.
+static func max_meta() -> Dictionary:
+	var out := {}
+	for id in Config.CAMP:
+		out[id] = Config.CAMP[id].levels.size()
+	return out
+
+
+static func run(late := false, character := "knight", region := "", meta := {}, long := false) -> String:
 	if character == "all":
 		var each := []
 		for id in Config.CHARACTERS:
-			each.append(run(late, id))
+			each.append(run(late, id, region, meta, long))
 		return "\n".join(each)
+	if region == "all":
+		var each := []
+		for id in Config.REGIONS:
+			each.append(run(late, character, id, meta, long))
+		return "\n".join(each)
+	if region != "":
+		return _journey(character, region, meta)
 	var lines := []
-	var tag := "%s%s" % [" (late)" if late else "", "" if character == "knight" else " " + character]
+	var tag := "%s%s%s%s" % [" (late)" if late else "", " (long)" if long else "", "" if character == "knight" else " " + character, _meta_tag(meta)]
 	var all_fell := {}
 	for slot in [1, 2, 3]:
 		var fell := {} # night -> how many runs ended on it
@@ -30,7 +67,7 @@ static func run(late := false, character := "knight") -> String:
 		var nights := 0
 		var score := 0
 		for seed_value in range(1, SEEDS + 1):
-			var m: Dictionary = _late(seed_value, slot, character) if late else Replay.play(seed_value, slot, STEPS, character).summary
+			var m: Dictionary = _late(seed_value, slot, character, meta) if late else Replay.play(seed_value, slot, LONG_STEPS if long else STEPS, character, "", meta).summary
 			fell[m.night] = fell.get(m.night, 0) + 1
 			all_fell[m.night] = all_fell.get(m.night, 0) + 1
 			ends[m.phase] = ends.get(m.phase, 0) + 1
@@ -52,13 +89,50 @@ static func run(late := false, character := "knight") -> String:
 	return "\n".join(lines)
 
 
+## A region's journey over the seeds and slots: how many cleared it, and on which night the others fell.
+static func _journey(character: String, region: String, meta: Dictionary) -> String:
+	var reg: Dictionary = Config.REGIONS[region]
+	var steps: int = roundi(reg.nights * (Config.NIGHT.length + 30.0) * 60.0) # every night, and time for its last boss
+	var tag := "%s %s%s" % [region, character, _meta_tag(meta)]
+	var lines := []
+	var cleared_all := 0
+	var fell_all := {}
+	for slot in [1, 2, 3]:
+		var cleared := 0
+		var fell := {}
+		for seed_value in range(1, SEEDS + 1):
+			var m: Dictionary = Replay.play(seed_value, slot, steps, character, region, meta).summary
+			if m.phase == "clear":
+				cleared += 1
+			else:
+				fell[m.night] = fell.get(m.night, 0) + 1
+				fell_all[m.night] = fell_all.get(m.night, 0) + 1
+		cleared_all += cleared
+		lines.append("balance %s: bot taking slot %d over %d seeds: cleared %d (%d%%), fell on night %s" % [tag, slot, SEEDS, cleared, 100 * cleared / SEEDS, _nights(fell, reg.nights)])
+	lines.append("balance %s: all slots: cleared %d of %d (%d%%), fell on night %s" % [tag, cleared_all, 3 * SEEDS, 100 * cleared_all / (3 * SEEDS), _nights(fell_all, reg.nights)])
+	return "\n".join(lines)
+
+
+static func _nights(fell: Dictionary, last: int) -> String:
+	var out := []
+	for night in range(1, last + 1):
+		out.append("%d: %d" % [night, fell.get(night, 0)])
+	return "{ %s }" % ", ".join(out)
+
+
 ## One run from the dusk of night LATE_FROM: how it ended.
-static func _late(seed_value: int, slot: int, character: String) -> Dictionary:
-	var w = World.new(seed_value, character)
+static func _late(seed_value: int, slot: int, character: String, meta := {}) -> Dictionary:
+	var w = World.new(seed_value, character, "", meta)
 	w.begin_at(LATE_FROM, slot)
 	var bot = Bot.new(slot)
 	for s in LATE_STEPS:
 		w.step(bot.frame(w))
-		if w.phase == "out" or w.phase == "dead":
+		if World.ENDINGS.has(w.phase):
 			break
 	return { "phase": w.phase, "night": w.night, "score": w.score }
+
+
+static func _meta_tag(meta: Dictionary) -> String:
+	if meta.is_empty():
+		return ""
+	return " meta=max" if meta == max_meta() else " meta=" + ",".join(meta.keys().map(func(k): return "%s:%d" % [k, meta[k]]))

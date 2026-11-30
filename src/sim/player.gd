@@ -26,6 +26,7 @@ var dash_t := 0.0 # time left in a dash, or 0
 var dash_wait := 0.0 # time until the next dash is ready
 var dash_dir := Vector2.DOWN
 var dropped = null # where the log you just put down lies, until you step off it; null otherwise
+var poison_t := 0.0 # time it stays poisoned (Config.POISON): it walks slower meanwhile
 
 
 func _init(stats: Dictionary = Config.PLAYER) -> void:
@@ -38,6 +39,7 @@ func _init(stats: Dictionary = Config.PLAYER) -> void:
 func step(world, inp) -> void:
 	invuln = maxf(0.0, invuln - Config.STEP)
 	dash_wait = maxf(0.0, dash_wait - Config.STEP)
+	poison_t = maxf(0.0, poison_t - Config.STEP)
 	if dead:
 		vel = Vector2.ZERO
 	elif dash_t > 0.0:
@@ -54,6 +56,10 @@ func step(world, inp) -> void:
 		var slow: bool = carrying and not world.mod("carry_full", false)
 		var lit: float = world.mod("lit_speed_mult", 1.0) if world.in_light(pos) else 1.0 # the bright fire upgrade
 		vel = dir * (carry_speed() if slow else P.speed) * lit
+		if poison_t > 0.0:
+			vel *= Config.POISON.slow
+		if not world.bogs.is_empty(): # a region's mud
+			vel *= world.ground_speed(pos)
 		if dir != Vector2.ZERO and attack_t < 0.0:
 			face = dir
 		var every: float = world.mod("dash_every", 0.0)

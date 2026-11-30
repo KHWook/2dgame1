@@ -17,6 +17,9 @@ const Touch := preload("res://src/touch.gd")
 const Guide := preload("res://src/guide.gd")
 const Looks := preload("res://src/art/looks.gd")
 const Picker := preload("res://src/picker.gd")
+const Meta := preload("res://src/meta.gd")
+const Journey := preload("res://src/journey.gd")
+const Camp := preload("res://src/camp.gd")
 
 const KEYS := {
 	KEY_LEFT: "left", KEY_A: "left", KEY_RIGHT: "right", KEY_D: "right",
@@ -24,6 +27,7 @@ const KEYS := {
 	KEY_X: "attack", KEY_J: "attack", KEY_SPACE: "attack",
 	KEY_SHIFT: "dash", KEY_K: "dash",
 	KEY_1: "pick_1", KEY_2: "pick_2", KEY_3: "pick_3", KEY_R: "restart",
+	KEY_Q: "reroll", # the camp's reroll, while the torch's offer is up
 }
 const PAUSE_KEYS := [KEY_P, KEY_ESCAPE]
 const HELP_KEY := KEY_H # brings the first screen back
@@ -55,6 +59,12 @@ var paused := false
 var intro := false # the first screen is up (src/ui.gd, src/guide.gd): the world waits until its start button
 var choosing := false # the choosing screen is up (src/chooser.gd): the world waits until a character is taken
 var chosen_by_flag := false # --char=ID picked the character: the choosing screen is skipped, as for the bot
+var mapping := false # the journey's map is up (src/journey.gd): the world waits until a place is taken
+var camping := false # the camp is up (src/camp.gd), opened from the map
+var meta # src/meta.gd: the ember shards, the camp's levels and the journey's progress on disk
+var region := "" # where the runs go: a region of Config.REGIONS, or "" for endless
+var region_by_flag := false # --region=ID (or --region=endless) picked it: the map is skipped
+var meta_flag := "" # --meta=max or --meta=none: a person's runs start with every camp level, or none, whatever is saved
 var start_night := 0 # --night=N: each run (whoever keeps the torch) starts at the dusk of night N
 var start_slot := 1
 var player_light: PointLight2D
@@ -89,6 +99,11 @@ func _ready() -> void:
 			crowd = int(a.substr(8))
 		if a.begins_with("--char="): # who keeps the torch, without the choosing screen (for the bot and dev runs)
 			character = a.substr(7)
+		if a.begins_with("--region="): # where the run goes, without the map: a region id, or endless
+			region = a.substr(9)
+			region_by_flag = true
+		if a.begins_with("--meta="):
+			meta_flag = a.substr(7)
 	perf = OS.get_cmdline_user_args().has("--perf")
 	if OS.get_cmdline_user_args().has("--bot"):
 		bot = Bot.new(slot)
@@ -96,11 +111,18 @@ func _ready() -> void:
 	# desktop names the folder user://records.json lives in; the web build's page title comes from config/name.web.
 	get_window().title = Ui.INTRO_TITLE
 	records = Records.new()
+	meta = Meta.new()
+	if region == Journey.ENDLESS:
+		region = ""
+	if region != "" and not Config.REGIONS.has(region):
+		push_warning("--region=%s is not a region (%s, or endless): the run is endless" % [region, ", ".join(Config.REGIONS.keys())])
+		region = ""
 	if character != "" and not Config.CHARACTERS.has(character):
 		push_warning("--char=%s is not a character (%s): the knight keeps the torch" % [character, ", ".join(Config.CHARACTERS.keys())])
 		character = "knight"
 	chosen_by_flag = character != ""
-	world = World.new(seed_value, character if chosen_by_flag else records.last_character())
+	region_by_flag = region_by_flag or chosen_by_flag # --char=ID alone plays endless, as it always has: no map either
+	world = World.new(seed_value, character if chosen_by_flag else records.last_character(), region, _levels())
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--night="):
 			start_night = int(a.substr(8))
@@ -109,6 +131,7 @@ func _ready() -> void:
 	for i in skip if bot != null else 0: # --bot --skip=N: the bot plays N steps before the first frame, to look at a late night
 		world.step(bot.frame(world))
 	painter = Painter.new(seed_value)
+	painter.set_look(world)
 	juice = Juice.new(seed_value)
 	juice.seen(world)
 	for name in Sfx.SOUNDS:
@@ -145,9 +168,11 @@ func _ready() -> void:
 	ui = Ui.new()
 	add_child(ui)
 	ui.setup(painter, records, overlay, bot.pick if bot != null else 0, world)
+	ui.meta = meta
 	ui.coach.on = bot == null and not records.guide_read() # the first night is coached until the guide has been read once
 	_set_intro(bot == null) # the demo bot starts at once
 	ui.chosen.connect(func(slot: int): pending["pick_%d" % (slot + 1)] = true)
+	ui.reroll_pressed.connect(func(): pending["reroll"] = true)
 	var touch_layer := CanvasLayer.new()
 	touch_layer.layer = ui.layer + 1
 	add_child(touch_layer)
@@ -157,6 +182,24 @@ func _ready() -> void:
 	touch.help_pressed.connect(func(): _set_intro(true)) # the H key's touch: over the pause screen too, as H is
 	get_tree().root.size_changed.connect(_fit)
 	_fit()
+
+
+## The camp's levels a run starts with (Config.CAMP id -> level): none for the demo bot, and so for every run it
+## plays (src/meta.gd; the replay and the balance tool make their worlds with none too); for a person, what the camp
+## bought, or with --meta=max every level and with --meta=none none.
+static func run_levels(bot_playing: bool, flag: String, saved: Dictionary) -> Dictionary:
+	if bot_playing:
+		return {}
+	if flag == "max":
+		var out := {}
+		for id in Config.CAMP:
+			out[id] = Config.CAMP[id].levels.size()
+		return out
+	return {} if flag == "none" else Meta.run_levels(false, saved)
+
+
+func _levels() -> Dictionary:
+	return run_levels(bot != null, meta_flag, meta.levels)
 
 
 ## On the web and on phones, the field keeps whole-pixel scaling unless that leaves it small (Touch.stretch_for).
@@ -175,6 +218,51 @@ func _set_intro(on: bool) -> void:
 	ui.intro = on
 	if on:
 		ui.guide.show(records.guide_read(), world.steps > 0)
+
+
+## The journey's map: open on where the last run went, the regions not open yet locked.
+func _set_mapping(on: bool) -> void:
+	mapping = on
+	ui.mapping = on
+	if on:
+		var closed := {}
+		for id in Config.REGIONS:
+			if not meta.unlocked(id):
+				closed[id] = true
+		ui.journey.show(region if region != "" else (Journey.ENDLESS if world.steps > 0 else Config.REGIONS.keys()[0]), closed)
+
+
+func _set_camping(on: bool) -> void:
+	camping = on
+	ui.camping = on
+	if on:
+		ui.camp.show()
+
+
+## A place taken on the map: the camp opens, or the next run goes there (from the camp's levels as they are now) and
+## the choosing screen opens for it, unless --char=ID already said who keeps the torch.
+func _take_place(id: String) -> void:
+	_set_mapping(false)
+	if id == Journey.CAMP:
+		_set_camping(true)
+		return
+	region = "" if id == Journey.ENDLESS else id
+	world.set_run(region, _levels())
+	painter.set_look(world)
+	if chosen_by_flag:
+		if start_night > 0:
+			world.begin_at(start_night, start_slot)
+	else:
+		_set_choosing(true)
+
+
+## Where a new run of a person's begins: the map, or with --region=ID the choosing screen, or with --char=ID as well
+## nothing (the world restarts itself).
+func _new_run() -> void:
+	if not region_by_flag:
+		_set_mapping(true)
+	elif not chosen_by_flag:
+		_set_choosing(true)
 
 
 func _set_choosing(on: bool) -> void:
@@ -209,10 +297,33 @@ func _unhandled_input(event: InputEvent) -> void:
 			records.read_guide()
 			var returning: bool = ui.guide.returning
 			_set_intro(false)
-			if not returning and bot == null and not chosen_by_flag:
-				_set_choosing(true)
+			if not returning and bot == null:
+				_new_run()
 			if touch.on and OS.has_feature("web"): # a tap on the start button asks for the whole screen
 				JavaScriptBridge.eval(FULL_SCREEN_JS, true)
+		return
+	if mapping or camping: # the map and the camp take every key and click
+		var did := ""
+		var moved := event as InputEventMouseMotion
+		var screen = ui.journey if mapping else ui.camp
+		if k != null and k.pressed and not k.echo:
+			did = screen.key(k.keycode)
+		elif click != null and click.button_index == MOUSE_BUTTON_LEFT:
+			if click.pressed:
+				screen.press(click.position)
+			else:
+				did = screen.release(click.position)
+		elif moved != null and mapping and Journey.node_at(moved.position) >= 0 and ui.journey.listening():
+			ui.journey.focus = Journey.node_at(moved.position)
+		if did == "":
+			return
+		if mapping:
+			_take_place(did)
+		elif did == Camp.LEAVE:
+			_set_camping(false)
+			_set_mapping(true)
+		elif did.begins_with(Camp.BUY):
+			ui.bought(did.substr(Camp.BUY.length()), meta.buy(did.substr(Camp.BUY.length())))
 		return
 	if choosing: # the choosing screen takes every key and click; a card taken starts the run with that keeper
 		var took := ""
@@ -268,11 +379,12 @@ func _physics_process(_delta: float) -> void:
 	pending.merge(touch.take())
 	f.pressed = pending
 	pending = {}
-	if paused or intro or choosing or touch.upright(): # presses made while paused are dropped; keys still held count again once it goes on
+	if paused or intro or choosing or mapping or camping or touch.upright(): # presses made while paused are dropped; keys still held count again once it goes on
 		return
 	if f.pressed.has("restart") and Ui.ENDINGS.has(world.phase) and bot == null and not chosen_by_flag:
-		_set_choosing(true) # a new run: who keeps the torch this time (the last one in focus)
-		return
+		_new_run() # a new run: where it goes and who keeps the torch this time (the last ones in focus)
+		if mapping or choosing:
+			return
 	var holding: bool = juice.hold > 0 # hit-stop: the world is not stepped, so it is the same step a moment later
 	juice.frame()
 	position = juice.offset # the field and its lights; the HUD is on its own layer and stays put
@@ -293,6 +405,7 @@ func _physics_process(_delta: float) -> void:
 	perf_steps += 1
 	if bot == null: # the demo bot's runs are not the player's records
 		records.step(world, seed_value, Time.get_datetime_string_from_system(false, true))
+		meta.step(world) # the run's ember shards, on the step it ends
 	painter.step(world)
 	juice.step(world)
 	for name in juice.sounds:
@@ -305,7 +418,7 @@ func _physics_process(_delta: float) -> void:
 func _process(delta: float) -> void:
 	if perf:
 		_perf(delta)
-	touch.mode = "off" if intro or choosing else "paused" if paused else "ended" if Ui.ENDINGS.has(world.phase) else world.phase if world.phase == "pick" else "play"
+	touch.mode = "off" if intro or choosing or mapping or camping else "paused" if paused else "ended" if Ui.ENDINGS.has(world.phase) else world.phase if world.phase == "pick" else "play"
 	touch.dash_shown = world.mod("dash_every", 0.0) > 0.0
 	touch.attack_icon = Looks.character(world.character).button
 	touch.guide_controls = intro and ui.guide.page == Guide.CONTROLS

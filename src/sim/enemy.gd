@@ -30,6 +30,7 @@ var at_torch := false # a smotherer that has reached the torch
 var carrying := false # a thief holding a log
 var summon_t := 0.0 # time until it next calls its kind (a boss with summon in its row)
 var summons := 0 # how many it calls each time: its row's count, or a boss's made stronger or gentler for the night
+var summon_kind := "" # what it calls: its row's summon kind, or what a region has it call instead (World._boss)
 var splits := 0 # how many it breaks into when it dies: its row's split_count, or a boss's made so for the night
 var hops_left := 0 # the slime king's hops still to come in a run of hops, the one under way included; 0 for a leap
 var leaps := 0 # leaps (and runs of hops) started so far
@@ -58,6 +59,7 @@ func _init(kind_: String, pos_: Vector2, tier_: int = 1) -> void:
 	if T.has("summon"):
 		summon_t = T.summon.every
 		summons = T.summon.count
+		summon_kind = T.summon.kind
 	if T.has("split"):
 		split_t = T.split.first
 	if T.has("leap"):
@@ -118,6 +120,8 @@ func step(world) -> void:
 		move_t = T.lunge.stay
 	var to: Vector2 = (_goal(world) - pos).normalized()
 	var speed: float = T.speed * (world.mod("glow_slow", 1.0) if world.in_light(pos) else T.get("dark_speed_mult", 1.0))
+	if not world.bogs.is_empty(): # a region's mud slows what walks in it (not a rush or a charge)
+		speed *= world.enemy_ground_speed(pos, T)
 	if move == "lunge":
 		speed = T.lunge.speed
 	if move == "charge": # nothing turns a charge aside, blows neither
@@ -148,7 +152,7 @@ func _summon(world) -> void:
 	summon_t += T.summon.every
 	for i in summons:
 		var around: Vector2 = Vector2.from_angle(TAU * i / summons + world.time) * (T.radius + E.summon_gap)
-		world.born.append(get_script().new(T.summon.kind, pos + around))
+		world.born.append(get_script().new(summon_kind, pos + around))
 
 
 ## The slime king's leap. Walking, it counts down to the next one, which it starts only with the player in range: it

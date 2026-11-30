@@ -38,10 +38,13 @@ func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.has("--balance"):
 		var character := "knight"
+		var region := ""
 		for a in args:
 			if a.begins_with("--char="):
 				character = a.substr(7)
-		print(Balance.run(args.has("--late"), character))
+			if a.begins_with("--region="):
+				region = a.substr(9)
+		print(Balance.run(args.has("--late"), character, region, Balance.meta_flag(args), args.has("--long")))
 		print("verify: PASS")
 		quit(0)
 		return

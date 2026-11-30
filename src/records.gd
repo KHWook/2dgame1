@@ -7,13 +7,16 @@
 extends RefCounted
 
 const Config := preload("res://src/sim/config.gd")
+const World := preload("res://src/sim/world.gd")
 
 const KEEP := 10 # runs kept on disk
 const SHOWN := 5 # runs listed under an ending
-const VERSION := 2 # bump when a run's fields change; a file of another version starts a fresh list
-const READS := [1, 2] # the versions read: a version 1 run is from before characters, so its keeper was the knight
+const VERSION := 3 # bump when a run's fields change; a file of another version starts a fresh list
+## The versions read: a version 1 run is from before characters, so its keeper was the knight; a version 1 or 2 run
+## is from before the journey and the camp, so it was endless, with no camp levels.
+const READS := [1, 2, 3]
 const FILE := "user://records.json"
-const ENDINGS := ["out", "dead"] # the world's phases that end a run
+const ENDINGS := World.ENDINGS # the world's phases that end a run
 const GUIDE_FILE := "user://guide.json"
 const GUIDE_VERSION := 1 # bump when the guide changes enough to be worth showing again: a file of another version is unread
 const CHARACTER_FILE := "user://character.json"
@@ -21,7 +24,7 @@ const CHARACTER_FILE := "user://character.json"
 var path: String
 var guide_path: String
 var character_path: String
-var runs: Array = [] # best first: { "score", "night", "seed", "picks", "date", "char" }
+var runs: Array = [] # best first: { "score", "night", "seed", "picks", "date", "char", "region" ("" endless), "meta" (the camp's levels it started with) }
 var place := 0 # where the run that just ended landed, from 1; 0 if it missed the list or none has ended
 var latest = null # that run, so the list can mark it
 var _over := false # whether the world was already in an ending on the last step
@@ -56,6 +59,23 @@ static func character_id(value) -> String:
 	return value if typeof(value) == TYPE_STRING and Config.CHARACTERS.has(value) else "knight"
 
 
+## A region id from a file: itself if it is one of Config.REGIONS, else "" (endless).
+static func region_id(value) -> String:
+	return value if typeof(value) == TYPE_STRING and Config.REGIONS.has(value) else ""
+
+
+## Camp levels from a file: each Config.CAMP item's level, if a whole number in its range; the rest left out.
+static func camp_levels(value) -> Dictionary:
+	var out := {}
+	if typeof(value) != TYPE_DICTIONARY:
+		return out
+	for id in Config.CAMP:
+		var n = value.get(id)
+		if typeof(n) == TYPE_FLOAT and n == floorf(n) and World.camp_level({ id: n }, id) == int(n) and n > 0:
+			out[id] = int(n)
+	return out
+
+
 ## Whether the guide has been read before. A missing, broken or other-version file is not read, never an error.
 func guide_read() -> bool:
 	if not FileAccess.file_exists(guide_path):
@@ -79,7 +99,8 @@ func read_guide() -> void:
 func step(w, seed_value: int, date: String) -> void:
 	var over: bool = ENDINGS.has(w.phase)
 	if over and not _over:
-		add({ "score": w.score, "night": w.night, "seed": seed_value, "picks": w.picks.duplicate(), "date": date, "char": w.character })
+		add({ "score": w.score, "night": w.night, "seed": seed_value, "picks": w.picks.duplicate(), "date": date, "char": w.character,
+			"region": w.region, "meta": w.meta.duplicate() })
 	_over = over
 
 
@@ -131,6 +152,8 @@ static func read(file: String) -> Array:
 			"score": int(r.score), "night": int(r.night), "seed": int(r.get("seed", 0)),
 			"picks": r.get("picks", []) if typeof(r.get("picks")) == TYPE_ARRAY else [], "date": str(r.get("date", "")),
 			"char": character_id(r.get("char", "knight")),
+			"region": region_id(r.get("region", "")),
+			"meta": camp_levels(r.get("meta", {})),
 		})
 	out.sort_custom(_better)
 	out.resize(mini(out.size(), KEEP))

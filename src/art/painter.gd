@@ -36,6 +36,25 @@ const FLAME_SIZES := [[0.6, "l"], [0.25, "m"], [0.0, "s"]] # the flame is this b
 ## Small things on the ground, laid out once per seed: one roll per cell, [sprite, share of cells that get it].
 const SCENERY_CELL := Vector2(20.0, 18.0)
 const SCENERY := [["tuft_a", 0.3], ["tuft_b", 0.26], ["flower_a", 0.05], ["flower_b", 0.04], ["pebble", 0.05], ["mushroom", 0.02]]
+## How each place's ground looks (a region's look in Config.REGIONS; the forest is endless's too): its colour, the
+## things scattered on it (as SCENERY), the clearing's dirt (PALETTE keys: [speck, edge, ground]), and the mud of
+## its bogs (disc_image's keys: speckles, then the rim).
+const LOOKS := {
+	"forest": { "ground": GROUND, "scenery": SCENERY, "dirt": ["m", "N", "M"] },
+	"swamp": { "ground": Color("#343a26"), "dirt": ["N", "+", "*"], "bog": { "fill": "=", "edge": "+", "rim": "N", "speck": "-", "edge_width": 3.0, "specks": 5 },
+		"scenery": [["reed_a", 0.15], ["reed_b", 0.12], ["tuft_b", 0.12], ["pool", 0.07], ["lily", 0.03], ["pebble", 0.03], ["mushroom", 0.02]] },
+}
+## The swamp's fog: soft puffs of pale mist drifting across the field, too faint to hide anything (the fog that
+## matters is the smaller light, Config.REGIONS.swamp.light_mult). Each puff is a few stacked bars, widest in the
+## middle; puffs: [middle x, y, width, pixels a second].
+const FOG := { "colour": Color("#c8d6c4"), "alpha": 0.06, "layers": [[1.0, 3], [0.7, 2], [0.4, 2]],
+	"puffs": [[40.0, 60.0, 90.0, 3.0], [300.0, 40.0, 120.0, 2.0], [180.0, 150.0, 110.0, -2.5], [420.0, 200.0, 90.0, 3.5],
+		[90.0, 230.0, 130.0, -2.0], [250.0, 110.0, 70.0, 4.0]] }
+const PUDDLE := { "fill": "P", "edge": "p", "rim": "q", "speck": "g", "edge_width": 2.0, "specks": 8 } # a poison puddle (disc_image)
+const PUDDLE_FADE := 1.0 # seconds before it dries that it fades out
+const POISON_BUBBLE := "g" # the bubbles that rise off a poisoned keeper
+const POISON_BUBBLES := 3
+const POISON_RISE := 30 # steps a bubble takes to rise
 const CLEARING := Vector2i(60, 38) # the bare earth around the torch
 const CLEARING_DROP := Vector2(0.0, 5.0)
 const HEDGE_SIDES := { "top": 0, "right": 1, "bottom": 2, "left": 3 } # quarter turns from the sprite, which faces down
@@ -296,6 +315,11 @@ var fuel_text_width := 0.0 # set by main.gd: the words after the fuel bar, 0 whe
 var effects # short-lived pictures that answer what happens in the world
 var scenery: Array = [] # [texture, top-left]
 var clearing: Texture2D
+var look: Dictionary = LOOKS.forest # how this place's ground looks (set_look)
+var _seed := 1
+var _bogs_for := "" # the bogs the textures below were made for
+var _bog_textures: Array = [] # [texture, top-left] for each of the world's bogs
+var _puddle_textures := {} # a puddle's place and size -> its picture
 var hedges := {} # side -> texture: the treetops along each screen edge
 var shake := Vector2.ZERO # set by main.gd: how far the field is drawn off its place right now (src/art/juice.gd)
 var scrim := 0.0 # set by main.gd's ui: how dark the dim over the field is, 0 to 1
@@ -321,14 +345,16 @@ func _init(seed_value: int) -> void:
 	effects = Effects.new(seed_value)
 	# The clearing and the treetops go into the sprites' atlas too, and so do the eyes that show in the dark, so the
 	# whole field is drawn from one texture (src/art/sprites.gd).
-	var pictures := { "clearing": _clearing_image() }
+	var pictures := {}
+	for id in LOOKS:
+		pictures["clearing_" + id] = _clearing_image(LOOKS[id].dirt)
 	for side in HEDGE_SIDES:
 		var img: Image = Sprites.image("hedge")
 		for turn in HEDGE_SIDES[side]:
 			img.rotate_90(CLOCKWISE)
 		pictures["hedge_" + side] = img
 	Sprites.pack(pictures)
-	clearing = Sprites.picture("clearing")
+	clearing = Sprites.picture("clearing_forest")
 	for side in HEDGE_SIDES:
 		hedges[side] = Sprites.picture("hedge_" + side)
 	var eyes := []
@@ -339,17 +365,34 @@ func _init(seed_value: int) -> void:
 				for flip in [false, true]:
 					eyes.append([frame % kind, look.in_dark[0], flip])
 	Sprites.prepare_only(eyes)
-	var rng := SimRng.new(seed_value)
+	_seed = seed_value
+	_lay_scenery("forest", [])
+
+
+## The ground for a world's place (its region's look; the forest for endless), laid out again: main.gd calls it when
+## the map sends the next run somewhere else. The same seed lays the same ground there.
+func set_look(w) -> void:
+	var id: String = w.R.get("look", "forest")
+	look = LOOKS[id]
+	clearing = Sprites.picture("clearing_" + id)
+	_lay_scenery(id, w.bogs)
+
+
+## The things scattered on the ground, from the seed with a generator of the painter's own (never world.rng): none
+## in the clearing, nor on a bog.
+func _lay_scenery(id: String, bogs: Array) -> void:
+	scenery = []
+	var rng := SimRng.new(_seed)
 	var cells := Vector2i((VIEW / SCENERY_CELL).ceil())
 	for cy in cells.y:
 		for cx in cells.x:
 			var roll: float = rng.next()
 			var at := (Vector2(cx, cy) + Vector2(rng.next(), rng.next())) * SCENERY_CELL
 			var from_clearing := (at - T.pos - CLEARING_DROP) / (Vector2(CLEARING) / 2.0)
-			for s in SCENERY:
+			for s in LOOKS[id].scenery:
 				roll -= s[1]
 				if roll < 0.0:
-					if from_clearing.length() > 1.0:
+					if from_clearing.length() > 1.0 and not bogs.any(func(b): return at.distance_to(b.pos) < b.radius + 4.0):
 						scenery.append([Sprites.texture(s[0]), at.round()])
 					break
 
@@ -433,10 +476,12 @@ static func flicker(w) -> float:
 func paint(c: CanvasItem, w) -> void:
 	_crowd(w)
 	c.draw_rect(Rect2(Vector2.ZERO, VIEW).grow(Juice.MARGIN), Sprites.PALETTE["u"]) # the hedge goes on past the view, for a shake
-	c.draw_rect(Rect2(Vector2.ZERO, VIEW), GROUND)
+	c.draw_rect(Rect2(Vector2.ZERO, VIEW), look.ground)
 	c.draw_texture(clearing, (T.pos + CLEARING_DROP - Vector2(CLEARING) / 2.0).round())
+	_bogs(c, w)
 	for s in scenery:
 		c.draw_texture(s[0], s[1])
+	_puddles(c, w)
 	_ember_ring(c, w)
 	_shadows(c, w)
 	_chop_ground(c, w)
@@ -447,7 +492,9 @@ func paint(c: CanvasItem, w) -> void:
 			_sword(c, w)
 		else:
 			c.draw_texture(s[2], s[3], s[4])
+	_poisoned(c, w)
 	_fliers(c, w)
+	_fog(c, w)
 	for x in range(0, int(VIEW.x), 16):
 		c.draw_texture(hedges.top, Vector2(x, 0.0))
 		c.draw_texture(hedges.bottom, Vector2(x, VIEW.y - HEDGE_DEPTH))
@@ -1487,8 +1534,96 @@ func _kind(kind: String, tier: int = 1) -> Dictionary:
 	return k
 
 
+## The world's bogs, each painted at exactly its size (disc_image), made once for the bogs of the run.
+func _bogs(c: CanvasItem, w) -> void:
+	if w.bogs.is_empty():
+		return
+	var key := str(w.bogs)
+	if key != _bogs_for:
+		_bogs_for = key
+		_bog_textures = []
+		for b in w.bogs:
+			_bog_textures.append([ImageTexture.create_from_image(disc_image(b, look.get("bog", LOOKS.swamp.bog))), Vector2(disc_rect(b).position)])
+	for t in _bog_textures:
+		c.draw_texture(t[0], t[1])
+
+
+## Poison puddles, each at exactly its size, fading out in its last PUDDLE_FADE seconds.
+func _puddles(c: CanvasItem, w) -> void:
+	if w.puddles.is_empty():
+		if not _puddle_textures.is_empty():
+			_puddle_textures = {}
+		return
+	for pd in w.puddles:
+		var key := "%s/%s" % [pd.pos, pd.radius]
+		if not _puddle_textures.has(key):
+			_puddle_textures[key] = ImageTexture.create_from_image(disc_image(pd, PUDDLE))
+		c.draw_texture(_puddle_textures[key], Vector2(disc_rect(pd).position), Color(1.0, 1.0, 1.0, clampf(pd.life / PUDDLE_FADE, 0.0, 1.0)))
+
+
+## Bubbles rising off a poisoned keeper.
+func _poisoned(c: CanvasItem, w) -> void:
+	if w.player.poison_t <= 0.0 or w.player.dead:
+		return
+	for i in POISON_BUBBLES:
+		var k := float((w.steps + i * POISON_RISE / POISON_BUBBLES) % POISON_RISE) / POISON_RISE
+		var at: Vector2 = w.player.pos + Vector2((i - 1) * 3.0, -14.0 - 6.0 * k) + shake
+		c.draw_rect(Rect2(at.round(), Vector2.ONE), Color(Sprites.PALETTE[POISON_BUBBLE], 1.0 - k))
+
+
+## The swamp's drifting mist (FOG), none elsewhere.
+func _fog(c: CanvasItem, w) -> void:
+	if not w.R.has("light_mult"):
+		return
+	var t: float = w.steps * Config.STEP
+	var mist := Color(FOG.colour, FOG.alpha)
+	for puff in FOG.puffs:
+		var x: float = fposmod(puff[0] + t * puff[3], VIEW.x + puff[2]) - puff[2] / 2.0
+		var y: float = puff[1]
+		var middle: Array = FOG.layers[0]
+		c.draw_rect(Rect2(Vector2(x - puff[2] * middle[0] / 2.0, y - middle[1] / 2.0).round(), Vector2(puff[2] * middle[0], middle[1]).round()), mist)
+		var up: float = middle[1] / 2.0
+		for layer in FOG.layers.slice(1): # narrower bars above and below the widest
+			var wide: float = puff[2] * layer[0]
+			c.draw_rect(Rect2(Vector2(x - wide / 2.0, y - up - layer[1]).round(), Vector2(wide, layer[1]).round()), mist)
+			c.draw_rect(Rect2(Vector2(x - wide / 2.0, y + up).round(), Vector2(wide, layer[1]).round()), mist)
+			up += layer[1]
+
+
+## A round patch of the world (a bog's mud, a poison puddle: { pos, radius }) as a picture, and where its top-left
+## goes on the field: exactly the pixels whose middles are within radius of pos are painted, the same test the
+## simulation makes (World.in_bog, World.in_puddle), so what you see is what slows you. keys: the PALETTE keys it is
+## painted in: rim (its last pixel and a half), edge (edge_width pixels in from there), fill (the middle), with specks
+## of speck (that many in a hundred of the middle's pixels, by a hash of the pixel).
+static func disc_rect(patch: Dictionary) -> Rect2i:
+	var r: float = patch.radius
+	var from := Vector2i(floori(patch.pos.x - r), floori(patch.pos.y - r))
+	var to := Vector2i(ceili(patch.pos.x + r), ceili(patch.pos.y + r))
+	return Rect2i(from, to - from)
+
+
+static func disc_image(patch: Dictionary, keys: Dictionary) -> Image:
+	var box := disc_rect(patch)
+	var img := Image.create_empty(maxi(1, box.size.x), maxi(1, box.size.y), false, Image.FORMAT_RGBA8)
+	for y in box.size.y:
+		for x in box.size.x:
+			var at := Vector2(box.position.x + x, box.position.y + y) + Vector2(0.5, 0.5)
+			var d: float = at.distance_to(patch.pos)
+			if d >= patch.radius:
+				continue
+			var key: String = keys.fill
+			if d > patch.radius - 1.5:
+				key = keys.rim
+			elif d > patch.radius - 1.5 - keys.edge_width:
+				key = keys.edge
+			elif _hash(box.position.x + x, box.position.y + y) % 100 < keys.specks:
+				key = keys.speck
+			img.set_pixel(x, y, Sprites.PALETTE[key])
+	return img
+
+
 ## Bare earth with a wobbly edge and a few specks, made from the dirt colours. The same picture every time.
-static func _clearing_image() -> Image:
+static func _clearing_image(dirt: Array) -> Image:
 	var img := Image.create_empty(CLEARING.x, CLEARING.y, false, Image.FORMAT_RGBA8)
 	var mid := Vector2(CLEARING) / 2.0
 	for y in CLEARING.y:
@@ -1499,13 +1634,13 @@ static func _clearing_image() -> Image:
 			if d.length() > edge:
 				continue
 			var speck := _hash(x, y) % 100
-			var colour := "M"
+			var colour: String = dirt[2]
 			if d.length() > edge - 0.1:
-				colour = "N"
+				colour = dirt[1]
 			elif speck < 5:
-				colour = "m"
+				colour = dirt[0]
 			elif speck < 9:
-				colour = "N"
+				colour = dirt[1]
 			img.set_pixel(x, y, Sprites.PALETTE[colour])
 	return img
 

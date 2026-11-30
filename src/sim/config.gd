@@ -169,7 +169,9 @@ const ENEMY := {
 ## when it dies), dark_proof (blows pass through it outside the torch's light), harmless (touching it does not hurt),
 ## boss (comes on boss nights only, see BOSS; name is what the screen calls it), heavy (share of a blow's knockback it
 ## takes), summon (every so many seconds it calls count enemies of kind around itself), score (worth more than a kill),
-## dark_speed_mult (how much faster it moves outside the torch's light: the dark is where it hunts).
+## dark_speed_mult (how much faster it moves outside the torch's light: the dark is where it hunts), flies (over the
+## mud of a bog: it is not slowed there), poison (a hurt it gives poisons the keeper, and where it dies it leaves a
+## puddle that does too: POISON).
 ## leap (the slime king): every so many seconds, when the player is within range, it marks the spot where the player
 ## stands (but never closer to the torch than torch_gap beyond where it would smother it), crouches there for warn
 ## seconds, flies for air seconds and lands on the mark; a player within shock of the
@@ -187,12 +189,13 @@ const ENEMY := {
 ## edge; blows do not stop it) and stands dazed for rest seconds.
 const ENEMY_TYPES := {
 	"slime": { "hp": 2, "speed": 16.0, "radius": 7.0, "target": "torch" },
-	"bat": { "hp": 1, "speed": 26.0, "radius": 5.0, "target": "player", "dark_speed_mult": 1.5 },
+	"bat": { "hp": 1, "speed": 26.0, "radius": 5.0, "target": "player", "dark_speed_mult": 1.5, "flies": true },
 	"shade": { "hp": 2, "speed": 24.0, "radius": 6.0, "target": "player", "dark_proof": true },
 	"big_slime": { "hp": 5, "speed": 10.0, "radius": 10.0, "target": "torch", "smother": 2.0, "split_count": 2, "splits_into": "slime" },
 	"thief": { "hp": 1, "speed": 40.0, "radius": 6.0, "target": "log", "harmless": true },
 	"boar": { "hp": 3, "speed": 18.0, "radius": 7.0, "target": "player",
 		"charge": { "every": 3.5, "range": 110.0, "warn": 0.8, "speed": 170.0, "dist": 150.0, "rest": 1.2 } },
+	"poison_slime": { "hp": 2, "speed": 14.0, "radius": 7.0, "target": "player", "poison": true },
 	"slime_king": {
 		"hp": 16, "speed": 9.0, "radius": 13.0, "target": "torch", "smother": 1.2, "split_count": 2, "splits_into": "big_slime",
 		"boss": true, "name": "슬라임 왕", "heavy": 0.15, "summon": { "kind": "slime", "every": 8.0, "count": 2 }, "score": 150,
@@ -289,3 +292,71 @@ const UPGRADES := {
 ## The keeper's numbers that time its attack (PLAYER): the attack_mult upgrade (swift) shortens them all alike, so a
 ## faster swing lands at the same share of it (World.stat).
 const ATTACK_TIMES := ["attack_time", "attack_hit_at", "attack_hit_until"]
+
+## Journey (여정): regions with a set number of nights, the last one a boss night; endless (끝없는 밤) is the game
+## with no region, exactly as it has always been. A region row: name, nights, text (one line about what is new there),
+## after (the region that must be cleared first, "" for none), bosses (night -> { kinds, strength }: who comes that
+## night, through the boss system, as strong as strength makes them; a region has bosses only on these nights),
+## clear_shards (Ember shards for clearing it, SHARDS). Optional: nights_table (its own NIGHTS rows, one per night; the
+## endless table otherwise), light_mult (the torch's light radius in its fog), bog (mud patches, below), summon (boss
+## kind -> the kind it calls there instead of its own), look (how src/art/painter.gd paints its ground).
+## A region is cleared on its last night: at dawn with every boss of that night dead. Until they are, dawn waits.
+## bog: count patches of mud, round, each of a radius from radius[0] to radius[1], laid from the run's seed at least
+## keep_away pixels (edge) from the torch, apart pixels from each other and inside the field (tries spots each); the
+## keeper walks slow times as fast
+## inside one, and enemies that walk (not those that fly) enemy_slow times as fast.
+const SWAMP_NIGHTS := [
+	{ "burn": 2.2, "spawn": [2.8, 1.9], "who": { "slime": 0.55, "bat": 0.2, "poison_slime": 0.25 } },
+	{ "burn": 2.6, "spawn": [2.4, 1.6], "who": { "slime": 0.45, "bat": 0.2, "thief": 0.1, "poison_slime": 0.25 } },
+	{ "burn": 3.0, "spawn": [2.2, 1.5], "who": { "slime": 0.35, "bat": 0.15, "thief": 0.1, "shade": 0.15, "poison_slime": 0.25 } },
+	{ "burn": 3.4, "spawn": [1.9, 1.25], "who": { "slime": 0.3, "bat": 0.15, "thief": 0.1, "shade": 0.15, "big_slime": 0.05, "poison_slime": 0.25 } },
+	{ "burn": 3.7, "spawn": [1.7, 1.1], "who": { "slime": 0.3, "bat": 0.15, "thief": 0.1, "shade": 0.15, "big_slime": 0.05, "poison_slime": 0.25 } },
+	{ "burn": 4.0, "spawn": [1.55, 1.0], "who": { "slime": 0.25, "bat": 0.15, "thief": 0.1, "shade": 0.15, "big_slime": 0.05, "poison_slime": 0.3 } },
+]
+const REGIONS := {
+	"forest": {
+		"name": "어두운 숲", "nights": 5, "text": "늘 지키던 숲. 다섯째 밤에 그림자 군주가 온다", "after": "",
+		"bosses": { 3: { "kinds": ["slime_king"], "strength": 0.5 }, 5: { "kinds": ["shade_lord"], "strength": 0.7 } },
+		"clear_shards": 60,
+	},
+	"swamp": {
+		"name": "안개 늪", "nights": 6, "text": "안개에 빛이 좁고 진흙이 발을 잡는다. 독 슬라임이 산다", "after": "forest",
+		"bosses": { 3: { "kinds": ["shade_lord"], "strength": 0.5 }, 6: { "kinds": ["slime_king"], "strength": 1.2 } },
+		"clear_shards": 100, "nights_table": SWAMP_NIGHTS, "light_mult": 0.82, "look": "swamp",
+		"summon": { "slime_king": "poison_slime" },
+		"bog": { "count": 6, "radius": [13.0, 22.0], "keep_away": 34.0, "apart": 6.0, "tries": 20, "slow": 0.6, "enemy_slow": 0.7 },
+	},
+}
+
+## The poison a poison slime (ENEMY_TYPES' poison) leaves on the keeper: for time seconds after it hurts them, or
+## while they stand in its puddle (and puddle_time after), they walk slow times as fast. Where one dies it leaves a
+## puddle of radius pixels for life seconds.
+const POISON := { "time": 2.5, "slow": 0.6, "puddle_radius": 11.0, "puddle_life": 4.0, "puddle_time": 0.6 }
+
+## Ember shards (불씨 조각), earned at the end of every run (src/meta.gd keeps them): night for each night survived
+## (all of a cleared region's), one for each score_per points, boss for each boss killed, and the region's
+## clear_shards for clearing it.
+const SHARDS := { "night": 5, "score_per": 100, "boss": 10 }
+
+## The camp (야영지): what the shards buy, for every run after (src/meta.gd). levels: one row per level, its cost in
+## shards, what the camp says it does, and value: vigor (hearts added to the character's hp), kindling (share more of
+## the torch's starting fuel), haul (carry_speed multiplied, and pixels added to how far the keeper reaches for a log
+## or a berry: grab_bonus), reroll (offers the keeper may draw again per run), head_start (one small upgrade drawn at random
+## from its from and taken value levels, before the first offer). World applies them on top of the character's stats (World.run_stats), from the
+## levels the run starts with, so the same profile gives the same run.
+const CAMP := {
+	"vigor": { "name": "단단한 몸", "levels": [
+		{ "cost": 40, "text": "최대 체력 +1", "value": 1 }, { "cost": 110, "text": "최대 체력 +2", "value": 2 }] },
+	"kindling": { "name": "마른 불쏘시개", "levels": [
+		{ "cost": 30, "text": "시작 연료 +10%", "value": 0.1 }, { "cost": 80, "text": "시작 연료 +20%", "value": 0.2 },
+		{ "cost": 150, "text": "시작 연료 +30%", "value": 0.3 }] },
+	"haul": { "name": "가벼운 장작", "levels": [
+		{ "cost": 35, "text": "장작을 들고 5% 빨리, 조금 멀리서 줍는다", "value": 1.05, "grab_bonus": 1.0 },
+		{ "cost": 90, "text": "장작을 들고 10% 빨리, 더 멀리서 줍는다", "value": 1.1, "grab_bonus": 2.0 }] },
+	"reroll": { "name": "다시 뽑기", "levels": [
+		{ "cost": 50, "text": "판마다 한 번 강화 카드를 다시 뽑는다", "value": 1 },
+		{ "cost": 130, "text": "판마다 두 번 강화 카드를 다시 뽑는다", "value": 2 }] },
+	"head_start": { "name": "첫 불씨", "from": ["long_blade", "thorns", "dash", "wide_swing"], "levels": [
+		{ "cost": 70, "text": "작은 강화 하나를 들고 시작한다", "value": 1 },
+		{ "cost": 180, "text": "작은 강화 하나를 2단계로 들고 시작한다", "value": 2 }] },
+}

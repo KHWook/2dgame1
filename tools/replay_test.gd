@@ -28,8 +28,11 @@ static func digest(w) -> String:
 	return ctx.finish().hex_encode().substr(0, 16)
 
 
-static func play(seed_value: int = ReplayScript.SEED, pick_slot: int = ReplayScript.PICK_SLOT, steps: int = ReplayScript.STEPS, character: String = "knight") -> Dictionary:
-	var w = World.new(seed_value, character)
+## A run of the bot: the replay's own when called with nothing, endless and with no camp levels (a clean profile: the
+## replay and the balance never read the player's saved camp, src/meta.gd). region and meta for the balance tool's
+## journeys and its --meta=max.
+static func play(seed_value: int = ReplayScript.SEED, pick_slot: int = ReplayScript.PICK_SLOT, steps: int = ReplayScript.STEPS, character: String = "knight", region: String = "", meta: Dictionary = {}) -> Dictionary:
+	var w = World.new(seed_value, character, region, meta)
 	var bot = Bot.new(pick_slot)
 	var marks := []
 	var told := {} # how many events of each kind the world reported

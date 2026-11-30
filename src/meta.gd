@@ -1,0 +1,146 @@
+## The camp's store (야영지) and the journey's progress, kept on disk between runs (user://meta.json): the ember shards
+## (불씨 조각) the runs earned, the camp's levels they bought (Config.CAMP), and for each region (Config.REGIONS)
+## whether it was cleared and the best it went. Like src/records.gd it reads files, so it lives outside src/sim/ (S1):
+## a run is handed the levels it starts with (World's meta) and they stay as they are for the whole run.
+## A missing, broken or other-version file, or a field of the wrong type, is a fresh profile (or a fresh field), never
+## an error: every value is checked by its type before it is compared or counted (a mismatched == is a script error).
+## main.gd calls step() after every world step; the shards of a run are added once, on the step its ending begins.
+## The demo bot, the replay and the balance tool never read this: their runs are a clean profile (run_levels).
+extends RefCounted
+
+const Config := preload("res://src/sim/config.gd")
+const World := preload("res://src/sim/world.gd")
+
+const VERSION := 1 # bump when the fields change; a file of another version is a fresh profile
+const FILE := "user://meta.json"
+const MOST_SHARDS := 1000000 # a count past this in a file is not one this game wrote
+
+var path: String
+var shards := 0
+var levels := {} # Config.CAMP id -> level bought, from 1 (an item not bought is not here)
+var regions := {} # region id -> { "cleared": bool, "night": best nights kept, "score": best score }
+var last_award := {} # what the run that just ended earned (World.shards()), {} until one has
+var _over := false # whether the world was already in an ending on the last step
+
+
+func _init(file: String = FILE) -> void:
+	path = file
+	var data := read(path)
+	shards = data.shards
+	levels = data.levels
+	regions = data.regions
+
+
+## The levels a run starts with: none for the demo bot (and so for every bot run: the replay and the balance tool make
+## their worlds with none), the bought ones otherwise.
+static func run_levels(bot_playing: bool, bought: Dictionary) -> Dictionary:
+	return {} if bot_playing else bought.duplicate()
+
+
+## A camp item's level bought, from 0.
+func level(id: String) -> int:
+	return World.camp_level(levels, id)
+
+
+## What the next level of a camp item costs, or -1 when it is at its last.
+func cost(id: String) -> int:
+	var n := level(id)
+	var rows: Array = Config.CAMP[id].levels
+	return rows[n].cost if n < rows.size() else -1
+
+
+## Buys the next level of a camp item if there is one and the shards cover it; saves. Whether it was bought.
+func buy(id: String) -> bool:
+	var c := cost(id)
+	if c < 0 or shards < c:
+		return false
+	shards -= c
+	levels[id] = level(id) + 1
+	write()
+	return true
+
+
+func cleared(region: String) -> bool:
+	return regions.get(region, {}).get("cleared", false)
+
+
+## Whether a region can be played: it comes after none, or after one that is cleared.
+func unlocked(region: String) -> bool:
+	var after: String = Config.REGIONS[region].after
+	return after == "" or cleared(after)
+
+
+## The best a region went: { cleared, night (nights kept), score }, all zero before it was played.
+func best(region: String) -> Dictionary:
+	var b: Dictionary = { "cleared": false, "night": 0, "score": 0 }
+	b.merge(regions.get(region, {}), true)
+	return b
+
+
+## Call after every world step. The step a run's ending begins, its shards are added and a journey's best kept.
+func step(w) -> void:
+	var over: bool = World.ENDINGS.has(w.phase)
+	if over and not _over:
+		add_run(w)
+	_over = over
+
+
+## A run that ended: its shards (World.shards()) added, the region's best kept, saved. Returns the award.
+func add_run(w) -> Dictionary:
+	last_award = w.shards()
+	shards = mini(MOST_SHARDS, shards + last_award.total)
+	if w.region != "":
+		var b := best(w.region)
+		b.cleared = b.cleared or w.phase == "clear"
+		b.night = maxi(b.night, w.nights_kept())
+		b.score = maxi(b.score, w.score)
+		regions[w.region] = b
+	write()
+	return last_award
+
+
+func write() -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify({ "version": VERSION, "shards": shards, "levels": levels, "regions": regions }, "\t"))
+
+
+## A whole number in a JSON file (a float with no fraction there), between 0 and most; else fallback.
+static func _count(value, most: int, fallback := 0) -> int:
+	if typeof(value) != TYPE_FLOAT and typeof(value) != TYPE_INT:
+		return fallback
+	if float(value) != floorf(float(value)) or value < 0 or value > most:
+		return fallback
+	return int(value)
+
+
+## What a file holds: { shards, levels, regions }, each field read only if it is of the right type and shape; the
+## rest fresh. A file of another version, or not a JSON object, is all fresh.
+static func read(file: String) -> Dictionary:
+	var out := { "shards": 0, "levels": {}, "regions": {} }
+	if not FileAccess.file_exists(file):
+		return out
+	var json := JSON.new() # parse() reports a broken file by its return value; parse_string() also prints an error
+	if json.parse(FileAccess.get_file_as_string(file)) != OK:
+		return out
+	var data = json.data
+	if typeof(data) != TYPE_DICTIONARY or typeof(data.get("version")) != TYPE_FLOAT or data.version != float(VERSION):
+		return out
+	out.shards = _count(data.get("shards"), MOST_SHARDS)
+	if typeof(data.get("levels")) == TYPE_DICTIONARY:
+		for id in Config.CAMP:
+			var n := _count(data.levels.get(id), Config.CAMP[id].levels.size())
+			if n > 0:
+				out.levels[id] = n
+	if typeof(data.get("regions")) == TYPE_DICTIONARY:
+		for id in Config.REGIONS:
+			var r = data.regions.get(id)
+			if typeof(r) != TYPE_DICTIONARY:
+				continue
+			out.regions[id] = {
+				"cleared": is_same(r.get("cleared"), true),
+				"night": _count(r.get("night"), Config.REGIONS[id].nights),
+				"score": _count(r.get("score"), MOST_SHARDS * 100),
+			}
+	return out
