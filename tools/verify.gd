@@ -6,11 +6,13 @@ extends SceneTree
 const Checks := preload("res://tools/checks.gd")
 const Replay := preload("res://tools/replay_test.gd")
 const Balance := preload("res://tools/balance.gd")
+const Variety := preload("res://tools/variety.gd")
 const Sprites := preload("res://src/art/sprites.gd")
 const Looks := preload("res://src/art/looks.gd")
 const RulesTest := preload("res://tools/rules_test.gd")
 const RecordsTest := preload("res://tools/records_test.gd")
 const TouchTest := preload("res://tools/touch_test.gd")
+const GoalsTest := preload("res://tools/goals_test.gd")
 const Ui := preload("res://src/ui.gd")
 
 
@@ -33,6 +35,7 @@ class ScriptErrors extends Logger:
 
 
 func _initialize() -> void:
+	await process_frame # the root joins the tree only after _initialize: the scenes that lay out the real Ui need it there
 	var errors := ScriptErrors.new()
 	OS.add_logger(errors)
 	var args := OS.get_cmdline_user_args()
@@ -48,6 +51,11 @@ func _initialize() -> void:
 			if a.begins_with("--region="):
 				region = a.substr(9)
 		print(Balance.run(args.has("--late"), character, region, Balance.meta_flag(args), args.has("--long"), mastery))
+		print("verify: PASS")
+		quit(0)
+		return
+	if args.has("--variety"):
+		print(Variety.run())
 		print("verify: PASS")
 		quit(0)
 		return
@@ -87,7 +95,14 @@ func _initialize() -> void:
 	for line in records:
 		printerr("records: " + line)
 	if records.is_empty():
-		print("records: kept best first, once per run, and read back as saved")
+		print("records: kept best first, once per run, and read back as saved; what is open, the wins and the music setting kept; nothing in a file lost")
+	else:
+		failed = true
+	var goals: Array = GoalsTest.run()
+	for line in goals:
+		printerr("goals: " + line)
+	if goals.is_empty():
+		print("goals: the win is told once and changes no step; the same seed is the same run; the music follows the world")
 	else:
 		failed = true
 	var touches: Array = TouchTest.run()

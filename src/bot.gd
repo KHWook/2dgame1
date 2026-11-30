@@ -81,7 +81,7 @@ func frame(w) -> InputFrame:
 			off = maxf(off, w.chop_ahead() - w.chop_radius() - foe.T.radius + CHOP_INSIDE)
 		goal = foe.pos + away * off
 		if p.carrying:
-			f.pressed["attack"] = true # drop the log to fight
+			f.pressed["attack"] = true # put the log down: the same press swings
 		elif w.steps % maxi(1, roundi(SWING_EVERY * w.mod("attack_mult", 1.0))) == 0: # a quicker swing (swift), a quicker beat
 			if not chopper or w.foe_in_reach(p.pos): # a chop only where it would strike (World.foe_in_reach)
 				f.pressed["attack"] = true
@@ -93,7 +93,7 @@ func frame(w) -> InputFrame:
 		pass # the shade lord is about to rush the torch, where it can be cut: be there (the goal already)
 	elif not p.carrying and p.hp <= HUNGRY and not w.berries.is_empty():
 		goal = _nearest_point(p.pos, w.berries)
-	elif p.held < w.stats.carry and not w.logs.is_empty() and (not p.carrying or _stack_more(w, p)):
+	elif p.held < w.carry() and not w.logs.is_empty() and (not p.carrying or _stack_more(w, p)):
 		goal = _nearest_point(p.pos, w.logs)
 		if goal == p.dropped:
 			goal += Vector2(Config.PLAYER.grab * 2.0, 0.0) # still standing on the log it put down: step off, then come back for it

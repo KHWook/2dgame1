@@ -14,6 +14,7 @@ const World := preload("res://src/sim/world.gd")
 const VERSION := 1 # bump when the fields change; a file of another version is a fresh profile
 const FILE := "user://meta.json"
 const MOST_SHARDS := 1000000 # a count past this in a file is not one this game wrote
+const PART := "%s.part" # a save's own name until it is whole (as src/records.gd's)
 
 var path: String
 var shards := 0
@@ -21,6 +22,7 @@ var levels := {} # Config.CAMP id -> level bought, from 1 (an item not bought is
 var chars := {} # character id -> { Config.CAMP_CHARACTERS item -> level bought }
 var regions := {} # region id -> { "cleared", "night" (best nights kept), "score" (best), "clears" (how many), "mastery" (the level chosen for the next run) }
 var last_award := {} # what the run that just ended earned (World.shards()), {} until one has
+var saves := true # false for a run that may not write the player's files (Main.keeps): nothing is added or written
 var _over := false # whether the world was already in an ending on the last step
 
 
@@ -123,7 +125,7 @@ func choose_mastery(region: String, level: int) -> void:
 ## Call after every world step. The step a run's ending begins, its shards are added and a journey's best kept.
 func step(w) -> void:
 	var over: bool = World.ENDINGS.has(w.phase)
-	if over and not _over:
+	if over and not _over and saves:
 		add_run(w)
 	_over = over
 
@@ -145,11 +147,21 @@ func add_run(w) -> Dictionary:
 	return last_award
 
 
-func write() -> void:
-	var f := FileAccess.open(path, FileAccess.WRITE)
+## Saves the store as src/records.gd saves its file: whole under another name beside it (PART), then renamed over it,
+## so a save cut short never leaves half a file. Returns what went wrong, "" when it is written.
+func write() -> String:
+	if not saves:
+		return ""
+	var part := PART % path
+	var f := FileAccess.open(part, FileAccess.WRITE)
 	if f == null:
-		return
-	f.store_string(JSON.stringify({ "version": VERSION, "shards": shards, "levels": levels, "chars": chars, "regions": regions }, "\t"))
+		return "meta: %s cannot be written: nothing is saved" % part
+	var whole := f.store_string(JSON.stringify({ "version": VERSION, "shards": shards, "levels": levels, "chars": chars, "regions": regions }, "\t"))
+	f.close()
+	if not whole:
+		return "meta: %s was not written whole: nothing is saved" % part
+	var moved := DirAccess.rename_absolute(part, path)
+	return "" if moved == OK else "meta: %s could not be renamed to %s (error %d)" % [part, path, moved]
 
 
 ## A whole number in a JSON file (a float with no fraction there), between 0 and most; else fallback.
@@ -165,6 +177,8 @@ static func _count(value, most: int, fallback := 0) -> int:
 ## rest fresh. A file of another version, or not a JSON object, is all fresh.
 static func read(file: String) -> Dictionary:
 	var out := { "shards": 0, "levels": {}, "chars": {}, "regions": {} }
+	if not FileAccess.file_exists(file): # stopped inside a save's rename: the whole part is beside it
+		file = PART % file
 	if not FileAccess.file_exists(file):
 		return out
 	var json := JSON.new() # parse() reports a broken file by its return value; parse_string() also prints an error

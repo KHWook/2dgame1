@@ -148,7 +148,8 @@ const HUD_LOW_SECONDS := 10.0 # ... or when it would go out within this many sec
 const HUD_BLINK_STEPS := 10
 ## The upgrades you hold: each on a tile, one row per side (looks.gd's SIDES: the torch's, then the keeper's), in the
 ## order first taken. A tile's colour says the side; under the icon a pip per level it can reach, the reached ones
-## gold; a tile at its last level gets a gold edge. main.gd's ui names them on the pause and end screens.
+## gold; a tile at its last level gets a gold edge. main.gd's ui names them on the pause and end screens. A row is
+## as long as its side has slots (Config.BUILD.slots), the empty ones drawn hollow, so what room is left shows.
 const HUD_PICKS := Vector2(5.0, 28.0) # the first tile's top-left
 const TILE := Vector2(13.0, 15.0)
 const TILE_STEP := Vector2(14.0, 17.0) # tile to tile along a row, row to row
@@ -160,6 +161,8 @@ const TILE_BACK := { "torch": Color("#43281a"), "keeper": Color("#1f2d4a") }
 const TILE_EDGE := { "torch": Color("#8a5430"), "keeper": Color("#46619a") }
 const TILE_FULL := "Y" # PALETTE key of a reached pip, and of the edge of a tile at its last level
 const TILE_EMPTY := "K"
+const TILE_EMPTY_EDGE := 0.55 # how solid the edge of an empty slot is
+const TILE_FREE := 3.0 # pixels between a row's last slot and the tiles of upgrades that take no slot
 const TILE_FLASH := 3.0 # pixels the white ring grows out from a tile that just got its upgrade
 ## Logs and berries keep a lit ring the night does not dim (Sprites.rim), stronger in the dark, breathing, with a glint
 ## now and then, so they read on the dark grass; a berry also bobs. Each thing has its own phase, from where it lies.
@@ -176,7 +179,13 @@ const BERRY_BOB_STEPS := 20 # steps per half bob
 const SCRIM := Color(0.03, 0.02, 0.07)
 ## The night's progress towards dawn, under the clock that main.gd writes at the top in the middle.
 const NIGHT_BAR := Rect2(195.0, 18.0, 90.0, 3.0)
-const CLOCK_PANEL := Rect2(185.0, 1.0, 110.0, 23.0)
+const CLOCK_PANEL := Rect2(185.0, 1.0, 110.0, 28.0)
+## The run's goal under the night's bar: a pip per dawn up to the one that wins (World.goal), the dawns seen in
+## gold, tonight's in orange, the last one taller.
+const GOAL_PIP := Vector2(4.0, 3.0)
+const GOAL_GAP := 2.0
+const GOAL_TOP := 24.0
+const GOAL_MOST := int(CLOCK_PANEL.size.x / (GOAL_PIP.x + GOAL_GAP)) # as many as lie side by side inside the clock's panel; a goal past it shows none
 const BOSS_BAR := Rect2(140.0, 254.0, 200.0, 5.0) # the first boss's health, along the bottom; the ui writes its name left of it
 const BOSS_BAR_STEP := 10.0 # each next boss's bar is this much higher: they stack up from the bottom
 const BOSS_BAR_COLOUR := "i"
@@ -185,6 +194,9 @@ const BOSS_BAR_COLOUR := "i"
 const DASH_GHOSTS := 3
 const DASH_GHOST_GAP := 6.0
 const DASH_GHOST := Color(0.65, 0.85, 1.0, 0.45)
+## The haste a kill gives (World.haste_until): fewer, warmer copies trail behind the keeper while it walks faster.
+const HASTE_GHOSTS := 2
+const HASTE_GHOST := Color(1.0, 0.82, 0.4, 0.4)
 const SPARK_TAIL := [[0.012, "F"], [0.024, "x"], [0.036, "X"]] # pixels behind a spark: [seconds back along its flight, colour]
 ## The keeper's embers (a shooter's bolts): a disc as big as what it hits (World.bolt_radius, World.in_bolt), brighter
 ## in the torch's light where it burns harder, with its core and a tail of [pixels back along its flight, colour].
@@ -254,6 +266,8 @@ const MARK_SHADOW := Color("#0b0814") # the falling king's shadow
 const MARK_SHADOW_MOST := 0.55 # how dark it is as the king lands
 const MARK_SHADOW_FROM := 0.25 # share of the shock the shadow starts at
 const MARK_DASHES := 12 # dashes round the ring
+const DASH := 0.55 # the share of its place on a ring that a dash covers
+const DASH_LINES := 3 # straight lines each dash is drawn as
 const MARK_TURN := 1.5 # radians per second the ring turns
 const MARK_CRACKS := 6 # cracks running out from the middle
 const MARK_CRACK_KINKS := 3 # bends in each
@@ -277,6 +291,7 @@ const LANE_FAINT := 0.06 # how solid the band is the moment it is drawn
 const LANE_FULL := 0.15 # how solid the filled part is (and the whole band while it charges)
 const LANE_EDGE := 0.6 # its outline, blinking down to 0.7 of this
 const LANE_ROUND := 8 # points on each round end
+const LANE_LEAST := 4.0 # pixels: the shortest band the engine can fill (charge_band)
 const CHEVRON_GAP := 12.0 # pixels between chevrons along the band
 const CHEVRON_SIZE := 3.0 # pixels from a chevron's tip back to its arms
 const CHEVRON_SPEED := [12.0, 70.0] # pixels a second they slide: as the wind-up starts, as it ends
@@ -288,10 +303,24 @@ const DUST := ["m", "M", "c"] # PALETTE keys of dust thrown up off the ground
 const PAW_STEPS := 3 # simulation steps per shuffle while it paws
 const DAZED_AT := Vector2(-3.0, -13.0) # the stars' top-left, from the charger's position
 const DAZED_STEPS := 8 # simulation steps per turn of the stars
+const PANT_STEPS := 6 # simulation steps per frame of a winded boss's breath (Effects.POOF, then two frames' pause)
+## A spitter about to spit: it flashes, a dashed line runs from it along its line as far as the blob will fly, and
+## the blob swells at its mouth; then the blob flies, drawn as the disc it hurts with (its radius), a pale middle and
+## drips behind it. It glows, so the night does not dim it.
+const SPIT := Effects.SPIT
+const SPIT_DARK := Effects.SPIT_DARK
+const SPIT_DRIPS := [[3.0, 0.8], [6.0, 0.55], [9.0, 0.3]] # [pixels behind it, how solid]
+## A drummer: a dashed ring at its drum's reach, bright on each beat and faint between, and a mark hopping over each
+## enemy that hears it (the "drummed" sprite), so you see whom it drives.
+const DRUM := Color("#ffd84a")
+const DRUM_RING := [0.75, 0.25] # how solid the ring is: on the beat, between beats
+const DRUM_DASHES := 12 # dashes round the ring
+const DRUMMED_AT := Vector2(-2.0, -15.0) # the mark's top-left, from the enemy's position
 ## A boss on its way: Config.BOSS.warn seconds ahead, the edge it comes from glows and an arrow there points out at it.
 const COMING_BAND := Vector2(70.0, 4.0) # along the edge, into the field
 const COMING_ARROW := 7.0 # pixels from the arrow's tip to its back
 const COMING_IN := 12.0 # from the edge to the arrow's tip
+const COMING_CLEAR := 2.0 # under a HUD panel at the top, the mark starts this far below it (coming_spot)
 const COMING_SMOKE := 14 # smoke pixels curling in over the edge it comes from
 const COMING_SMOKE_KEY := "A" # half of them pale, so they show on the black past the light
 const COMING_BLINK_STEPS := 8
@@ -319,11 +348,14 @@ var effects # short-lived pictures that answer what happens in the world
 var scenery: Array = [] # [texture, top-left]
 var clearing: Texture2D
 var look: Dictionary = LOOKS.forest # how this place's ground looks (set_look)
+var look_id := "forest"
+var _bogs_laid: Array = [] # the bogs the scenery keeps off
 var _seed := 1
 var _bogs_for := "" # the bogs the textures below were made for
 var _bog_textures: Array = [] # [texture, rim texture, top-left] for each of the world's bogs
 var _puddle_textures := {} # a puddle's place and size -> its picture
 var hedges := {} # side -> texture: the treetops along each screen edge
+var paper := false
 var shake := Vector2.ZERO # set by main.gd: how far the field is drawn off its place right now (src/art/juice.gd)
 var scrim := 0.0 # set by main.gd's ui: how dark the dim over the field is, 0 to 1
 var hidden_pick := "" # set by the ui: an upgrade whose icon is still flying to its tile, drawn empty until it lands
@@ -343,7 +375,6 @@ var _mirror := PackedInt32Array()
 var _lit := PackedByteArray()
 
 
-## The ground is laid out from the night's seed with its own generator, so it never draws from world.rng.
 func _init(seed_value: int) -> void:
 	effects = Effects.new(seed_value)
 	# The clearing and the treetops go into the sprites' atlas too, and so do the eyes that show in the dark, so the
@@ -368,24 +399,27 @@ func _init(seed_value: int) -> void:
 				for flip in [false, true]:
 					eyes.append([frame % kind, look.in_dark[0], flip])
 	Sprites.prepare_only(eyes)
-	_seed = seed_value
-	_lay_scenery("forest", [])
+	lay_ground(seed_value)
 
 
-## The ground for a world's place (its region's look; the forest for endless), laid out again: main.gd calls it when
-## the map sends the next run somewhere else. The same seed lays the same ground there.
+## The ground for a world's place (its region's look; the forest for endless), laid out again from the run's seed:
+## main.gd calls it whenever a run starts, after lay_ground. Endless looks as it always has.
 func set_look(w) -> void:
-	var id: String = w.R.get("look", "forest")
-	look = LOOKS[id]
-	clearing = Sprites.picture("clearing_" + id)
-	_lay_scenery(id, w.bogs)
+	look_id = w.R.get("look", "forest")
+	look = LOOKS[look_id]
+	clearing = Sprites.picture("clearing_" + look_id)
+	_bogs_laid = w.bogs
+	lay_ground(_seed)
 
 
-## The things scattered on the ground, from the seed with a generator of the painter's own (never world.rng): none
-## in the clearing, nor on a bog.
-func _lay_scenery(id: String, bogs: Array) -> void:
+## Lays the ground's scenery out from a run's seed, in place of what lay there, with a generator of its own, so it
+## never draws from world.rng: the things of this place's look (set_look), none in the clearing nor on a bog.
+func lay_ground(seed_value: int) -> void:
+	_seed = seed_value
+	var id: String = look_id
+	var bogs: Array = _bogs_laid
 	scenery = []
-	var rng := SimRng.new(_seed)
+	var rng := SimRng.new(seed_value)
 	var cells := Vector2i((VIEW / SCENERY_CELL).ceil())
 	for cy in cells.y:
 		for cx in cells.x:
@@ -478,9 +512,13 @@ static func flicker(w) -> float:
 
 func paint(c: CanvasItem, w) -> void:
 	_crowd(w)
-	c.draw_rect(Rect2(Vector2.ZERO, VIEW).grow(Juice.MARGIN), Sprites.PALETTE["u"]) # the hedge goes on past the view, for a shake
-	c.draw_rect(Rect2(Vector2.ZERO, VIEW), look.ground)
-	c.draw_texture(clearing, (T.pos + CLEARING_DROP - Vector2(CLEARING) / 2.0).round())
+	if paper:
+		for strip in margin_strips():
+			c.draw_rect(strip, Sprites.PALETTE["u"])
+	else:
+		c.draw_rect(Rect2(Vector2.ZERO, VIEW).grow(Juice.MARGIN), Sprites.PALETTE["u"])
+		c.draw_rect(Rect2(Vector2.ZERO, VIEW), look.ground)
+		c.draw_texture(clearing, clearing_at())
 	_bogs(c, w)
 	for s in scenery:
 		c.draw_texture(s[0], s[1])
@@ -528,9 +566,15 @@ func paint_overlay(c: CanvasItem, w) -> void:
 		if dark and not k.eyes.is_empty(): # its eyes, on the frame and facing it is drawn in
 			var eyes: Texture2D = k.eyes[_frame[i]][_mirror[i]]
 			c.draw_texture(eyes, (at + _paw(w, e)).round(), Color(k.eye_colour, night))
-		if e.move == "rest":
+		if e.spent():
 			var stars := Sprites.texture("dazed", (w.steps / DAZED_STEPS) % 2 == 1)
-			c.draw_texture(stars, (e.pos + DAZED_AT).round())
+			var over: Vector2 = e.pos + DAZED_AT * (e.T.radius / Config.ENEMY_TYPES.boar.radius) # higher over a bigger body
+			c.draw_texture(stars, Vector2(over.x, maxf(over.y, 1.0)).round())
+			var puff: int = (w.steps / PANT_STEPS) % (Effects.POOF.size() + 2)
+			if e.T.charge.has("winded") and puff < Effects.POOF.size():
+				c.draw_texture(Sprites.texture(Effects.POOF[puff]), (e.pos + Vector2(signf(e.aim.x) * (e.T.radius + 5.0), 1.0) - Effects.POOF_ANCHOR).round(), Color(1.0, 1.0, 1.0, 0.7))
+		if e.drum != null:
+			c.draw_texture(Sprites.texture("drummed"), (e.pos + DRUMMED_AT + Vector2(0.0, -1.0 if e.drum_t > e.drum.T.drum.beat * 0.5 else 0.0)).round())
 	_dash_bar(c, w)
 	_ember(c, w)
 	_beacons(c, w)
@@ -550,11 +594,15 @@ func paint_overlay(c: CanvasItem, w) -> void:
 		var fill := Rect2(bar.position, Vector2(ceilf(bar.size.x * share), bar.size.y))
 		c.draw_rect(fill, Sprites.PALETTE["X" if low else "x"])
 		c.draw_rect(Rect2(fill.position, Vector2(fill.size.x, 1.0)), Sprites.PALETTE["x" if low else "F"])
+	for slot in empty_slots(w):
+		c.draw_rect(Rect2(slot[0], TILE), Color(TILE_EDGE[slot[1]], TILE_EMPTY_EDGE))
+		c.draw_rect(Rect2(slot[0] + Vector2.ONE, TILE - Vector2(2.0, 2.0)), Sprites.PALETTE["k"])
 	var tiles := tiles(w)
 	for id in tiles:
 		_tile(c, w, id, tiles[id])
 	_sparks(c, w)
 	_bolts(c, w)
+	_blobs(c, w)
 	_coming(c, w)
 	_boss_bar(c, w)
 	_night_bar(c, w)
@@ -570,16 +618,34 @@ static func held(w) -> Array:
 	return out
 
 
-## Where each held upgrade's tile is: id -> top-left. One row per side, a side with nothing held takes no row.
+## Where each held upgrade's tile is: id -> top-left. One row per side: the upgrades that fill its slots
+## (Config.BUILD.slots) from the left in the order taken, then, past the last slot and TILE_FREE further, those that
+## take none.
 static func tiles(w) -> Dictionary:
 	var out := {}
-	var row := 0
-	for side in Looks.SIDES:
-		var ids := held(w).filter(func(id): return Looks.side(id) == side)
-		for i in ids.size():
-			out[ids[i]] = HUD_PICKS + Vector2(i * TILE_STEP.x, row * TILE_STEP.y)
-		row += 1 if not ids.is_empty() else 0
+	for row in Looks.SIDES.size():
+		var ids := held(w).filter(func(id): return Looks.side(id) == Looks.SIDES[row])
+		var slotted := ids.filter(func(id): return w.takes_slot(id))
+		var free := ids.filter(func(id): return not w.takes_slot(id))
+		for i in slotted.size():
+			out[slotted[i]] = _tile_at(i, row)
+		for i in free.size():
+			out[free[i]] = _tile_at(w.slots(Looks.SIDES[row]) + i, row) + Vector2(TILE_FREE, 0.0)
 	return out
+
+
+## The slots still empty: [top-left, side] each, after the filled ones of its side's row.
+static func empty_slots(w) -> Array:
+	var out := []
+	for row in Looks.SIDES.size():
+		var side: String = Looks.SIDES[row]
+		for i in range(w.slots_used(side), w.slots(side)):
+			out.append([_tile_at(i, row), side])
+	return out
+
+
+static func _tile_at(i: int, row: int) -> Vector2:
+	return HUD_PICKS + Vector2(i * TILE_STEP.x, row * TILE_STEP.y)
 
 
 ## The middle of an upgrade's icon on its tile, where the ui flies a picked card's icon to.
@@ -589,17 +655,14 @@ static func icon_spot(w, id: String) -> Vector2:
 
 ## The lowest pixel of the HUD's top-left panel, so a box in the middle can keep clear of it.
 static func hud_bottom(w) -> float:
-	var bottom := fuel_bar(w).end.y
-	for at in tiles(w).values():
-		bottom = maxf(bottom, at.y + TILE.y)
-	return bottom + HUD_PAD
+	return _tile_at(0, Looks.SIDES.size() - 1).y + TILE.y + HUD_PAD
 
 
 ## The right edge of the HUD's top-left panel.
 func hud_right(w) -> float:
 	var right := fuel_bar(w).end.x + (HUD_FUEL_TEXT + fuel_text_width if fuel_text_width > 0.0 else 0.0)
 	right = maxf(right, HUD_HEARTS.x + w.max_hp() * HUD_HEART_STEP - 1.0)
-	for at in tiles(w).values():
+	for at in tiles(w).values() + empty_slots(w).map(func(s): return s[0]):
 		right = maxf(right, at.x + TILE.x)
 	return right + HUD_PAD
 
@@ -663,12 +726,20 @@ static func _berry_bob(w, b: Vector2) -> Vector2:
 
 ## The dark panels behind the HUD. The words' widths come from main.gd, which writes them.
 func _hud_panels(c: CanvasItem, w) -> void:
+	for panel in hud_rects(w):
+		c.draw_rect(panel, HUD_PANEL)
+
+
+## Where the HUD's dark panels are, all along the top: the hearts, fuel and upgrades on the left, the clock in the
+## middle during a night, the score on the right.
+func hud_rects(w) -> Array:
 	var left := HUD_HEARTS.x - HUD_PAD
-	c.draw_rect(Rect2(left, 1.0, hud_right(w) - left, hud_bottom(w) - 1.0), HUD_PANEL)
+	var out := [Rect2(left, 1.0, hud_right(w) - left, hud_bottom(w) - 1.0)]
 	if w.phase == "night":
-		c.draw_rect(CLOCK_PANEL, HUD_PANEL)
+		out.append(CLOCK_PANEL)
 	if score_panel.x > 0.0:
-		c.draw_rect(Rect2(VIEW.x - score_panel.x - 4.0 - HUD_PAD * 2.0, 1.0, score_panel.x + HUD_PAD * 2.0 + 2.0, score_panel.y), HUD_PANEL)
+		out.append(Rect2(VIEW.x - score_panel.x - 4.0 - HUD_PAD * 2.0, 1.0, score_panel.x + HUD_PAD * 2.0 + 2.0, score_panel.y))
+	return out
 
 
 ## Whether anything is smothering the torch right now, so its fuel runs out faster.
@@ -702,6 +773,24 @@ func _night_bar(c: CanvasItem, w) -> void:
 	c.draw_rect(NIGHT_BAR.grow(1.0), Sprites.PALETTE["k"])
 	c.draw_rect(NIGHT_BAR, Sprites.PALETTE["K"])
 	c.draw_rect(Rect2(NIGHT_BAR.position, Vector2(ceilf(NIGHT_BAR.size.x * share), NIGHT_BAR.size.y)), Sprites.PALETTE["Y"])
+	var pips := goal_pips(w)
+	for i in pips.size():
+		var pip: Rect2 = pips[i]
+		c.draw_rect(pip.grow(1.0), Sprites.PALETTE["k"])
+		c.draw_rect(pip, Sprites.PALETTE["Y" if i < w.night - 1 else "x" if i == w.night - 1 else "K"])
+
+
+## Where the goal's pips are, the first dawn's first: none when the row would not fit (GOAL_MOST).
+static func goal_pips(w) -> Array:
+	var out := []
+	var n: int = w.goal
+	if n > GOAL_MOST:
+		return out
+	var left := roundf(NIGHT_BAR.get_center().x - (n * GOAL_PIP.x + (n - 1) * GOAL_GAP) / 2.0)
+	for i in n:
+		var last := i == n - 1
+		out.append(Rect2(left + i * (GOAL_PIP.x + GOAL_GAP), GOAL_TOP - (1.0 if last else 0.0), GOAL_PIP.x, GOAL_PIP.y + (1.0 if last else 0.0)))
+	return out
 
 
 ## The embers the spark upgrade fires: they glow, so they are painted where the night does not dim them.
@@ -711,6 +800,18 @@ func _sparks(c: CanvasItem, w) -> void:
 		for t in SPARK_TAIL:
 			c.draw_rect(Rect2((sp.pos - sp.vel * t[0]).round(), Vector2.ONE), Sprites.PALETTE[t[1]])
 		c.draw_texture(tex, (sp.pos - tex.get_size() / 2.0).round())
+
+
+## What the spitters spat, in flight: each the disc it hurts with, drips behind it.
+func _blobs(c: CanvasItem, w) -> void:
+	c.draw_set_transform(shake)
+	for b in w.blobs:
+		for d in SPIT_DRIPS:
+			c.draw_rect(Rect2((b.pos - b.dir * d[0]).round(), Vector2.ONE), Color(SPIT_DARK, d[1]))
+		c.draw_circle(b.pos, b.radius, SPIT_DARK)
+		c.draw_circle(b.pos, b.radius - 1.0, SPIT)
+		c.draw_rect(Rect2((b.pos - Vector2.ONE).round(), Vector2.ONE), Color.WHITE)
+	c.draw_set_transform(Vector2.ZERO)
 
 
 ## The keeper's embers right now, as [middle, radius, lit]: the disc each is drawn as, the same as what it hits.
@@ -864,10 +965,13 @@ func _standing(w) -> Array:
 		_put(out, p.pos.y + 5.0, me.sprite + "_dead", p.pos, BODY)
 	elif _keeper_shows(w):
 		var look := _keeper(w)
-		for g in DASH_GHOSTS if p.dash_t > 0.0 else 0:
-			var ghost := DASH_GHOST
-			ghost.a *= 1.0 - float(g) / DASH_GHOSTS
-			_put(out, p.pos.y + 4.8, look[0], p.pos - p.dash_dir * DASH_GHOST_GAP * (g + 1), BODY, look[1], true, ghost)
+		var dashing: bool = p.dash_t > 0.0
+		var trail: Vector2 = p.dash_dir if dashing else p.vel.normalized() if w.time < w.haste_until else Vector2.ZERO
+		var ghosts: int = DASH_GHOSTS if dashing else HASTE_GHOSTS
+		for g in ghosts if trail != Vector2.ZERO else 0:
+			var ghost := DASH_GHOST if dashing else HASTE_GHOST
+			ghost.a *= 1.0 - float(g) / ghosts
+			_put(out, p.pos.y + 4.8, look[0], p.pos - trail * DASH_GHOST_GAP * (g + 1), BODY, look[1], true, ghost)
 		_put(out, p.pos.y + 5.0, look[0], p.pos + _lean(w), BODY, look[1], p.hurt_t > 0.0)
 		if w.mod("thorns", 0) > 0 and me.cloak: # the thorn cloak: behind the keeper, except seen from behind
 			_put(out, p.pos.y + (5.05 if look[2] == "up" else 4.95), "thorns_%s" % look[2], p.pos + _lean(w), BODY, look[1], p.hurt_t > 0.0)
@@ -899,6 +1003,8 @@ static func _lift(e) -> Vector2:
 func _telegraphs(c: CanvasItem, w) -> void:
 	var colour: Color = Sprites.PALETTE[MARK]
 	var blink: bool = (w.steps / MARK_BLINK_STEPS) % 2 == 0
+	var drum_lines := PackedVector2Array()
+	var drum_colours := PackedColorArray()
 	for e in w.enemies:
 		if e.T.has("leap") and e.move in ["warn", "air"]:
 			_landing_mark(c, w, e)
@@ -911,12 +1017,29 @@ func _telegraphs(c: CanvasItem, w) -> void:
 				var at: Vector2 = Config.TORCH.pos + (e.pos - Config.TORCH.pos).rotated(TAU * (i + 1) / (e.T.split.count + 1) * k)
 				_wisp(c, w, at, e.T.radius * (0.6 + 0.6 * k), Color(smoke, 0.5 + 0.4 * k), i)
 			_dashed_ring(c, e.pos.round(), e.T.radius + 4.0 + 4.0 * k, w.steps * Config.STEP * MARK_TURN, Color(MARK_RING, 0.9 if blink else 0.55))
+		elif e.T.has("spit") and e.move == "warn":
+			var k: float = clampf(1.0 - e.move_t / e.T.spit.warn, 0.0, 1.0)
+			_dashes(c, e.pos, e.move_to, Color(SPIT, 0.95 if blink else 0.55))
+			c.draw_circle((e.pos + e.aim * e.T.radius).round(), 1.0 + e.T.spit.radius * k, Color(SPIT, 0.9))
+		elif e.T.has("drum") and Config.FIELD.has_point(e.pos):
+			var since: float = 1.0 - clampf(e.move_t / e.T.drum.beat, 0.0, 1.0)
+			var ring := Color(DRUM, lerpf(DRUM_RING[0], DRUM_RING[1], minf(1.0, since * 3.0)))
+			drum_lines.append_array(ring_dashes(e.pos.round(), e.T.drum.radius, 0.0, DRUM_DASHES))
+			for i in DRUM_DASHES * DASH_LINES:
+				drum_colours.append(ring)
 		elif e.T.has("charge") and e.move in ["warn", "charge"]:
 			_charge_mark(c, w, e, blink)
-		elif e.T.has("charge") and e.move == "rest":
-			var since: int = roundi((e.T.charge.rest - e.move_t) / Config.STEP) # a skid puff where it stopped
-			if since < Effects.POOF.size() * Effects.POOF_STEPS:
-				c.draw_texture(Sprites.texture(Effects.POOF[since / Effects.POOF_STEPS]), (e.pos + e.aim * 4.0 - Effects.POOF_ANCHOR).round(), Color(1.0, 0.92, 0.8, 0.8))
+		elif e.T.has("charge") and e.move == "rest" and skid_frame(e) >= 0:
+			c.draw_texture(Sprites.texture(Effects.POOF[skid_frame(e)]), (e.pos + e.aim * 4.0 - Effects.POOF_ANCHOR).round(), Color(1.0, 0.92, 0.8, 0.8))
+	if not drum_lines.is_empty():
+		c.draw_multiline_colors(drum_lines, drum_colours, 1.0)
+
+
+## Which frame of the skid puff (Effects.POOF) shows where a charger has just stopped: from the first as its stop
+## begins, -1 once the puff has cleared.
+static func skid_frame(e) -> int:
+	var since: int = roundi((e.rest_time() - e.move_t) / Config.STEP)
+	return since / Effects.POOF_STEPS if since >= 0 and since < Effects.POOF.size() * Effects.POOF_STEPS else -1
 
 
 ## The radius the slime king's marked landing is drawn at: the shock of the leap (or hop) under way, where it hurts.
@@ -953,10 +1076,19 @@ func _landing_mark(c: CanvasItem, w, e) -> void:
 
 ## A ring of dashes at radius r round at, turned by turn radians.
 static func _dashed_ring(c: CanvasItem, at: Vector2, r: float, turn: float, colour: Color) -> void:
-	var step := TAU / MARK_DASHES
-	for i in MARK_DASHES:
-		var a0 := turn + i * step
-		c.draw_arc(at, r, a0, a0 + step * 0.55, 4, colour, 1.0)
+	c.draw_multiline(ring_dashes(at, r, turn, MARK_DASHES), colour, 1.0)
+
+
+## The dashes of a ring at radius r round at, turned by turn radians, as the ends of its lines (draw_multiline): each
+## of the dashes covers DASH of its place on the ring, in DASH_LINES straight lines.
+static func ring_dashes(at: Vector2, r: float, turn: float, dashes: int) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var line := TAU / dashes * DASH / DASH_LINES
+	for i in dashes * DASH_LINES:
+		var a := turn + TAU / dashes * (i / DASH_LINES) + line * (i % DASH_LINES)
+		out.append(at + Vector2.from_angle(a) * r)
+		out.append(at + Vector2.from_angle(a + line) * r)
+	return out
 
 
 ## A little turning ring of smoke pixels at at, radius r.
@@ -973,10 +1105,13 @@ static func _wisp(c: CanvasItem, w, at: Vector2, r: float, colour: Color, i: int
 ## while it charges.
 func _charge_mark(c: CanvasItem, w, e, blink: bool) -> void:
 	var band := charge_band(e)
+	if band.is_empty():
+		return
 	var k: float = 1.0 if e.move == "charge" else clampf(1.0 - e.move_t / e.T.charge.warn, 0.0, 1.0) # 0 when lined up, 1 as it goes
 	c.draw_colored_polygon(band, Color(LANE, LANE_FAINT))
-	if k > 0.0:
-		c.draw_colored_polygon(charge_band(e, k), Color(LANE, LANE_FULL - LANE_FAINT))
+	var filled := charge_band(e, k)
+	if not filled.is_empty():
+		c.draw_colored_polygon(filled, Color(LANE, LANE_FULL - LANE_FAINT))
 	band.append(band[0])
 	c.draw_polyline(band, Color(LANE, LANE_EDGE if blink else LANE_EDGE * 0.7), 1.0)
 	var side: Vector2 = e.aim.orthogonal()
@@ -1020,13 +1155,15 @@ static func chevrons(e) -> PackedVector2Array:
 
 ## Where a charger's charge hurts, as a polygon: a band from it to Enemy.charge_end(), Enemy.lane_half() each side
 ## of its line, round at both ends (every point within lane_half of the line it runs). share: only the first part of
-## it, from the charger, for the fill that grows as the wind-up runs out.
+## it, from the charger, for the fill that grows as the wind-up runs out. Empty for a band shorter than LANE_LEAST.
 static func charge_band(e, share := 1.0) -> PackedVector2Array:
 	var r: float = e.lane_half()
 	var a: Vector2 = e.pos
 	var b: Vector2 = a.lerp(e.charge_end(), share)
 	var along: Vector2 = e.aim
 	var out := PackedVector2Array()
+	if a.distance_to(b) < LANE_LEAST:
+		return out
 	for i in LANE_ROUND + 1: # round the far end, from one side to the other
 		out.append(b + along.rotated(-PI / 2.0 + PI * i / LANE_ROUND) * r)
 	for i in LANE_ROUND + 1: # and back round the charger
@@ -1093,21 +1230,53 @@ func _dash_bar(c: CanvasItem, w) -> void:
 	c.draw_rect(Rect2(bar.position, Vector2(ceilf(bar.size.x * (1.0 - p.dash_wait / every)), bar.size.y)), Sprites.PALETTE[DASH_BAR_COLOUR])
 
 
-## A boss on its way: the edge it will come from glows and an arrow points at it, blinking. Each on its way has its own.
+## A boss or a pack on its way: the edge it will come from glows and an arrow points at it, blinking. Each on its
+## way has its own.
 func _coming(c: CanvasItem, w) -> void:
 	if w.phase != "night":
 		return
-	for b in w.bosses_coming():
+	for b in w.bosses_coming() + w.surges_coming():
 		_coming_at(c, w, b.from)
 
 
-func _coming_at(c: CanvasItem, w, f: Vector2) -> void:
-	var out := Vector2.ZERO # which edge: the one it is past
-	if f.x < Config.FIELD.position.x: out = Vector2.LEFT
-	elif f.x > Config.FIELD.end.x: out = Vector2.RIGHT
-	elif f.y < Config.FIELD.position.y: out = Vector2.UP
-	else: out = Vector2.DOWN
+## Which edge something coming from f (a point past an edge) comes over: the way out of the field there.
+static func coming_out(f: Vector2) -> Vector2:
+	if f.x < Config.FIELD.position.x: return Vector2.LEFT
+	if f.x > Config.FIELD.end.x: return Vector2.RIGHT
+	return Vector2.UP if f.y < Config.FIELD.position.y else Vector2.DOWN
+
+
+## Where the mark for something coming from f is put: on that edge of the view, or, where a HUD panel (hud_rects)
+## would lie over its arrow, moved in from the edge to just past that panel, so the arrow, its band and its smoke
+## show clear of the HUD wherever it comes from.
+func coming_spot(w, f: Vector2) -> Vector2:
+	var out := coming_out(f)
 	var spot: Vector2 = f.clamp(Vector2.ZERO, VIEW)
+	for panel in hud_rects(w):
+		if not panel.grow(COMING_ARROW + COMING_CLEAR).has_point(_coming_tip(spot, out)):
+			continue
+		if out == Vector2.UP: spot.y = panel.end.y + COMING_CLEAR
+		elif out == Vector2.LEFT: spot.x = panel.end.x + COMING_CLEAR
+		elif out == Vector2.RIGHT: spot.x = panel.position.x - COMING_CLEAR
+	return spot
+
+
+static func _coming_tip(spot: Vector2, out: Vector2) -> Vector2:
+	return (spot - out * COMING_IN).clamp(Vector2(COMING_IN, COMING_IN), VIEW - Vector2(COMING_IN, COMING_IN))
+
+
+## The arrow that points at what is coming from f, tip first.
+func coming_arrow(w, f: Vector2) -> PackedVector2Array:
+	var out := coming_out(f)
+	var tip := _coming_tip(coming_spot(w, f), out)
+	var back: Vector2 = tip - out * COMING_ARROW
+	var side: Vector2 = out.orthogonal() * COMING_ARROW * 0.7
+	return PackedVector2Array([tip.round(), (back + side).round(), (back - side).round()])
+
+
+func _coming_at(c: CanvasItem, w, f: Vector2) -> void:
+	var out := coming_out(f)
+	var spot: Vector2 = coming_spot(w, f)
 	var on: bool = (w.steps / COMING_BLINK_STEPS) % 2 == 0
 	var colour: Color = Sprites.PALETTE[MARK]
 	var band_size := COMING_BAND if out.y != 0.0 else Vector2(COMING_BAND.y, COMING_BAND.x)
@@ -1120,10 +1289,7 @@ func _coming_at(c: CanvasItem, w, f: Vector2) -> void:
 		var drift := float((w.steps + i * 7) % 30) / 30.0
 		var p: Vector2 = spot - out * (2.0 + drift * 14.0) + along * (((h % 41) - 20.0) * COMING_BAND.x / 45.0)
 		c.draw_rect(Rect2(p.round(), Vector2.ONE * (2.0 if h % 3 == 0 else 1.0)), Color(Sprites.PALETTE[COMING_SMOKE_KEY if h % 2 == 0 else SPLIT_SMOKE], 0.8 * (1.0 - drift)))
-	var tip: Vector2 = (spot - out * COMING_IN).clamp(Vector2(COMING_IN, COMING_IN), VIEW - Vector2(COMING_IN, COMING_IN))
-	var back: Vector2 = tip - out * COMING_ARROW
-	var side: Vector2 = out.orthogonal() * COMING_ARROW * 0.7
-	var arrow := PackedVector2Array([tip.round(), (back + side).round(), (back - side).round()])
+	var arrow := coming_arrow(w, f)
 	c.draw_colored_polygon(arrow, Color(colour, 1.0 if on else 0.6))
 	c.draw_polyline(PackedVector2Array([arrow[0], arrow[1], arrow[2], arrow[0]]), Sprites.PALETTE["k"], 1.0)
 
@@ -1635,8 +1801,28 @@ static func disc_image(patch: Dictionary, keys: Dictionary) -> Image:
 	return img
 
 
+## Where the clearing's top-left is on the field.
+static func clearing_at() -> Vector2:
+	return (T.pos + CLEARING_DROP - Vector2(CLEARING) / 2.0).round()
+
+
+## The ground's colour for each game pixel of the view, for src/art/ground.gdshader to draw its strokes in: a look's
+## ground (LOOKS; the forest's is GROUND), with its clearing where paint() puts it.
+static func ground_map(id := "forest") -> Image:
+	var img := Image.create_empty(int(VIEW.x), int(VIEW.y), false, Image.FORMAT_RGBA8)
+	img.fill(LOOKS[id].ground)
+	img.blend_rect(_clearing_image(LOOKS[id].dirt), Rect2i(Vector2i.ZERO, CLEARING), Vector2i(clearing_at()))
+	return img
+
+
+## The four strips just past the view, where the paper ground does not reach: the hedge goes on there, for a shake.
+static func margin_strips() -> Array:
+	var m: float = Juice.MARGIN
+	return [Rect2(-m, -m, VIEW.x + 2.0 * m, m), Rect2(-m, VIEW.y, VIEW.x + 2.0 * m, m), Rect2(-m, 0.0, m, VIEW.y), Rect2(VIEW.x, 0.0, m, VIEW.y)]
+
+
 ## Bare earth with a wobbly edge and a few specks, made from the dirt colours. The same picture every time.
-static func _clearing_image(dirt: Array) -> Image:
+static func _clearing_image(dirt: Array = ["m", "N", "M"]) -> Image: # the forest's dirt (LOOKS) unless told
 	var img := Image.create_empty(CLEARING.x, CLEARING.y, false, Image.FORMAT_RGBA8)
 	var mid := Vector2(CLEARING) / 2.0
 	for y in CLEARING.y:

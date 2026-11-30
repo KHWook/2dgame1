@@ -2,7 +2,7 @@
 ## that are dealt in, lift the one in focus (src/picker.gd: moved by ← → or the mouse; or the slot the demo bot is
 ## about to take), and fly the taken icon
 ## to its HUD tile; a line naming what was just taken; a line about each new thing the first time it turns up; the
-## pause screen and the end screen, which list the upgrades held by name.
+## pause screen and the end screen, which list the upgrades held by name and say which seed the run is played on.
 ## View only (D4): it reads the world and never writes to it. main.gd owns it, calls after_step() after each world
 ## step and frame() every drawn frame, and presses a card's key when chosen is emitted (a click on a card).
 ## Its motion runs on real time, not on simulation steps: it never holds the world, so the bot and the replay never
@@ -19,12 +19,13 @@ const Guide := preload("res://src/guide.gd")
 const Coach := preload("res://src/coach.gd")
 const Chooser := preload("res://src/chooser.gd")
 const Picker := preload("res://src/picker.gd")
+const Winbox := preload("res://src/winbox.gd")
 const Journey := preload("res://src/journey.gd")
 const Camp := preload("res://src/camp.gd")
 const Meta := preload("res://src/meta.gd")
 
 signal chosen(slot: int) # a card was clicked: main.gd presses that slot's key for the next step
-signal reroll_pressed # the reroll button under the cards was clicked: main.gd presses reroll for the next step
+signal rerolled # the reroll button was clicked: main.gd presses "reroll" for the next step
 
 ## One palette and three sizes for every word. Each word has a dark outline so it reads over grass, light and day.
 ## The words are Galmuri (assets/fonts/, SIL OFL 1.1), a Korean pixel font. A pixel font is crisp only at its own
@@ -38,6 +39,8 @@ const WARM := Color("#ffe6a8") # names: upgrades, enemies, headings
 const RED := Color("#ff5a4a") # danger: low fuel, a boss
 const FRESH := Color("#a6e36a") # an upgrade not held yet
 const SIDE_COLOUR := { "torch": Color("#ffb05a"), "keeper": Color("#9cc8ff") }
+const RARE: Color = Sprites.PALETTE["p"] # a rare card's edge, badge and word: the bats' violet, used for nothing else here
+const COMBO: Color = Sprites.PALETTE["L"] # a combined card's edge, tag and combo_hint line: the cool flame's blue
 const SMALL := 10 # Galmuri9 is drawn for 10px
 const BIG := 12 # Galmuri11 Bold, 12px: the numbers and headings that should hit hardest
 const HUGE := 15 # Galmuri14, 15px
@@ -56,11 +59,18 @@ const LEVEL := " Lv.%d" # after a name from level 2: Roman numerals read as bars
 const DAWN_SOON_SECONDS := 10.0
 const BOSS_NAME_WIDTH := 70.0 # room for a boss's name left of its bar
 const BOSS_NAME_GAP := 4.0
+const BOSS_COMING := "다가온다!"
+const PACK := "%s 떼"
+const PACK_COMING := "몰려온다!"
+const OMEN_WORD := "오늘 밤"
+const OMEN_GAP := 6.0 # between the omen's name and the night, in the HUD
 
 ## The offer cards: size, gap, icon enlargement, colours.
-const CARD := Vector2(112.0, 0.0) # as tall as the tallest card's words
+const CARD := Vector2(Chooser.CARD.x, 0.0) # as tall as the tallest card's words
 const CARD_GAP := 6.0
 const CARD_ICON := 2.0
+const CARD_TEXT_WIDTH := CARD.x - 8.0
+const CARD_LINES := 4 # the most lines a card's words and combo_hint take (an R1 scene holds it): the tallest offer still clears the HUD
 const CARD_BACK := Color(0.16, 0.12, 0.2, 0.97)
 const CARD_EDGE := Color("#c8862f")
 const CARD_TEXT := Color("#e6dcc6")
@@ -82,7 +92,7 @@ const FLY_TIME := 0.5
 const FLY_ARC := 24.0 # pixels the flight bows up
 const FLASH_TIME := 0.7 # the tile's ring after the icon lands
 const TOLD_TIME := 3.2 # seconds the line naming what was taken stays
-const TOLD_TOP := 27.0
+const TOLD_TOP := 31.0 # under the clock's panel and the goal's pips in it
 const FADE := 0.2
 ## The score: it pops when it rises, and the gain floats up under it.
 const POP_TIME := 0.3
@@ -111,6 +121,9 @@ const GUIDE_PAGES := [
 	{ "title": "어둠에서 오는 것들", "lead": "칼로 베어서 쫓아내라", "rows": [
 		[["slime_a"], "슬라임", "횃불에 붙어 불을 덮는다. 먼저 베어라"],
 		[["bat_a"], "박쥐", "너를 쫓는다. 빛 밖에서 더 빠르다"],
+		[["moth_a"], "불나방", "불에 뛰어들어 연료를 태운다. 닿기 전에 베어라"],
+		[["spitter_a"], "두꺼비", "멀리서 독을 뱉는다. 점선에서 비켜라"],
+		[["drummer_a"], "도깨비", "북을 쳐 적을 빠르게 한다. 불을 떠나 먼저 베어라"],
 		[["shade_a"], "어둠", "빛 밖은 캄캄하다. 적은 눈빛으로만 보인다"],
 		[["icon_spark"], "힘", "해 질 녘과 한밤중에 횃불이 셋 중 하나를 준다"],
 	] },
@@ -118,7 +131,7 @@ const GUIDE_PAGES := [
 ]
 const GUIDE_KEYS := [
 	[["pad_knob"], "이동", "WASD · 방향키"],
-	[["sword"], "베기", "Space · J · X (장작을 들었으면 내려놓기)"],
+	[["sword"], "베기", "Space · J · X (장작을 들었으면 내려놓고 베기)"],
 	[["icon_dash"], "돌진", "Shift · K (돌진 힘을 얻은 뒤)"],
 	[["pause_bars"], "멈춤", "P · Esc     이 설명 다시 보기 H"],
 ]
@@ -150,17 +163,60 @@ const CHOOSE_BAR_NAME := 26.0 # the width kept for a bar's name, so the pips lin
 const CHOOSE_HP := "체력"
 const PICK_KEYS := CHOOSE_KEYS # the offer answers the same keys as the choosing screen (src/picker.gd)
 const PICK_TOUCH := "카드를 눌러 고르기"
+const REROLL_KEYS := "R 다시 뽑기 · %d번 남음"
+const REROLL_TOUCH := "다시 뽑기 · %d번 남음"
+const REROLL_OFF := 0.4 # how solid the reroll button is when it would do nothing
+const TAG_RARE := "희귀 · "
+const TAG_COMBO := "결합 · "
+const TAG_OWN := "전용 · " # an upgrade only this character is offered (a row with only)
+const COMBO_HINT := "+ %s = %s" # on an ingredient: the other one, and what the two combine into
+const COMBO_HELD := " · 결합" # after a combined upgrade's name on the pause screen
+const TAG_FILLER := "덤"
+const FILLER_SIDE := "지금 한 번, 칸 밖"
+const FREE_SLOT := " · 칸 밖" # after the side of an upgrade that takes no slot
+const SLOTS := "%d / %d칸"
+const NONE_HELD := "아직 없다"
+const SLOT_PIP := Vector2(7.0, 7.0) # a slot on the pause screen
 const AGAIN_KEYS := "R 다시 하기"
-const AGAIN_TOUCH := "눌러서 다시 하기"
+const AGAIN_TOUCH := "다시 하기"
+const RETRY_KEYS := "T 같은 시드로 다시"
+const RETRY_TOUCH := "같은 시드로 다시"
+const WIN_TITLE := "새벽을 지켜 냈다!"
+const WIN_LINE := "%s · %d번째 새벽 · 점수 %d"
+const WON_RUN := "%d번째 새벽을 지켜 낸 판"
+const GO_ON_KEYS := "Enter 계속 지키기"
+const GO_ON_TOUCH := "계속 지키기"
+const NEW_KEYS := "R 새 판"
+const NEW_TOUCH := "새 판"
+const GOAL_FIRST := "%d번째 새벽까지 지키면 이긴다 · "
+const GOAL_LEFT := "새벽이 왔다! 승리까지 %d번 · "
+const OPENED := "새로 열렸다: %s"
+const LONG_NAME := "긴 밤"
+const LONG_KEYS := "L 긴 밤 · %d번째 새벽까지: %s"
+const LONG_TOUCH := "긴 밤 · %d번째 새벽까지: %s"
+const LONG_ON := "켜짐"
+const LONG_OFF := "꺼짐"
+const LOCKED := "%d번째 밤의 새벽을 맞으면 열린다"
+const LOCKED_SHADE := Color(0.22, 0.2, 0.3) # a locked character's picture
+const WINS := "×%d"
+const BOARD_WON := " · 승리" # after a record that reached its goal
+const BOARD_LONG := " · 긴 밤" # after one played as the long night that did not (its goal was further)
+const BOARD_WINS := "승리   %s"
+const BUTTON := Vector2(64.0, 18.0) # the least an end box's button measures: a thumb finds it
+const BUTTON_FIRST := Color(0.3, 0.22, 0.2, 0.97) # the fill of the first of the two, the one Enter or R takes: lighter than CARD_BACK
+const END_WIDTH := 280.0 # the width an end box's upgrades wrap at: with its edges the box stays right of the HUD's left panel
 const PAUSE_KEYS := "P / Esc 계속하기 · H 설명 보기"
 const PAUSE_TOUCH := "눌러서 계속하기 · ? 설명 보기"
+const SEED := "시드 %d"
+const SEED_GAP := 10.0 # pixels kept between the seed and the title it shares a line with
 const INTRO_NAME := 34.0 # the width kept for a line's name, so what follows lines up
 const INTRO_BLINK := 3.0 # radians per second the button that goes on breathes
 const INTRO_SCRIM := 0.7
 const COACH_ABOVE := 9.0 # pixels above the thing the coaching arrow's tip stays
 const COACH_BOB := 1.5
-const PAUSE_COLUMN := 210.0
-const PAUSE_LINES := 22 # the pause list drops the upgrades' words past this many lines, keeping just the names
+const PAUSE_WIDTH := 456.0 # how wide a line of the pause list is: the box it makes just fits across the view
+const PAUSE_GAP := 4.0 # between a line's icon, name, words and combo_hint, and between one side's lines and the next's
+const PAUSE_EDGE := 4.0 # pixels of the view the pause box leaves free above and below it together
 ## The journey's map (src/journey.gd) and the camp (src/camp.gd): a full-screen panel each.
 const MAP_TITLE := "어디로 갈까"
 const MAP_KEYS := "← → 고르기 · Enter 가기"
@@ -179,8 +235,10 @@ const CAMP_SHARED := "모두"
 const CAMP_BACK := "돌아가기"
 const CAMP_NOTE_TIME := 1.6
 const SHARD_WORD := "불씨 조각"
-const REROLL_KEYS := "다시 뽑기 ×%d  (Q)"
-const REROLL_TOUCH := "다시 뽑기 ×%d"
+const TO_MAP := "◀ 지도"
+const CAMP_LOCKED_TAB := "·잠김"
+const CAMP_LOCKED_ROW := "잠김: %s%s 열린 뒤에 살 수 있다"
+const CAMP_LOCKED_NOTE := "아직 열리지 않은 캐릭터"
 
 static var _fonts := {} # size -> its pixel font, loaded the first time it is asked for
 
@@ -193,8 +251,12 @@ var intro := false # set by main.gd: the first screen is up
 var choosing := false # set by main.gd: the choosing screen is up
 var chooser = Chooser.new() # what the choosing screen's input does; main.gd feeds it
 var picker = Picker.new() # what the keys do to the offer's cards (focus, take); main.gd feeds it
+var winning := false # set by main.gd: the win box is up (the world waits under it)
+var winbox = Winbox.new() # what the win box's keys do; main.gd feeds it
 var choose_title: Label
 var choose_hint: Label
+var choose_long: PanelContainer # the long night's button, drawn where it answers (Chooser.LONG)
+var choose_long_label: Label
 var choose_cards: Array = [] # per character, in Chooser.ids() order: { card, style, key_style, focus }
 var choose_age := 0.0 # real seconds since the choosing screen opened
 var guide = Guide.new() # what the first screen's input does; main.gd feeds it
@@ -215,6 +277,8 @@ var pause_keys: Label
 var touch := false # set by main.gd: the touch controls are showing, so the words say tap instead of keys
 var meta # set by main.gd: src/meta.gd, the shards and the journey's progress
 var mapping := false # set by main.gd: the journey's map is up
+var maps_back := false # set by main.gd: the choosing screen shows its way back to the map (Journey.TO_MAP)
+var to_map: PanelContainer
 var camping := false # set by main.gd: the camp is up
 var journey = Journey.new() # what the map's input does; main.gd feeds it
 var camp = Camp.new() # what the camp's input does; main.gd feeds it
@@ -245,8 +309,6 @@ var camp_rows: Array = [] # per row of the tab in front: { frame, style, icon, n
 var camp_tabs: Array = [] # per tab (Camp.tabs()): its button
 var camp_leave: PanelContainer
 var camp_leave_style: StyleBoxFlat
-var reroll_box: PanelContainer
-var reroll_label: Label
 var shards_line: Label
 
 var hint_box: PanelContainer
@@ -265,23 +327,39 @@ var gain_label: Label
 var clock_word: Label
 var clock: Label
 var fuel_time: Label
-var boss_name: Label # a boss on its way, over the bars
+var coming_label: Label
+var omen_label: Label
 var boss_names: Array = [] # the name of each boss on the field, left of its bar (Painter.boss_bar)
 
 var box: PanelContainer
 var heading: Label
 var subheading: Label
-var row: Control # the cards, placed by hand so they can move
-var offers: Array = [] # per slot: { card, style, key, tag, icon, name, text, focus }
+var omen_row: HBoxContainer
+var omen_name: Label
+var omen_text: Label
+var row: Control # the cards, placed by hand so they can move; under them the line of keys and the reroll button
+var offers: Array = [] # per slot: { card, style, key, tag, icon, name, text, hint, focus, edge (its edge's colour at rest) }
 var press: Label
+var reroll: PanelContainer # drawn where it answers: Picker.reroll_rect(), in row
+var reroll_label: Label
+var cards_bottom := 0.0 # the cards' bottom edge in row, which the reroll button is placed from
 var foot: Label
 var held_head: Label
 var held_flow: HFlowContainer
 var board: Label
-var again: Label
+var opened_line: Label # what this run opened (records.fresh)
+var end_buttons: HBoxContainer # the two buttons under an ending or a win, each a label in its box
+var first_words: Label # "다시 하기" under an ending, "계속 지키기" under a win
+var first_box: PanelContainer
+var second_words: Label # "같은 시드로 다시" under an ending, "새 판" under a win
+var second_box: PanelContainer
+var end_seed: Label
 
 var pause_box: PanelContainer
-var pause_columns: HBoxContainer
+var pause_title: Label
+var pause_heads: HBoxContainer # a head per side: its name and its slots
+var pause_list: VBoxContainer # a line per upgrade held (_pause_item)
+var pause_seed: Label
 
 var told_box: PanelContainer
 var told_icon: TextureRect
@@ -293,7 +371,6 @@ var flier: TextureRect
 
 var offer_key := ""
 var last_offer: Array = []
-var last_picks := 0
 var deal := 0.0 # seconds since this offer was dealt
 var taken := -1 # the slot just taken while its card plays out, -1 otherwise
 var take_age := 0.0
@@ -324,6 +401,7 @@ func setup(the_painter, the_records, overlay: Node2D, slot: int, w) -> void:
 	hint_box.visible = false
 	add_child(overlay)
 	night_label = _label(self, SMALL, MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
+	omen_label = _label(self, SMALL, WARM, HORIZONTAL_ALIGNMENT_RIGHT)
 	score_word = _label(self, SMALL, MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
 	score_word.text = "점수"
 	score_label = _label(self, BIG, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -332,8 +410,8 @@ func setup(the_painter, the_records, overlay: Node2D, slot: int, w) -> void:
 	clock_word.text = "새벽까지"
 	clock = _label(self, BIG, CREAM)
 	fuel_time = _label(self, SMALL, CREAM)
-	boss_name = _label(self, SMALL, RED, HORIZONTAL_ALIGNMENT_CENTER)
-	boss_name.size = Vector2(Painter.BOSS_BAR.size.x, 12.0)
+	coming_label = _label(self, SMALL, RED, HORIZONTAL_ALIGNMENT_CENTER)
+	coming_label.size = Vector2(Painter.BOSS_BAR.size.x, 12.0)
 	for i in Config.BOSS.counts.map(func(r): return r.count).max():
 		var l := _label(self, SMALL, RED, HORIZONTAL_ALIGNMENT_RIGHT)
 		var bar: Rect2 = Painter.boss_bar(i)
@@ -347,35 +425,44 @@ func setup(the_painter, the_records, overlay: Node2D, slot: int, w) -> void:
 	box.add_child(lines)
 	heading = _label(lines, BIG, WARM, HORIZONTAL_ALIGNMENT_CENTER)
 	subheading = _label(lines, SMALL, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+	omen_row = HBoxContainer.new()
+	omen_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	omen_row.add_theme_constant_override("separation", 5)
+	lines.add_child(omen_row)
+	_label(omen_row, SMALL, MUTED).text = OMEN_WORD
+	omen_name = _label(omen_row, SMALL, GOLD)
+	omen_text = _label(omen_row, SMALL, CREAM)
 	row = Control.new()
 	lines.add_child(row)
 	for i in Config.NIGHT.offer_size:
 		offers.append(_card(i))
-	press = _label(lines, SMALL, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
-	foot = _label(lines, BIG, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+	press = _label(row, SMALL, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+	reroll = _panel(row, CARD_BACK, 1.0)
+	reroll_label = _label(reroll, SMALL, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	reroll_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	(reroll.get_theme_stylebox("panel") as StyleBoxFlat).border_color = CARD_EDGE
+	foot =_label(lines, BIG, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
 	held_head = _label(lines, SMALL, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 	held_head.text = "고른 힘"
 	held_flow = HFlowContainer.new()
 	held_flow.alignment = FlowContainer.ALIGNMENT_CENTER
 	held_flow.add_theme_constant_override("h_separation", 8)
 	held_flow.add_theme_constant_override("v_separation", 1)
-	held_flow.custom_minimum_size = Vector2(300.0, 0.0)
+	held_flow.custom_minimum_size = Vector2(END_WIDTH, 0.0)
 	lines.add_child(held_flow)
+	opened_line = _label(lines, SMALL, FRESH, HORIZONTAL_ALIGNMENT_CENTER)
 	shards_line = _label(lines, SMALL, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	board = _label(lines, SMALL, CARD_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-	again = _label(lines, SMALL, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	end_buttons = HBoxContainer.new()
+	end_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	end_buttons.add_theme_constant_override("separation", 12)
+	lines.add_child(end_buttons)
+	first_box = _end_button(true)
+	first_words = first_box.get_child(0)
+	second_box = _end_button(false)
+	second_words = second_box.get_child(0)
+	end_seed = _seed_label(box)
 	box.visible = false
-	reroll_box = _panel(self, CARD_BACK, 3.0)
-	var reroll_back: StyleBoxFlat = reroll_box.get_theme_stylebox("panel")
-	reroll_back.border_color = CARD_EDGE
-	var reroll_row := HBoxContainer.new()
-	reroll_row.add_theme_constant_override("separation", 3)
-	reroll_box.add_child(reroll_row)
-	var reroll_icon := _icon(reroll_row)
-	reroll_icon.texture = Sprites.alone("icon_reroll")
-	reroll_icon.custom_minimum_size = reroll_icon.texture.get_size()
-	reroll_label = _label(reroll_row, SMALL, GOLD)
-	reroll_box.visible = false
 
 	told_box = _panel(self)
 	var told_row := HBoxContainer.new()
@@ -393,12 +480,17 @@ func setup(the_painter, the_records, overlay: Node2D, slot: int, w) -> void:
 	var pause_lines := VBoxContainer.new()
 	pause_lines.add_theme_constant_override("separation", 3)
 	pause_box.add_child(pause_lines)
-	var pause_title := _label(pause_lines, HUGE, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+	pause_title = _label(pause_lines, HUGE, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
 	pause_title.text = "일시정지"
 	pause_keys = _label(pause_lines, SMALL, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	pause_columns = HBoxContainer.new()
-	pause_columns.add_theme_constant_override("separation", 10)
-	pause_lines.add_child(pause_columns)
+	pause_heads = HBoxContainer.new()
+	pause_heads.add_theme_constant_override("separation", 16)
+	pause_lines.add_child(pause_heads)
+	pause_list = VBoxContainer.new()
+	pause_list.custom_minimum_size = Vector2(PAUSE_WIDTH, 0.0)
+	pause_list.add_theme_constant_override("separation", 1)
+	pause_lines.add_child(pause_list)
+	pause_seed = _seed_label(pause_box)
 	pause_box.visible = false
 
 	guide_box = _panel(self, PAUSE_PANEL, 8.0)
@@ -441,41 +533,54 @@ func setup(the_painter, the_records, overlay: Node2D, slot: int, w) -> void:
 	choose_title.position = Vector2(0.0, Chooser.TOP - 22.0)
 	choose_hint = _label(self, SMALL, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	choose_hint.size = Vector2(Painter.VIEW.x, 12.0)
-	choose_hint.position = Vector2(0.0, Chooser.TOP + Chooser.CARD.y + 6.0)
+	choose_hint.position = Vector2(0.0, Chooser.TOP + Chooser.CARD.y + 4.0)
 	for i in Chooser.ids().size():
 		choose_cards.append(_char_card(i, Chooser.ids()[i]))
 	move_child(choose_hint, -1) # over the lifted card, never under it
+	choose_long = _panel(self, CARD_BACK, 1.0)
+	choose_long.position = Chooser.LONG.position
+	choose_long.custom_minimum_size = Chooser.LONG.size
+	choose_long_label = _label(choose_long, SMALL, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	choose_long_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	choose_long.visible = false
 	choose_title.visible = false
 	choose_hint.visible = false
 
 	_map_build()
 	_camp_build()
+	to_map = _guide_button()
+	var to_map_label: Label = to_map.get_child(0)
+	to_map_label.add_theme_font_override("font", font(SMALL))
+	to_map_label.add_theme_font_size_override("font_size", SMALL)
+	to_map_label.text = TO_MAP
+	to_map.position = Journey.TO_MAP.position
+	to_map.size = Journey.TO_MAP.size
 
 	flier = TextureRect.new()
 	flier.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	flier.stretch_mode = TextureRect.STRETCH_SCALE
 	flier.visible = false
 	add_child(flier)
-	last_picks = w.picks.size()
 	shown_score = w.score
 
 
-## Call once after each world.step(): notices a pick, counts the hint down, notices new things.
+## Call once after each world.step(): notices a card taken, counts the hint down, notices new things.
 func after_step(w) -> void:
-	if w.picks.size() < last_picks or w.score < shown_score: # a new run
-		last_picks = w.picks.size()
+	if w.score < shown_score: # a new run
 		shown_score = w.score
 		gain_age = -1.0
-	if w.picks.size() > last_picks:
-		var id: String = w.picks[-1]
-		var slot := last_offer.find(id)
-		if slot >= 0:
-			taken = slot
-			take_age = 0.0
-			fly_id = id
-			var icon: TextureRect = offers[slot].icon
+	for ev in w.events:
+		if ev.kind != "took":
+			continue
+		taken = last_offer.find(ev.id)
+		take_age = 0.0
+		if Config.FILLERS.has(ev.id):
+			told_age = 0.0
+			_fill_told(w, ev.id)
+		elif taken >= 0:
+			fly_id = ev.id
+			var icon: TextureRect = offers[taken].icon
 			fly_from = icon.get_global_rect().get_center()
-		last_picks = w.picks.size()
 	if w.score > shown_score:
 		gain = (gain if gain_age >= 0.0 and gain_age < GAIN_TIME * 0.6 else 0) + w.score - shown_score
 		gain_age = 0.0
@@ -495,7 +600,13 @@ func set_paused(on: bool, w) -> void:
 func frame(w, delta: float) -> void:
 	clock_time += delta
 	press.text = PICK_TOUCH if touch else PICK_KEYS
-	again.text = AGAIN_TOUCH if touch else AGAIN_KEYS
+	if winning:
+		first_words.text = GO_ON_TOUCH if touch else GO_ON_KEYS
+		second_words.text = NEW_TOUCH if touch else NEW_KEYS
+	else:
+		first_words.text = AGAIN_TOUCH if touch else AGAIN_KEYS
+		second_words.text = RETRY_TOUCH if touch else RETRY_KEYS
+	winbox.frame(delta)
 	pause_keys.text = PAUSE_TOUCH if touch else PAUSE_KEYS
 	_top(w, delta)
 	var covered: bool = intro or choosing or mapping or camping
@@ -507,7 +618,6 @@ func frame(w, delta: float) -> void:
 		box.visible = false
 	else:
 		_offer(w, delta)
-	_reroll_frame(w)
 	_guide_frame(delta)
 	_choose_frame(delta)
 	_map_frame(w, delta)
@@ -520,14 +630,15 @@ func frame(w, delta: float) -> void:
 	if paused:
 		pause_box.reset_size()
 		pause_box.position = ((Painter.VIEW - pause_box.size) / 2.0).round()
-	var ended: bool = ENDINGS.has(w.phase)
-	var target := INTRO_SCRIM if covered else 0.55 if paused else (0.5 if ended else (0.45 if w.phase == "pick" else 0.0))
+	var end_up: bool = ENDINGS.has(w.phase) or winning
+	var target := INTRO_SCRIM if intro or choosing or mapping or camping else 0.55 if paused else (0.5 if end_up else (0.45 if w.phase == "pick" else 0.0))
 	if taken >= 0:
 		target = 0.45 * (1.0 - take_age / TAKE_TIME)
 	painter.scrim = move_toward(painter.scrim, target, delta * 3.0)
 
 
-## The night, the score (popping as it rises), the clock until dawn, how long the torch lasts, the boss's name.
+## The night, the score (popping as it rises), the clock until dawn, how long the torch lasts, each boss's name, and
+## the line for what is on its way.
 func _top(w, delta: float) -> void:
 	var night: bool = w.phase == "night"
 	night_label.text = ("%s%s · 밤 %d/%d" % [w.R.name, " 숙련%d" % w.mastery if w.mastery > 0 else "", w.night, w.R.nights]) if w.region != "" else "%d번째 밤" % w.night
@@ -546,7 +657,14 @@ func _top(w, delta: float) -> void:
 	var night_w := _width(night_label)
 	night_label.size = Vector2(night_w + 2.0, 12.0)
 	night_label.position = Vector2(right - night_label.size.x, 13.0)
-	painter.score_panel = Vector2(maxf(score_w + 4.0 + word_w, night_w), 25.0)
+	omen_label.visible = w.omen != ""
+	var omen_w := 0.0
+	if omen_label.visible:
+		omen_label.text = Config.OMENS[w.omen].name
+		omen_w = _width(omen_label) + OMEN_GAP
+		omen_label.size = Vector2(omen_w - OMEN_GAP + 2.0, 12.0)
+		omen_label.position = Vector2(night_label.position.x - OMEN_GAP - omen_label.size.x + 2.0, 13.0)
+	painter.score_panel = Vector2(maxf(score_w + 4.0 + word_w, night_w + omen_w), 25.0)
 	gain_label.visible = gain_age >= 0.0 and gain_age < GAIN_TIME
 	if gain_label.visible:
 		gain_age += delta
@@ -596,19 +714,25 @@ func _top(w, delta: float) -> void:
 		if boss_names[i].visible:
 			boss_names[i].text = here[i].T.name
 	var coming: Array = w.bosses_coming()
-	boss_name.visible = night and not coming.is_empty()
-	if boss_name.visible: # the painter points at the edge it comes from
-		var who: String = Config.ENEMY_TYPES[coming[0].kind].name
-		boss_name.text = "%s%s 다가온다!" % [who, Looks.particle(who, "가")]
-		boss_name.position = Vector2(Painter.BOSS_BAR.position.x, Painter.boss_bar(here.size()).position.y - 5.0)
+	var packs: Array = w.surges_coming()
+	coming_label.visible = night and not (coming.is_empty() and packs.is_empty())
+	if coming_label.visible:
+		coming_label.text = coming_line(Config.ENEMY_TYPES[coming[0].kind].name, BOSS_COMING) if not coming.is_empty() else coming_line(PACK % Looks.kind_name(packs[0].kind), PACK_COMING)
+		coming_label.position = Vector2(Painter.BOSS_BAR.position.x, Painter.boss_bar(here.size()).position.y - 5.0)
 
 
-## The box in the middle: the offer while you pick (and the taken card playing out just after), or how it ended.
+## The line for what is on its way: who, the particle that who takes, and what it does (BOSS_COMING, PACK_COMING).
+static func coming_line(who: String, does: String) -> String:
+	return "%s%s %s" % [who, Looks.particle(who, "가"), does]
+
+
+## The box in the middle: the offer while you pick (and the taken card playing out just after), how it ended, or,
+## while the win box is up (winning), what the run that just won has kept.
 func _offer(w, delta: float) -> void:
-	var picking: bool = w.phase == "pick"
-	var ended: bool = ENDINGS.has(w.phase)
+	var picking: bool = w.phase == "pick" and not winning # the offer of the night after the win waits under its box
+	var end_up: bool = ENDINGS.has(w.phase) or winning
 	if picking:
-		var key := ",".join(w.offer) + "/%d/%d/%s" % [w.picks.size(), w.night, w.character]
+		var key := ",".join(w.offer) + "/%d/%d/%s/%d" % [w.picks.size(), w.night, w.character, w.rerolls]
 		if key != offer_key:
 			offer_key = key
 			deal = 0.0
@@ -625,34 +749,45 @@ func _offer(w, delta: float) -> void:
 		if take_age >= TAKE_TIME:
 			taken = -1
 	var cards_on := picking or taken >= 0
-	box.visible = cards_on or ended
+	box.visible = cards_on or end_up
 	if not box.visible:
 		return
 	heading.visible = true
-	row.visible = cards_on and not ended
-	press.visible = row.visible
-	for n in [foot, held_head, held_flow, board, again, shards_line]:
-		n.visible = ended
-	if ended:
+	row.visible = cards_on and not end_up
+	reroll.visible = picking
+	if picking:
+		reroll_label.text = (REROLL_TOUCH if touch else REROLL_KEYS) % w.rerolls
+		reroll_label.add_theme_color_override("font_color", GOLD if w.can_reroll() else MUTED)
+		reroll.modulate.a = 1.0 if w.can_reroll() else REROLL_OFF
+	for n in [foot, held_head, held_flow, opened_line, board, end_buttons, end_seed]:
+		n.visible = end_up
+	shards_line.visible = end_up and not winning
+	subheading.visible = not end_up
+	if end_up:
 		_fill_end(w)
 	elif picking:
 		heading.add_theme_font_size_override("font_size", BIG)
 		heading.add_theme_color_override("font_color", WARM)
-		if w.time == 0.0: # the offer at dusk, between two nights
+		subheading.add_theme_color_override("font_color", MUTED)
+		if w.time == 0.0: # the offer at dusk, between two nights: until the run is won, it says how far the goal is
 			heading.text = "%d번째 밤이 온다" % w.night
-			subheading.text = ("새벽이 왔다! " if w.night > 1 else "") + "횃불이 힘을 하나 내어 준다"
+			subheading.text = dusk_words(w) + "횃불이 힘을 하나 내어 준다"
 		else:
 			heading.text = "한밤중"
 			subheading.text = "횃불이 힘을 하나 더 내어 준다"
-	subheading.visible = not ended
+	omen_row.visible = cards_on and not end_up and w.omen != ""
+	if omen_row.visible:
+		omen_name.text = Config.OMENS[w.omen].name
+		omen_text.text = Config.OMENS[w.omen].text
 	var fade := 1.0
 	if taken >= 0:
 		fade = 1.0 - smoothstep(0.3, 1.0, take_age / TAKE_TIME)
-	elif not ended:
+	elif not end_up:
 		fade = clampf(deal / FADE, 0.0, 1.0)
 	box.self_modulate.a = fade
-	for n in [heading, subheading, press]:
+	for n in [heading, subheading, omen_row, press]:
 		n.modulate.a = fade
+	reroll.modulate.a *= fade
 	if row.visible:
 		_cards(w, delta)
 	box.reset_size()
@@ -661,6 +796,35 @@ func _offer(w, delta: float) -> void:
 		top = maxf(top, Painter.hud_bottom(w) + 3.0)
 	top = minf(top, Painter.VIEW.y - box.size.y - 2.0)
 	box.position = Vector2(roundf((Painter.VIEW.x - box.size.x) / 2.0), top)
+
+
+## What a dusk's offer says first: on the first night the goal, on a later one that dawn came and how many more
+## dawns win the run; once the run is won (or its start was past the goal), only that dawn came.
+static func dusk_words(w) -> String:
+	if w.won or w.night > w.goal:
+		return "새벽이 왔다! "
+	return GOAL_FIRST % w.goal if w.night == 1 else GOAL_LEFT % (w.goal - w.night + 1)
+
+
+## The buttons of the box in the middle, for a tap or a click (src/touch.gd): action -> where it is drawn. Under a
+## win "go_on" and "restart"; under an ending "restart" and the same seed again, "retry".
+func targets(w) -> Dictionary:
+	if winning:
+		return { "go_on": first_box.get_global_rect(), "restart": second_box.get_global_rect() }
+	if ENDINGS.has(w.phase):
+		return { "restart": first_box.get_global_rect(), "retry": second_box.get_global_rect() }
+	return {}
+
+
+## One of the two buttons under an ending or a win: a small edged box with its words, in end_buttons. Both are
+## steady, so that neither reads as switched off; the first is told apart by a gold edge and a lighter fill.
+func _end_button(first: bool) -> PanelContainer:
+	var b := _panel(end_buttons, BUTTON_FIRST if first else CARD_BACK, 3.0)
+	(b.get_theme_stylebox("panel") as StyleBoxFlat).border_color = GOLD if first else CARD_EDGE
+	b.custom_minimum_size = BUTTON
+	var l := _label(b, SMALL, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return b
 
 
 ## Each card's place and look this frame: dealt in, bobbing, lifted when focused, or taken.
@@ -702,11 +866,11 @@ func _cards(w, delta: float) -> void:
 		card.scale = size
 		card.modulate = tint
 		var style: StyleBoxFlat = o.style
-		style.border_color = CARD_EDGE.lerp(GOLD, f)
+		style.border_color = o.edge.lerp(GOLD, f)
 		style.set_border_width_all(2 if f > 0.5 else 1)
 		style.shadow_color = Color(GOLD, 0.45 * f)
 		style.shadow_size = int(round(5.0 * f))
-		o.key_style.bg_color = CARD_EDGE.lerp(GOLD, f)
+		o.key_style.bg_color = o.edge.lerp(GOLD, f)
 
 
 ## The card slot under the mouse (or under at, a point on the screen, such as where a click or a tap landed), or -1.
@@ -726,9 +890,6 @@ func _input(event: InputEvent) -> void:
 	var moved := event as InputEventMouseMotion
 	if paused or intro or choosing or mapping or camping or offer_key == "":
 		return
-	if b != null and b.pressed and b.button_index == MOUSE_BUTTON_LEFT and reroll_box.visible and Rect2(reroll_box.position, reroll_box.size).grow(3.0).has_point(b.position):
-		reroll_pressed.emit()
-		return
 	var shown := []
 	for i in offers.size():
 		if offers[i].card.visible:
@@ -741,6 +902,8 @@ func _input(event: InputEvent) -> void:
 	var i := _hovered(shown, b.position) # a tap moves no mouse, so where it landed is the event's own place
 	if i >= 0:
 		chosen.emit(i)
+	elif bot_slot == 0 and reroll.is_visible_in_tree() and picker.reroll_at(row.get_global_transform_with_canvas().affine_inverse() * b.position, row.custom_minimum_size.x, cards_bottom):
+		rerolled.emit()
 
 
 ## Puts this offer's words on its cards, makes them all as tall as the tallest, and lays them out.
@@ -755,18 +918,30 @@ func _fill_cards(w) -> void:
 			continue
 		shown += 1
 		var id: String = w.offer[i]
-		var next: int = w.level(id) + 1
-		var u: Dictionary = World.upgrade(id, next, w.character)
+		var filler: bool = Config.FILLERS.has(id)
+		var next: int = 1 if filler else w.level(id) + 1
+		var u: Dictionary = Config.FILLERS[id] if filler else World.upgrade(id, next, w.character)
 		var icon: Texture2D = painter.icon(id, true, w.character)
 		o.icon.texture = icon
 		o.icon.custom_minimum_size = icon.get_size() * CARD_ICON
 		o.name.text = u.name + (LEVEL % next if next > 1 else "")
-		var most := World.max_level(id)
-		o.tag.text = "새 힘" if next == 1 else ("%d단계 · 마지막" % next if next >= most else "%d단계 · 최대 %d" % [next, most])
-		o.tag.add_theme_color_override("font_color", FRESH if next == 1 else GOLD)
-		o.side.text = Looks.side_name(Looks.side(id), w.character)
-		o.side.add_theme_color_override("font_color", SIDE_COLOUR[Looks.side(id)])
-		o.text.text = _wrap(o.text, u.text, CARD.x - 8.0)
+		var rare: bool = u.get("rare", false)
+		var combo: bool = u.has("needs")
+		o.edge = COMBO if combo else RARE if rare else CARD_EDGE
+		if filler:
+			o.tag.text = TAG_FILLER
+			o.tag.add_theme_color_override("font_color", MUTED)
+			o.side.text = FILLER_SIDE
+			o.side.add_theme_color_override("font_color", MUTED)
+		else:
+			var most := World.max_level(id)
+			o.tag.text = (TAG_COMBO if combo else TAG_RARE if rare else TAG_OWN if u.has("only") else "") + ("새 힘" if next == 1 else ("%d단계 · 마지막" % next if next >= most else "%d단계 · 최대 %d" % [next, most]))
+			o.tag.add_theme_color_override("font_color", COMBO if combo else RARE if rare else FRESH if next == 1 else GOLD)
+			o.side.text = Looks.side_name(Looks.side(id), w.character) + ("" if World.takes_slot(id) else FREE_SLOT)
+			o.side.add_theme_color_override("font_color", SIDE_COLOUR[Looks.side(id)])
+		o.text.text = _wrap(o.text, u.text, CARD_TEXT_WIDTH)
+		o.hint.text = "" if filler else _wrap(o.hint, combo_hint(w, id), CARD_TEXT_WIDTH)
+		o.hint.visible = o.hint.text != ""
 		o.card.custom_minimum_size = CARD
 		o.card.size = Vector2.ZERO
 	var tall := 0.0
@@ -775,7 +950,13 @@ func _fill_cards(w) -> void:
 			tall = maxf(tall, o.card.get_combined_minimum_size().y)
 	var width := shown * CARD.x + (shown - 1) * CARD_GAP
 	var full := offers.size() * CARD.x + (offers.size() - 1) * CARD_GAP
-	row.custom_minimum_size = Vector2(full, tall + FOCUS_LIFT + 2.0)
+	cards_bottom = FOCUS_LIFT + 1.0 + tall
+	var button := Picker.reroll_rect(full, cards_bottom)
+	row.custom_minimum_size = Vector2(full, button.end.y + 1.0)
+	press.position = Vector2(0.0, cards_bottom + 1.0)
+	press.size = Vector2(full, button.position.y - cards_bottom - 2.0)
+	reroll.position = button.position
+	reroll.size = button.size
 	for i in shown:
 		var o: Dictionary = offers[i]
 		o.card.custom_minimum_size = Vector2(CARD.x, tall)
@@ -799,7 +980,9 @@ func _card(i: int) -> Dictionary:
 	var stack := VBoxContainer.new()
 	stack.add_theme_constant_override("separation", 1)
 	card.add_child(stack)
-	var badge_row := CenterContainer.new()
+	var badge_row := HBoxContainer.new()
+	badge_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	badge_row.add_theme_constant_override("separation", 4)
 	stack.add_child(badge_row)
 	var key := _label(badge_row, SMALL, INK, HORIZONTAL_ALIGNMENT_CENTER)
 	key.remove_theme_constant_override("outline_size")
@@ -810,7 +993,7 @@ func _card(i: int) -> Dictionary:
 	key_style.content_margin_left = 4.0
 	key_style.content_margin_right = 4.0
 	key.add_theme_stylebox_override("normal", key_style)
-	var tag := _label(stack, SMALL, FRESH, HORIZONTAL_ALIGNMENT_CENTER)
+	var tag := _label(badge_row, SMALL, FRESH, HORIZONTAL_ALIGNMENT_CENTER)
 	var icon := TextureRect.new()
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -819,19 +1002,46 @@ func _card(i: int) -> Dictionary:
 	var side := _label(stack, SMALL, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 	var text := _label(stack, SMALL, CARD_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	text.remove_theme_constant_override("outline_size")
+	var hint := _label(stack, SMALL, COMBO, HORIZONTAL_ALIGNMENT_CENTER)
 	return { "card": card, "style": style, "key": key, "key_style": key_style, "tag": tag, "icon": icon, "name": name,
-		"side": side, "text": text, "focus": 0.0, "base": Vector2.ZERO }
+		"side": side, "text": text, "hint": hint, "focus": 0.0, "base": Vector2.ZERO, "edge": CARD_EDGE }
 
 
-## The end: how it ended, the night and score and where it landed, the upgrades held by name, the best runs.
+## What an upgrade combines with and into what, for its card and its line on the pause screen: COMBO_HINT for each
+## combined upgrade (a row of Config.UPGRADES with needs) that names it and that this keeper can still come to hold
+## (World.can_combine). "" for an upgrade that is no ingredient, or whose combination can no longer happen.
+static func combo_hint(w, id: String) -> String:
+	var lines := []
+	for made in Config.UPGRADES:
+		var needs: Array = Config.UPGRADES[made].get("needs", [])
+		if needs.has(id) and w.can_combine(made):
+			var other: String = needs.filter(func(part): return part != id)[0]
+			lines.append(COMBO_HINT % [World.upgrade_row(other, w.character).name, World.upgrade_row(made, w.character).name])
+	return "\n".join(lines)
+
+
+## The box under an ending or a win: the title, the keeper and score (and place, under an ending), what this run
+## opened, the upgrades held by name, the best runs (not under a win), and in the corner the run's seed.
 func _fill_end(w) -> void:
-	heading.text = ENDINGS[w.phase]
 	heading.add_theme_font_size_override("font_size", HUGE)
-	heading.add_theme_color_override("font_color", GOLD if w.phase == "clear" else RED if w.phase == "dead" else Color("#ff9a3c"))
-	var where: String = (w.R.name + (" 숙련%d" % w.mastery if w.mastery > 0 else "") + " · ") if w.region != "" else ""
-	foot.text = where + "%s · %d번째 밤 · 점수 %d" % [Config.CHARACTERS[w.character].name, w.night, w.score] + (" · 새 기록!" if records.place == 1 else (" · %d위" % records.place if records.place > 1 else ""))
-	shards_line.text = shards_text(w.shards())
-	foot.add_theme_color_override("font_color", GOLD if records.place == 1 else CREAM)
+	if winning: # the win box: what the run has kept so far, and the two ways on
+		heading.text = WIN_TITLE
+		heading.add_theme_color_override("font_color", GOLD)
+		foot.text = WIN_LINE % [Config.CHARACTERS[w.character].name, w.goal, w.score]
+		foot.add_theme_color_override("font_color", CREAM)
+	else:
+		heading.text = ENDINGS[w.phase]
+		heading.add_theme_color_override("font_color", GOLD if w.phase == "clear" else RED if w.phase == "dead" else Color("#ff9a3c"))
+		var where: String = (w.R.name + (" 숙련%d" % w.mastery if w.mastery > 0 else "") + " · ") if w.region != "" else ""
+		foot.text = where + "%s · %d번째 밤 · 점수 %d" % [Config.CHARACTERS[w.character].name, w.night, w.score] + (" · 새 기록!" if records.place == 1 else (" · %d위" % records.place if records.place > 1 else ""))
+		foot.add_theme_color_override("font_color", GOLD if records.place == 1 else CREAM)
+		shards_line.text = shards_text(w.shards())
+	subheading.visible = w.won and not winning
+	subheading.text = WON_RUN % w.goal
+	subheading.add_theme_color_override("font_color", GOLD)
+	var opened: Array = records.fresh.map(func(id): return LONG_NAME if id == Records.LONG else Config.CHARACTERS[id].name)
+	opened_line.visible = not opened.is_empty()
+	opened_line.text = OPENED % ", ".join(opened)
 	var ids := Painter.held(w)
 	held_head.visible = not ids.is_empty()
 	held_flow.visible = not ids.is_empty()
@@ -843,10 +1053,10 @@ func _fill_end(w) -> void:
 		for side in Looks.SIDES:
 			for id in ids:
 				if Looks.side(id) == side:
-					held_flow.add_child(_held_item(w, id, false))
-	board.text = _board()
+					held_flow.add_child(_held_item(w, id))
+	board.text = _board() if not winning else ""
 	board.visible = board.text != ""
-	again.modulate.a = 0.65 + 0.35 * cos(clock_time * 4.0)
+	_write_seed(end_seed, heading, w)
 
 
 ## The shards a run earned, with where they came from: "불씨 조각 +65 (밤 25 · 점수 30 · 보스 10)", the clear's last.
@@ -861,8 +1071,24 @@ static func shards_text(award: Dictionary) -> String:
 	return "%s +%d  (%s)" % [SHARD_WORD, award.total, " · ".join(parts)]
 
 
-## An upgrade held, as a small row: its icon, its name and level in its side's colour, and (wide) what it does.
-func _held_item(w, id: String, words: bool) -> Control:
+## A label for the run's seed: small and quiet, lying over a box's lines in its top right corner, beside the title in
+## the middle of the box's first line. It takes no line of its own, so the box is no taller for it.
+func _seed_label(over: PanelContainer) -> Label:
+	var l := _label(over, SMALL, MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
+	l.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	return l
+
+
+## Writes the run's seed in its label (_seed_label), which shares a line with title. The label asks for the width of
+## the title with the seed at both its ends, so the box is always wide enough that the two do not meet.
+func _write_seed(label: Label, title: Label, w) -> void:
+	label.text = SEED % w.seed_value
+	label.custom_minimum_size.x = _width(title) + 2.0 * (_width(label) + SEED_GAP)
+
+
+## An upgrade held, as a small row: its icon, then its name and level in its side's colour (and, when last, that a
+## level is the last).
+func _held_item(w, id: String, last := false) -> HBoxContainer:
 	var level: int = w.level(id)
 	var u: Dictionary = World.upgrade(id, level, w.character)
 	var item := HBoxContainer.new()
@@ -870,57 +1096,81 @@ func _held_item(w, id: String, words: bool) -> Control:
 	var icon := _icon(item)
 	icon.texture = painter.icon(id, true, w.character)
 	icon.custom_minimum_size = icon.texture.get_size()
-	var lines := VBoxContainer.new()
-	lines.add_theme_constant_override("separation", 0)
-	item.add_child(lines)
-	var name := _label(lines, SMALL, SIDE_COLOUR[Looks.side(id)])
-	name.text = u.name + (LEVEL % level if level > 1 else "") + (" (최대)" if words and level >= World.max_level(id) and World.max_level(id) > 1 else "")
+	var name := _label(item, SMALL, SIDE_COLOUR[Looks.side(id)])
+	name.text = u.name + (LEVEL % level if level > 1 else "") + (" (최대)" if last and level >= World.max_level(id) and level > 1 else "") + (COMBO_HELD if u.has("needs") else "")
 	if id == "vampire": # the kills it wants grow every night: say how far along tonight's count is
 		name.text += "  %d/%d" % [w.blade_kills, w.vamp_need()]
-	if words:
-		var text := _label(lines, SMALL, MUTED)
-		text.remove_theme_constant_override("outline_size")
-		text.text = _wrap(text, u.text, PAUSE_COLUMN - 14.0)
 	return item
 
 
-## The pause screen: the upgrades held, one column per side, with what each does (just the names when there are many).
+## The pause screen: a head per side, then the upgrades held, the torch's first, each on a line of its own with what
+## it does. A held ingredient's line also says what it combines into (combo_hint) while the box stays inside the view
+## with those; when it would not, no line says it, and every line still says what its upgrade does. In the corner
+## the run's seed.
 func _fill_pause(w) -> void:
-	for c in pause_columns.get_children():
-		pause_columns.remove_child(c)
+	_write_seed(pause_seed, pause_title, w)
+	_pause_rows(w, true)
+	if pause_box.get_combined_minimum_size().y > Painter.VIEW.y - PAUSE_EDGE:
+		_pause_rows(w, false)
+
+
+## The heads (per side: its name, a pip per slot of Config.BUILD.slots, the filled ones in the side's colour, and how
+## many are filled) and the list under them.
+func _pause_rows(w, hints: bool) -> void:
+	for c in pause_heads.get_children() + pause_list.get_children():
+		c.get_parent().remove_child(c)
 		c.queue_free()
 	var ids := Painter.held(w)
-	var lines := 0
-	for id in ids:
-		lines += 1 + int(ceilf(_text_width(World.upgrade(id, w.level(id), w.character).text) / (PAUSE_COLUMN - 14.0)))
-	var per_side := {}
 	for side in Looks.SIDES:
-		per_side[side] = ids.filter(func(id): return Looks.side(id) == side)
-	var words := lines <= PAUSE_LINES * 2 and per_side.values().all(func(a): return a.size() <= 6)
-	_pause_rows(w, per_side, words)
-	if words and pause_box.get_combined_minimum_size().y > Painter.VIEW.y - 4.0: # too tall with the words: names only
-		for c in pause_columns.get_children():
-			pause_columns.remove_child(c)
-			c.queue_free()
-		_pause_rows(w, per_side, false)
+		var head := HBoxContainer.new()
+		head.add_theme_constant_override("separation", 2)
+		pause_heads.add_child(head)
+		_label(head, SMALL, SIDE_COLOUR[side]).text = Looks.side_name(side, w.character) + " "
+		for n in w.slots(side):
+			var pip := ColorRect.new()
+			pip.custom_minimum_size = SLOT_PIP
+			pip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			pip.color = SIDE_COLOUR[side] if n < w.slots_used(side) else CHOOSE_PIP_OFF
+			pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			head.add_child(pip)
+		_label(head, SMALL, MUTED).text = " " + SLOTS % [w.slots_used(side), w.slots(side)]
+		var mine := ids.filter(func(id): return Looks.side(id) == side)
+		if not mine.is_empty() and pause_list.get_child_count() > 0: # a gap between one side's lines and the next's
+			var gap := Control.new()
+			gap.custom_minimum_size = Vector2(0.0, PAUSE_GAP)
+			pause_list.add_child(gap)
+		for id in mine:
+			_pause_item(w, id, hints)
+	if ids.is_empty():
+		_label(pause_list, SMALL, MUTED).text = NONE_HELD
 
 
-func _pause_rows(w, per_side: Dictionary, words: bool) -> void:
-	if per_side.values().all(func(a): return a.is_empty()):
-		var none := _label(pause_columns, SMALL, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
-		none.text = "아직 고른 힘이 없다"
+## One upgrade's line in the pause list: _held_item and what it does, broken where the line ends. Its combo_hint
+## (when hints) follows on the same line where there is room, and has a line of its own under the name where there is
+## not.
+func _pause_item(w, id: String, hints: bool) -> void:
+	var item := _held_item(w, id, true)
+	var name: Label = item.get_child(1)
+	item.add_theme_constant_override("separation", int(PAUSE_GAP))
+	pause_list.add_child(item)
+	item.get_child(0).size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	name.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var text := _label(item, SMALL, MUTED)
+	text.remove_theme_constant_override("outline_size")
+	var room: float = PAUSE_WIDTH - item.get_child(0).custom_minimum_size.x - _width(name) - 2.0 * PAUSE_GAP
+	text.text = _wrap(text, World.upgrade(id, w.level(id), w.character).text, room)
+	var hint: String = combo_hint(w, id) if hints else ""
+	if hint == "":
 		return
-	for side in Looks.SIDES:
-		if per_side[side].is_empty():
-			continue
-		var column := VBoxContainer.new()
-		column.custom_minimum_size = Vector2(PAUSE_COLUMN, 0.0)
-		column.add_theme_constant_override("separation", 3)
-		pause_columns.add_child(column)
-		var head := _label(column, SMALL, SIDE_COLOUR[side])
-		head.text = Looks.side_name(side, w.character)
-		for id in per_side[side]:
-			column.add_child(_held_item(w, id, words))
+	var line := item
+	if text.text.contains("\n") or _width(text) + PAUSE_GAP + _text_width(hint) > room:
+		line = HBoxContainer.new()
+		line.add_theme_constant_override("separation", int(PAUSE_GAP))
+		pause_list.add_child(line)
+		var under_icon := Control.new()
+		under_icon.custom_minimum_size = item.get_child(0).custom_minimum_size
+		line.add_child(under_icon)
+	_label(line, SMALL, COMBO).text = hint
 
 
 ## The icon of what was just taken flies from its card to its HUD tile, which then flashes.
@@ -958,11 +1208,12 @@ func _flight(w, delta: float) -> void:
 
 
 func _fill_told(w, id: String) -> void:
-	var level: int = w.level(id)
-	var u: Dictionary = World.upgrade(id, level, w.character)
+	var filler: bool = Config.FILLERS.has(id)
+	var level: int = 1 if filler else w.level(id)
+	var u: Dictionary = Config.FILLERS[id] if filler else World.upgrade(id, level, w.character)
 	told_icon.texture = painter.icon(id, true, w.character)
 	told_icon.custom_minimum_size = told_icon.texture.get_size() * CARD_ICON
-	told_name.text = u.name + (LEVEL % level if level > 1 else "") + ("  얻었다!" if level == 1 else "  강해졌다!")
+	told_name.text = u.name + (LEVEL % level if level > 1 else "") + ("  받았다!" if filler else "  얻었다!" if level == 1 else "  강해졌다!")
 	told_text.text = u.text
 
 
@@ -1005,7 +1256,8 @@ func _hints(w) -> void:
 			hint_age = 0.0
 
 
-## The hint along the bottom (over the boss's name when one is here), rising in, faded when something is behind it.
+## The hint along the bottom (over the line for what is on its way when there is one), rising in, faded when
+## something is behind it.
 func _hint_frame(w, delta: float) -> void:
 	hint_box.visible = hint_steps > 0 and w.phase == "night"
 	if not hint_box.visible:
@@ -1013,8 +1265,8 @@ func _hint_frame(w, delta: float) -> void:
 	hint_age += delta
 	hint_box.reset_size()
 	var bottom := Painter.VIEW.y - HINT_BOTTOM
-	if boss_name.visible:
-		bottom = boss_name.position.y - 2.0
+	if coming_label.visible:
+		bottom = coming_label.position.y - 2.0
 	elif boss_names[0].visible:
 		bottom = minf(bottom, Painter.boss_bar(Painter.bosses(w).size() - 1).position.y - 4.0)
 	var k := minf(hint_age / FADE, 1.0)
@@ -1023,12 +1275,15 @@ func _hint_frame(w, delta: float) -> void:
 	hint_box.modulate.a = k * out * _behind(w, Rect2(hint_box.position, hint_box.size))
 
 
-## How solid a line over the field should be: faint while the keeper, or something about to strike, is under it,
-## and see-through while an enemy is.
+## How solid a line over the field should be: faint while the keeper, something about to strike, or the arrow for
+## a boss or a pack on its way is under it, and see-through while an enemy is.
 func _behind(w, r: Rect2) -> float:
 	var near := r.grow(BEHIND_MARGIN)
 	if near.has_point(w.player.pos):
 		return BEHIND
+	for b in w.bosses_coming() + w.surges_coming():
+		if near.has_point(painter.coming_arrow(w, b.from)[0]):
+			return BEHIND
 	var solid := 1.0
 	for e in w.enemies:
 		if e.move == "warn" and (near.has_point(e.pos) or near.has_point(e.move_to)):
@@ -1044,8 +1299,12 @@ func _board() -> String:
 	for i in mini(records.runs.size(), Records.SHOWN):
 		var r: Dictionary = records.runs[i]
 		var mark := "  ◀ 이번" if is_same(r, records.latest) else ""
+		var how: String = BOARD_WON if r.get("won", false) else BOARD_LONG if r.get("mode", "") == "long" else ""
 		var where: String = (Config.REGIONS[r.region].name + " · ") if r.get("region", "") != "" else ""
-		lines.append("%d위   %d점 · %s%s · %d번째 밤 · %s%s" % [i + 1, r.score, where, Config.CHARACTERS[r.char].name, r.night, _day(r.date), mark])
+		lines.append("%d위   %d점 · %s%s · %d번째 밤 · %s%s%s" % [i + 1, r.score, where, Config.CHARACTERS[r.char].name, r.night, _day(r.date), how, mark])
+	var won: Array = Config.CHARACTERS.keys().filter(func(id): return records.wins.get(id, 0) > 0)
+	if not won.is_empty():
+		lines.append(BOARD_WINS % " · ".join(won.map(func(id): return "%s %d" % [Config.CHARACTERS[id].name, records.wins[id]])))
 	return ("최고 기록\n" + "\n".join(lines)) if not lines.is_empty() else ""
 
 
@@ -1073,7 +1332,11 @@ static func _back(k: float) -> float:
 ## The words broken into lines at spaces only, each no wider than width in label's font. The label's own autowrap
 ## would also break inside a Korean word.
 func _wrap(label: Label, words: String, width: float) -> String:
-	var font := label.get_theme_font("font")
+	return wrapped(label.get_theme_font("font"), words, width)
+
+
+## words in font at size SMALL, broken as _wrap breaks them.
+static func wrapped(font: Font, words: String, width: float) -> String:
 	var lines: Array = []
 	for word in words.split(" "):
 		var longer: String = word if lines.is_empty() else lines[-1] + " " + word
@@ -1134,12 +1397,35 @@ func _choose_frame(delta: float) -> void:
 	choose_age = choose_age + delta if choosing else 0.0
 	choose_title.visible = choosing
 	choose_hint.visible = choosing
+	choose_long.visible = choosing and chooser.long_open
+	to_map.visible = choosing and maps_back
+	to_map.modulate.a = 1.0 if chooser.listening() else GUIDE_WAITING
 	for i in choose_cards.size():
 		choose_cards[i].card.visible = choosing
 	if not choosing:
 		return
 	choose_hint.text = CHOOSE_TOUCH if touch else CHOOSE_KEYS
 	var ready: bool = chooser.listening()
+	choose_long_label.text = (LONG_TOUCH if touch else LONG_KEYS) % [Config.UNLOCKS.long.night, LONG_ON if chooser.long else LONG_OFF]
+	choose_long_label.add_theme_color_override("font_color", GOLD if chooser.long else MUTED)
+	(choose_long.get_theme_stylebox("panel") as StyleBoxFlat).border_color = GOLD if chooser.long else CARD_EDGE
+	choose_long.size = Chooser.LONG.size
+	for i in choose_cards.size():
+		var c: Dictionary = choose_cards[i]
+		var id: String = Chooser.ids()[i]
+		var locked: bool = chooser.locked.has(id)
+		var won: int = records.wins.get(id, 0)
+		c.lock.visible = locked
+		c.lock.pivot_offset = c.lock.size / 2.0
+		c.portrait.self_modulate = LOCKED_SHADE if locked else Color.WHITE
+		var words: String = LOCKED % Config.UNLOCKS.opens[id] if locked else Config.CHARACTERS[id].text
+		if c.text.get_meta("words", "") != words:
+			c.text.set_meta("words", words)
+			c.text.text = _wrap(c.text, words, Chooser.CARD.x - 10.0)
+		c.text.add_theme_color_override("font_color", GOLD if locked else CARD_TEXT)
+		c.crown.visible = won > 0
+		c.wins.visible = won > 0
+		c.wins.text = WINS % won
 	choose_hint.modulate.a = (0.75 + 0.25 * sin(clock_time * INTRO_BLINK)) if ready else GUIDE_WAITING
 	choose_title.modulate.a = clampf(choose_age / FADE, 0.0, 1.0)
 	for i in choose_cards.size():
@@ -1182,9 +1468,11 @@ func _char_card(i: int, id: String) -> Dictionary:
 	card.add_theme_stylebox_override("panel", style)
 	add_child(card)
 	var stack := VBoxContainer.new()
-	stack.add_theme_constant_override("separation", 2)
+	stack.add_theme_constant_override("separation", 1)
 	card.add_child(stack)
-	var badge_row := CenterContainer.new()
+	var badge_row := HBoxContainer.new()
+	badge_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	badge_row.add_theme_constant_override("separation", 3)
 	stack.add_child(badge_row)
 	var key := _label(badge_row, SMALL, INK, HORIZONTAL_ALIGNMENT_CENTER)
 	key.remove_theme_constant_override("outline_size")
@@ -1195,16 +1483,26 @@ func _char_card(i: int, id: String) -> Dictionary:
 	key_style.content_margin_left = 4.0
 	key_style.content_margin_right = 4.0
 	key.add_theme_stylebox_override("normal", key_style)
+	var crown := _icon(badge_row) # beside the key once this character has won: a crown and how many times
+	crown.texture = Sprites.alone("crown")
+	crown.custom_minimum_size = crown.texture.get_size()
+	var wins := _label(badge_row, SMALL, GOLD)
 	var portrait := TextureRect.new()
 	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	portrait.texture = Sprites.alone(Looks.character(id).sprite + "_down_a")
 	portrait.custom_minimum_size = portrait.texture.get_size() * CHOOSE_PORTRAIT
 	stack.add_child(portrait)
+	var lock := TextureRect.new()
+	lock.texture = Sprites.alone("lock")
+	lock.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	lock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lock.set_anchors_preset(Control.PRESET_FULL_RECT)
+	lock.scale = Vector2(2.0, 2.0) # about its middle, which _choose_frame keeps as the card lays it out
+	portrait.add_child(lock)
 	_label(stack, BIG, WARM, HORIZONTAL_ALIGNMENT_CENTER).text = row_.name
 	var text := _label(stack, SMALL, CARD_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	text.remove_theme_constant_override("outline_size")
-	text.text = _wrap(text, row_.text, Chooser.CARD.x - 10.0)
 	text.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var bars: Array = [[CHOOSE_HP, World.character_stats(id).hp]] + row_.bars
 	for bar in bars:
@@ -1223,7 +1521,7 @@ func _char_card(i: int, id: String) -> Dictionary:
 			pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			line.add_child(pip)
 	_label(stack, SMALL, RED if row_.trait.begins_with("약점") else FRESH, HORIZONTAL_ALIGNMENT_CENTER).text = row_.trait
-	return { "card": card, "style": style, "key_style": key_style, "focus": 0.0 }
+	return { "card": card, "style": style, "key_style": key_style, "focus": 0.0, "portrait": portrait, "lock": lock, "text": text, "crown": crown, "wins": wins }
 
 
 ## A row of a guide page: its pictures (a "→" among them is an arrow), a name, and what to know.
@@ -1373,19 +1671,6 @@ func _panel(parent: Node, colour := Color(0.1, 0.08, 0.14, 0.82), margin := 4.0)
 	return p
 
 
-## The reroll button under the cards (the camp's reroll): only while an offer is up and rerolls are left.
-func _reroll_frame(w) -> void:
-	reroll_box.visible = box.visible and row.visible and w.phase == "pick" and w.rerolls > 0 and taken < 0 and bot_slot == 0 and not paused
-	if not reroll_box.visible:
-		return
-	reroll_label.text = (REROLL_TOUCH if touch else REROLL_KEYS) % w.rerolls
-	reroll_box.reset_size()
-	var below := box.position.y + box.size.y + 3.0
-	var at := Vector2(roundf((Painter.VIEW.x - reroll_box.size.x) / 2.0), below)
-	if below + reroll_box.size.y > Painter.VIEW.y - 1.0: # no room under the box: over its bottom edge, still clear of the cards
-		at.y = Painter.VIEW.y - reroll_box.size.y - 1.0
-	reroll_box.position = at
-	reroll_box.modulate.a = 1.0 if picker.listening() else GUIDE_WAITING
 
 
 ## A node of the map: its picture in a framed square, a lock or a cleared flag over it, its name under it.
@@ -1690,9 +1975,12 @@ func _camp_show(on: bool) -> void:
 
 
 ## A purchase tried at the camp (main.gd calls it with the item as the store names it): a short word on how it went.
-func bought(key: String, ok: bool) -> void:
+func bought(key: String, ok: bool, locked := false) -> void:
 	camp_note_age = 0.0
-	if ok:
+	if locked:
+		camp_note.text = CAMP_LOCKED_NOTE
+		camp_note.add_theme_color_override("font_color", RED)
+	elif ok:
 		camp_note.text = "%s %d단계!" % [Meta.row(key).name, meta.level(key)]
 		camp_note.add_theme_color_override("font_color", FRESH)
 	else:
@@ -1713,8 +2001,12 @@ func _camp_frame(delta: float) -> void:
 		if camp_note_age >= CAMP_NOTE_TIME:
 			camp_note_age = -1.0
 	camp_note.visible = camp_note_age >= 0.0
+	var tab_id: String = Camp.tabs()[camp.tab]
+	var shut: bool = tab_id != Camp.SHARED and records != null and not records.is_open(tab_id) # a character not open yet
 	for i in camp_tabs.size():
 		var front: bool = camp.tab == i
+		var t: String = Camp.tabs()[i]
+		camp_tabs[i].get_child(0).text = (CAMP_SHARED if t == Camp.SHARED else Config.CHARACTERS[t].name) + ("" if t == Camp.SHARED or records == null or records.is_open(t) else CAMP_LOCKED_TAB)
 		var style: StyleBoxFlat = camp_tabs[i].get_theme_stylebox("panel")
 		style.border_color = GOLD if front else CARD_EDGE
 		style.set_border_width_all(2 if front else 1)
@@ -1742,6 +2034,12 @@ func _camp_frame(delta: float) -> void:
 		r.cost.text = str(cost) if cost >= 0 else "최대"
 		r.shard.visible = cost >= 0
 		r.cost.add_theme_color_override("font_color", (GOLD if meta.shards >= cost else RED) if cost >= 0 else FRESH)
+		r.icon.modulate = MAP_LOCKED if shut else Color.WHITE
+		if shut:
+			var who_name: String = Config.CHARACTERS[tab_id].name
+			r.text.text = CAMP_LOCKED_ROW % [who_name, Looks.particle(who_name, "가")]
+			r.cost.text = ""
+			r.shard.visible = false
 		var style: StyleBoxFlat = r.style
 		style.border_color = CARD_EDGE.lerp(GOLD, f)
 		style.set_border_width_all(2 if f > 0.5 else 1)

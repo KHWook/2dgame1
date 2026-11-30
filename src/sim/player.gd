@@ -19,12 +19,13 @@ var dead := false
 var attack_t := -1.0 # time into the swing, or -1 when not swinging
 var struck: Array = [] # the enemies this swing has hit: each is hit once per swing
 var carrying := false # holding at least one log
-var held := 0 # how many logs it holds, at most P.carry
+var held := 0 # how many logs it holds, at most World.carry()
 var swings := 0 # swings started so far, for the spin upgrade
 var spin := false # this swing goes all the way round
 var dash_t := 0.0 # time left in a dash, or 0
 var dash_wait := 0.0 # time until the next dash is ready
 var dash_dir := Vector2.DOWN
+var dashed: Array = [] # the enemies this dash has hurt (World._trample): each once a dash
 var dropped = null # where the log you just put down lies, until you step off it; null otherwise
 var poison_t := 0.0 # time it stays poisoned (Config.POISON): it walks slower meanwhile
 var wards := 0 # hits still to be turned aside tonight (the knight's camp ward): it does not lose a heart to them
@@ -57,7 +58,8 @@ func step(world, inp) -> void:
 			dir = Vector2.from_angle(TAU * inp.stick / Config.STICK_DIRECTIONS)
 		var slow: bool = carrying and not world.mod("carry_full", false)
 		var lit: float = world.mod("lit_speed_mult", 1.0) if world.in_light(pos) else 1.0 # the bright fire upgrade
-		vel = dir * (carry_speed() if slow else P.speed) * lit
+		var haste: float = world.mod("haste", 1.0) if world.time < world.haste_until else 1.0
+		vel = dir * (carry_speed() if slow else P.speed) * lit * haste
 		if poison_t > 0.0:
 			vel *= Config.POISON.slow
 		if not world.bogs.is_empty(): # a region's mud
@@ -69,17 +71,18 @@ func step(world, inp) -> void:
 			dash_dir = dir if dir != Vector2.ZERO else face
 			dash_t = P.dash_time
 			dash_wait = every
+			dashed = []
 			vel = dash_dir * P.dash_speed
 		# swift's last level attacks by itself: ready, holding nothing, an enemy in reach (Config auto_attack)
 		var auto: bool = attack_t < 0.0 and not carrying and world.mod("auto_attack", false) and world.foe_in_reach(pos)
 		if inp.is_pressed("attack") or auto:
-			if carrying: # every log held goes down where it stands
+			if carrying: # every log held goes down where it stands, and the same press attacks
 				for i in held:
 					world.drop_log(pos)
 				held = 0
 				carrying = false
 				dropped = pos
-			elif attack_t < 0.0:
+			if attack_t < 0.0:
 				attack_t = 0.0
 				struck = []
 				face = world.aim(pos, face)
@@ -106,9 +109,9 @@ func carry_speed() -> float:
 	return P.carry_speed - P.carry_slow * maxi(0, held - 1)
 
 
-## Takes one more log into its arms. False when they are full.
-func take_log() -> bool:
-	if held >= P.carry:
+## Takes one more log into its arms. False when they are full: they hold most logs (World.carry()).
+func take_log(most: int) -> bool:
+	if held >= most:
 		return false
 	held += 1
 	carrying = true

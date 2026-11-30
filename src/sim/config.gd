@@ -89,21 +89,25 @@ const NIGHT := { "length": 60.0, "picks_at": [0.5], "offer_size": 3, "first_spaw
 ## The nights, one row each. burn: fuel the torch uses per second. spawn: seconds between enemies at dusk and
 ## just before dawn. who: each enemy kind's share of them; a kind first shows up on the night whose row first names
 ## it. with (optional): kinds that come along with a kind, from the same spot on the edge (a thief guarded by a shade,
-## a boar with bats at its side); each must be one the row names. Nights after the last row use it again, each one
-## harder than the one before by LATER_NIGHTS.
+## a boar with bats at its side, moths in twos and threes); each must be one the row names. Nights after the last
+## row use it again, each one harder than the one before by LATER_NIGHTS.
 const NIGHTS := [
 	{ "burn": 2.0, "spawn": [3.0, 2.0], "who": { "slime": 0.8, "bat": 0.2 } },
 	{ "burn": 2.4, "spawn": [2.5, 1.7], "who": { "slime": 0.6, "bat": 0.2, "thief": 0.2 } },
-	{ "burn": 2.8, "spawn": [2.3, 1.55], "who": { "slime": 0.5, "bat": 0.2, "thief": 0.1, "shade": 0.2 } },
-	{ "burn": 3.2, "spawn": [2.0, 1.3], "who": { "slime": 0.45, "bat": 0.2, "thief": 0.1, "shade": 0.15, "big_slime": 0.1 } },
-	{ "burn": 3.5, "spawn": [1.75, 1.15], "who": { "slime": 0.45, "bat": 0.2, "thief": 0.1, "shade": 0.15, "big_slime": 0.1 } },
-	{ "burn": 3.75, "spawn": [1.6, 1.05], "who": { "slime": 0.4, "bat": 0.17, "thief": 0.08, "shade": 0.13, "big_slime": 0.1, "boar": 0.12 } },
-	{ "burn": 4.05, "spawn": [1.4, 0.92], "who": { "slime": 0.33, "bat": 0.17, "thief": 0.14, "shade": 0.14, "big_slime": 0.1, "boar": 0.12 },
-		"with": { "thief": ["shade"], "boar": ["bat"] } },
-	{ "burn": 4.35, "spawn": [1.25, 0.84], "who": { "slime": 0.28, "bat": 0.16, "thief": 0.15, "shade": 0.13, "big_slime": 0.1, "boar": 0.18 },
-		"with": { "thief": ["shade"], "boar": ["bat", "bat"] } },
-	{ "burn": 4.65, "spawn": [1.05, 0.7], "who": { "slime": 0.24, "bat": 0.14, "thief": 0.16, "shade": 0.14, "big_slime": 0.1, "boar": 0.22 },
-		"with": { "thief": ["shade", "shade"], "boar": ["bat", "bat"], "big_slime": ["boar"] } },
+	{ "burn": 2.8, "spawn": [2.3, 1.55], "who": { "slime": 0.44, "bat": 0.2, "thief": 0.1, "shade": 0.2, "moth": 0.06 },
+		"with": { "moth": ["moth"] } },
+	{ "burn": 3.2, "spawn": [2.0, 1.3], "who": { "slime": 0.4, "bat": 0.19, "thief": 0.1, "shade": 0.15, "big_slime": 0.1, "moth": 0.06 },
+		"with": { "moth": ["moth"] } },
+	{ "burn": 3.5, "spawn": [1.75, 1.15], "who": { "slime": 0.37, "bat": 0.16, "thief": 0.1, "shade": 0.14, "big_slime": 0.1, "moth": 0.06, "spitter": 0.07 },
+		"with": { "moth": ["moth"] } },
+	{ "burn": 3.75, "spawn": [1.6, 1.05], "who": { "slime": 0.34, "bat": 0.14, "thief": 0.08, "shade": 0.12, "big_slime": 0.09, "boar": 0.11, "moth": 0.06, "spitter": 0.06 },
+		"with": { "moth": ["moth"] } },
+	{ "burn": 4.05, "spawn": [1.4, 0.92], "who": { "slime": 0.28, "bat": 0.14, "thief": 0.13, "shade": 0.12, "big_slime": 0.09, "boar": 0.1, "moth": 0.05, "spitter": 0.05, "drummer": 0.04 },
+		"with": { "thief": ["shade"], "boar": ["bat"], "moth": ["moth", "moth"] } },
+	{ "burn": 4.35, "spawn": [1.25, 0.84], "who": { "slime": 0.24, "bat": 0.13, "thief": 0.14, "shade": 0.11, "big_slime": 0.09, "boar": 0.15, "moth": 0.05, "spitter": 0.05, "drummer": 0.04 },
+		"with": { "thief": ["shade"], "boar": ["bat", "bat"], "moth": ["moth", "moth"] } },
+	{ "burn": 4.65, "spawn": [1.05, 0.7], "who": { "slime": 0.2, "bat": 0.12, "thief": 0.15, "shade": 0.12, "big_slime": 0.09, "boar": 0.18, "moth": 0.05, "spitter": 0.05, "drummer": 0.04 },
+		"with": { "thief": ["shade", "shade"], "boar": ["bat", "bat"], "big_slime": ["boar"], "moth": ["moth", "moth"] } },
 ]
 ## Per night past the table: fuel per second added, spawn gap multiplied. min_gap: the gap never gets shorter than
 ## this (seconds), however late. It first bites at the very end of night 19, so the crowds up to there grow freely;
@@ -112,7 +116,8 @@ const LATER_NIGHTS := { "burn": 0.3, "spawn": 0.82, "min_gap": 0.1 }
 
 ## Stronger tiers of the regular kinds, for later nights. A boss is always tier 1; what a big slime breaks into
 ## is of its tier. One row per tier from 2, applied to the kind's row in ENEMY_TYPES (Enemy.row): hp and score
-## multiplied and rounded up, speed and smother multiplied, heavy (optional) the share of a blow's knockback it takes.
+## multiplied and rounded up (hp not for a frail kind), speed and smother multiplied, heavy (optional) the share of a
+## blow's knockback it takes.
 ## Each tier is the same picture in other colours (TIERS in src/art/sprites.gd) and has a name (looks.gd).
 const TIERS := [
 	{ "hp": 1.5, "speed": 1.1, "smother": 1.25, "score": 1.5 },
@@ -120,8 +125,10 @@ const TIERS := [
 ]
 ## Which tiers come when. From the night of a row (and until the next row's), each enemy that comes out of the dark,
 ## with those that come along with it, is of one tier, rolled over shares (tier 1, tier 2, tier 3). Before the
-## first row every enemy is tier 1 and nothing is rolled, so those nights are the same as before tiers.
+## first row every enemy is tier 1 and nothing is rolled, so those nights are the same as before tiers. The first
+## row is early and small so a run that ends young still meets a stronger enemy.
 const TIER_NIGHTS := [
+	{ "from": 5, "shares": [0.9, 0.1, 0.0] },
 	{ "from": 8, "shares": [0.85, 0.15, 0.0] },
 	{ "from": 10, "shares": [0.7, 0.3, 0.0] },
 	{ "from": 12, "shares": [0.5, 0.4, 0.1] },
@@ -144,16 +151,67 @@ const HARDEN := { "from": 10, "hp_first": 3, "hp_every": 2, "hp_most": 6, "invul
 ## often that night). counts: how many come, from the night of a row (until the next row's). The first comes at at
 ## (a share of the night), each next one apart seconds after the one before. kinds take turns: the first boss night
 ## brings the first kind, the next the second, and so on; on a night with several, each next boss is the next kind.
+## The order they take turns in is not this one but a shuffle of it, drawn at the dusk of the run's first boss night
+## (World.boss_order), so one run opens with the slime king and another with the boar chief.
 ## warn: seconds before each comes that the world picks the edge it comes from and says so (the screen points there).
 ## strength: what a boss's hp (and the numbers it summons and breaks into, never under one) is multiplied by on the boss night
 ## numbered n from 1: first, plus grow for each boss night before it, at most most. The first boss is gentle.
+## opens: what first is multiplied by for each kind, on the first boss night only: a kind the bot's runs seldom ended on
+## opens stronger, so whichever boss opens a run, about as many runs end that night (docs/DECISIONS.md).
 const BOSS := {
-	"every": 3, "at": 0.25, "kinds": ["slime_king", "shade_lord"], "spawn_mult": 1.35, "warn": 2.0, "apart": 6.0,
+	"every": 3, "at": 0.25, "kinds": ["slime_king", "shade_lord", "boar_chief"], "spawn_mult": 1.35, "warn": 2.0, "apart": 6.0,
 	"counts": [{ "from": 3, "count": 1 }, { "from": 12, "count": 2 }, { "from": 21, "count": 3 }],
-	"strength": { "first": 0.5, "grow": 0.2, "most": 1.5 },
+	"strength": { "first": 0.5, "grow": 0.2, "most": 1.5, "opens": { "slime_king": 1.0, "shade_lord": 1.4, "boar_chief": 1.0 } },
+}
+
+## Each dusk from the night from, the night draws an omen: one row of OMENS, never the one the night before had.
+## The first night has none, and nights before from draw nothing from the rng.
+const OMEN := { "from": 2 }
+
+## Omens: what tonight is like, besides its row in NIGHTS. name and text are what the screen says of it; the rest
+## the rules read through World.mod(), as they read a picked upgrade, so an omen's multiplier and an upgrade's make a
+## product. Only multipliers (keys ending in _mult), and kinds: for each enemy kind named, what its share of tonight's
+## who is multiplied by. light_mult: the torch's light; burn_mult: fuel burnt per second; wood_mult, berry_mult:
+## seconds between logs, between berries (and until the night's first berry); gap_mult: seconds between enemies;
+## log_mult: fuel a log gives, bonuses and all. from (optional): the first night it may come, no earlier than the
+## kinds it names do.
+const OMENS := {
+	"fog": { "name": "안개", "text": "빛이 좁아지고 박쥐가 몰려든다", "light_mult": 0.85, "kinds": { "bat": 2.0 }, "from": 3 },
+	"wind": { "name": "바람", "text": "불이 빨리 타지만 장작이 자주 떨어진다", "burn_mult": 1.2, "wood_mult": 0.7, "from": 4 },
+	"still": { "name": "고요", "text": "적이 드물고 열매도 드물다", "gap_mult": 1.1, "berry_mult": 2.0 },
+	"harvest": { "name": "풍년", "text": "장작이 오래 타지만 도둑이 꼬인다", "log_mult": 1.2, "kinds": { "thief": 3.0 } },
+	"dew": { "name": "이슬", "text": "젖은 장작이 덜 타고 열매가 자주 난다", "log_mult": 0.75, "berry_mult": 0.5 },
+	"dark_moon": { "name": "그믐", "text": "빛이 조금 줄고 그림자가 늘어난다", "light_mult": 0.95, "kinds": { "shade": 1.6 }, "from": 4 },
+	"sultry": { "name": "무더위", "text": "빛이 조금 넓어지고 불나방이 꼬인다", "light_mult": 1.08, "kinds": { "moth": 2.5 }, "from": 3 },
+}
+
+## Surges: from the night from, packs come besides the steady trickle. Each is one kind (drawn over tonight's who
+## among kinds) of one tier, and comes all at once along one edge, ENEMY.with_gap apart; warn seconds before, the
+## world picks the edge and says so (the screen points there). packs: how many come in a night and the most one
+## holds, from the night of a row (until the next row's). They come at random times, one in each equal part of the
+## night between its shares at. Together they are share of the enemies the night would bring without them (fewer when
+## most says so), and the trickle comes further apart to make up for makes_up of them, so the night brings about as
+## many as before: at most share * (1 - makes_up) more.
+## own: what a kind's pack does differently. most: the most it holds on any night (World.pack_size); apart: it comes
+## out of the one spot one by one, that many seconds apart, not all at once in a row. Moths have both, so a pack no
+## one answers takes own.moth.most * burns of the fuel, over (most - 1) * apart seconds.
+const SURGE := {
+	"from": 2, "share": 0.3, "makes_up": 0.75, "warn": 2.5, "at": [0.3, 0.9], "kinds": ["slime", "bat", "shade", "thief", "boar", "moth"],
+	"own": { "moth": { "most": 6, "apart": 0.5 } },
+	"packs": [{ "from": 2, "count": 1, "most": 3 }, { "from": 3, "count": 1, "most": 4 }, { "from": 4, "count": 2, "most": 8 }, { "from": 8, "count": 3, "most": 10 }],
 }
 
 const SCORE := { "kill": 10, "log": 5, "dawn": 100 }
+
+## What a run is for: the dawn that ends this night wins it (World.won). The run then goes on for as long as the
+## keeper lasts; nothing of the nights changes with it.
+const GOAL := { "night": 10 }
+
+## What is kept from run to run beside the records (src/records.gd). opens: character -> the night whose dawn, seen
+## by anyone for the first time, opens it; a character not named is open from the start. long: the harder way to
+## play a first win opens, the long night: the same run, won only at the dawn that ends this night (src/chooser.gd
+## turns it on, main.gd sets World.goal).
+const UNLOCKS := { "opens": { "woodcutter": 4, "mage": 7 }, "long": { "night": 15 } }
 
 const ENEMY := {
 	"knock": 150.0, "knock_decay": 0.002, "knock_stop": 4.0, "flash": 0.12, "edge": 12.0,
@@ -161,11 +219,13 @@ const ENEMY := {
 	"with_gap": 10.0, # pixels apart along the edge that a kind and those coming with it (NIGHTS with) appear
 	"orbit_lead": 0.4, # radians ahead on its circle a boss that circles the light aims for: it goes round, not in
 	"orbit_top": 64.0, # it keeps this far below the top of the field, where the HUD would hide it
+	"drum_slack": 2.0, # pixels: a drummer this close to its place on the edge of the light stands still
 	"pierce_all": 1000, # what "goes through every enemy" counts as (the mage's camp first_pierce)
 }
 
 ## Enemy kinds: add a row to add an enemy (and draw <kind>_a and <kind>_b in src/art/sprites.gd).
-## target: "torch" walks to the torch and smothers it, "player" hunts you, "log" carries a log off the field.
+## target: "torch" walks to the torch and smothers it, "player" hunts you, "log" carries a log off the field, "light"
+## walks to the edge of the torch's light and stays there.
 ## Optional: smother (how many slimes it counts as at the torch), split_count and splits_into (what it breaks into
 ## when it dies), dark_proof (blows pass through it outside the torch's light), harmless (touching it does not hurt),
 ## boss (comes on boss nights only, see BOSS; name is what the screen calls it), heavy (share of a blow's knockback it
@@ -187,7 +247,22 @@ const ENEMY := {
 ## there; a blow in the light (where blows reach it) breaks it with no score; it fades after life seconds.
 ## charge (the boar): every so many seconds, on the field with the player within range, it fixes a line at the
 ## player and paws the ground for warn seconds, then charges along it at speed for dist pixels (or to the field's
-## edge; blows do not stop it) and stands dazed for rest seconds.
+## edge; blows do not stop it) and stands dazed for rest seconds. count (the boar chief): that many charges in a row,
+## rest between them, each lined up afresh; after the last it stands winded for winded seconds, which is when to cut
+## it. torch_gap: its line stops that far short of where it would touch the torch, so no charge goes through the
+## torch's spot. plough: a log within that many pixels of its body while it charges is pushed along and aside (it
+## slides, it is not broken). drops_logs: a keeper the charge hurts loses hold of the logs it carries, and they land
+## beside the lane, on the side away from the keeper.
+## burns (the moth): reaching the flame it burns up and takes that much fuel with it, the same at every tier; it
+## smothers nothing, and one that dies on the way takes nothing. frail: a tier does not raise its hp (a tier's moth is
+## only faster and worth more), so one blow fells it on any night.
+## spit (the spitter): it hunts the keeper but stops range pixels off; there, on the field, every seconds after its
+## last spit it fixes a line at the keeper, puffs up for warn seconds (so a line every every + warn seconds), then
+## spits a blob that flies speed pixels a second along the line for reach pixels (or to the field's edge). A blob hurts a keeper its radius touches, and a blow destroys it
+## (World.blobs).
+## drum (the drummer; target "light"): it stands gap pixels outside the torch's light and beats every beat seconds;
+## each beat, every other enemy within radius of it (drummers and decoys excepted) walks speed_mult times as fast
+## until its next beat, or until it dies. Two drummers do not add up: an enemy hears one drum.
 const ENEMY_TYPES := {
 	"slime": { "hp": 2, "speed": 16.0, "radius": 7.0, "target": "torch" },
 	"bat": { "hp": 1, "speed": 26.0, "radius": 5.0, "target": "player", "dark_speed_mult": 1.5, "flies": true },
@@ -196,6 +271,11 @@ const ENEMY_TYPES := {
 	"thief": { "hp": 1, "speed": 40.0, "radius": 6.0, "target": "log", "harmless": true },
 	"boar": { "hp": 3, "speed": 18.0, "radius": 7.0, "target": "player",
 		"charge": { "every": 3.5, "range": 110.0, "warn": 0.8, "speed": 170.0, "dist": 150.0, "rest": 1.2 } },
+	"moth": { "hp": 1, "speed": 36.0, "radius": 4.0, "target": "torch", "harmless": true, "burns": 5.0, "frail": true, "flies": true },
+	"spitter": { "hp": 2, "speed": 20.0, "radius": 6.0, "target": "player",
+		"spit": { "every": 3.2, "range": 72.0, "warn": 0.8, "speed": 75.0, "reach": 130.0, "radius": 3.0 } },
+	"drummer": { "hp": 2, "speed": 22.0, "radius": 6.0, "target": "light",
+		"drum": { "gap": 10.0, "beat": 0.5, "radius": 64.0, "speed_mult": 1.3 } },
 	"poison_slime": { "hp": 2, "speed": 14.0, "radius": 7.0, "target": "player", "poison": true },
 	"slime_king": {
 		"hp": 16, "speed": 9.0, "radius": 13.0, "target": "torch", "smother": 1.2, "split_count": 2, "splits_into": "big_slime",
@@ -209,6 +289,12 @@ const ENEMY_TYPES := {
 		"lunge": { "every": 7.0, "warn": 1.0, "speed": 110.0, "stay": 3.5, "ring": 16.0 },
 		"split": { "every": 12.0, "first": 4.0, "warn": 0.9, "count": 2, "life": 9.0 },
 	},
+	"boar_chief": {
+		"hp": 20, "speed": 20.0, "radius": 11.0, "target": "player",
+		"boss": true, "name": "멧돼지 대장", "heavy": 0.15, "summon": { "kind": "boar", "every": 9.0, "count": 1 }, "score": 150,
+		"charge": { "every": 4.0, "range": 400.0, "warn": 1.1, "speed": 190.0, "dist": 260.0, "rest": 0.5,
+			"count": 3, "winded": 3.5, "torch_gap": 10.0, "plough": 4.0, "drops_logs": true },
+	},
 }
 
 ## Torch upgrades. At each offer the torch puts on the table upgrades you do not have yet, or the next level of one
@@ -221,66 +307,104 @@ const ENEMY_TYPES := {
 ## (the attack key would put the logs down), turned to the nearest as a pressed attack is (World.aim). With nothing in
 ## reach it does not swing at the air. The key still works as before. chop_ahead, chop_radius: pixels added to a
 ## chop's (Config.CHARACTERS' chop) ahead and radius.
-## from_night (optional): the torch offers it only from that night on (World._offer); before it, the offers are
-## drawn as if the row were not there. A row with one goes last, so the rows before it keep their order.
+## from_night (optional): the torch offers it only from that night on (World.can_offer); before it, the offers are
+## drawn as if the row were not there. A row with one goes last, so the rows before it keep their order, and it
+## takes no slot (BUILD).
+## side: whose power it is, "torch" or "keeper": the side whose slots (BUILD) it takes one of, and the group the
+## screen shows it in. rare (optional): it changes how the keeper plays, and is drawn less often (BUILD.rare_weight).
+## only (optional): a character (CHARACTERS); the torch offers the row to that character and to no other.
+## needs (optional): two upgrades; a combined upgrade, offered only while both are held. It takes no slot and is
+## drawn more often than another card (BUILD.combo_weight), so whoever holds the pair soon sees it.
+## What the keys of the rows with only or needs mean: guard_invuln, guard_reach, guard_push, guard_damage: a hit the
+## keeper takes keeps it from the next one that many seconds longer and throws back every enemy within reach of it
+## (push: share of a blow's knockback), doing them that damage; haste, haste_time, haste_attack: after a kill the
+## keeper walks haste times as fast for that many seconds, and its attack's times (ATTACK_TIMES) are multiplied by
+## haste_attack meanwhile; log_chance: an enemy the keeper's own blow kills leaves a log, that often; carry_bonus:
+## logs carried besides the character's carry; pierce_bonus: enemies an ember goes through besides bolt.pierce, and
+## pierce_burst: it bursts (bolt.splash) on each of them too, not only where it stops; kindle_reach: an enemy an ember
+## kills throws a spark (SPARK) at the nearest other enemy whose body is within that many pixels of it; scorch_every:
+## every that many seconds the ember ring burns away the last point of each enemy in it that is down to one, bosses
+## excepted; beacon_every: the keeper's own blow that lands on an enemy in the torch's light makes the torch fire a
+## spark at once, at that enemy if it still lives and else at the nearest enemy a spark can reach, at most once in that
+## many seconds, besides the sparks spark_every brings; dash_damage: a dash does that to each enemy it touches, once;
+## feed_reach, feed_push: logs put on the fire throw back every enemy within reach of the torch.
 const UPGRADES := {
-	"slow_burn": { "name": "느린 불꽃", "text": "연료가 25% 천천히 탄다", "burn_mult": 0.75,
+	"slow_burn": { "side": "torch", "name": "느린 불꽃", "text": "연료가 25% 천천히 탄다", "burn_mult": 0.75,
 		"levels": [{ "text": "연료가 40% 천천히 탄다", "burn_mult": 0.6 }] },
-	"big_logs": { "name": "마른 장작", "text": "장작 하나에 연료 +12", "log_bonus": 12.0,
+	"big_logs": { "side": "torch", "name": "마른 장작", "text": "장작 하나에 연료 +12", "log_bonus": 12.0,
 		"levels": [{ "text": "장작 하나에 연료 +20", "log_bonus": 20.0 }] },
-	"ember_ring": { "name": "불씨 고리", "text": "횃불 곁의 적을 1.5초마다 그을려 체력 1까지 깎고, 덮는 힘을 25% 줄인다",
+	"ember_ring": { "side": "torch", "name": "불씨 고리", "text": "횃불 곁의 적을 1.5초마다 그을려 체력 1까지 깎고, 덮는 힘을 25% 줄인다",
 		"ember_radius": 26.0, "ember_every": 1.5, "smother_mult": 0.75,
 		"levels": [{ "text": "고리가 넓어지고 1.2초마다 그을린다, 덮는 힘 40% 줄임", "ember_radius": 32.0, "ember_every": 1.2, "smother_mult": 0.6 },
 			{ "text": "고리가 더 넓어지고 0.9초마다 그을린다, 덮는 힘 절반", "ember_radius": 38.0, "ember_every": 0.9, "smother_mult": 0.5 }] },
-	"warm_glow": { "name": "따뜻한 빛", "text": "빛 안의 적이 40% 느려진다", "glow_slow": 0.6,
+	"warm_glow": { "side": "torch", "name": "따뜻한 빛", "text": "빛 안의 적이 40% 느려진다", "glow_slow": 0.6,
 		"levels": [{ "text": "빛 안의 적이 55% 느려진다", "glow_slow": 0.45 }] },
-	"woodpile": { "name": "장작더미", "text": "장작이 더 자주, 더 많이 나온다", "wood_mult": 0.65, "wood_extra": 2,
+	"woodpile": { "side": "torch", "name": "장작더미", "text": "장작이 더 자주, 더 많이 나온다", "wood_mult": 0.65, "wood_extra": 2,
 		"levels": [{ "text": "장작이 훨씬 자주, 더 많이 나온다", "wood_mult": 0.5, "wood_extra": 3 }] },
-	"quick_hands": { "name": "날랜 손", "text": "장작을 들어도 느려지지 않는다", "carry_full": true,
+	"quick_hands": { "side": "keeper", "name": "날랜 손", "text": "장작을 들어도 느려지지 않는다", "carry_full": true,
 		"as": { "woodcutter": { "text": "장작을 여럿 들어도 느려지지 않는다" } } },
-	"long_blade": { "name": "긴 칼날", "text": "베기 거리 +8", "reach_bonus": 8.0,
+	"long_blade": { "side": "keeper", "name": "긴 칼날", "text": "베기 거리 +8", "reach_bonus": 8.0,
 		"levels": [{ "text": "베기 거리 +14", "reach_bonus": 14.0 }],
 		"as": { "woodcutter": { "name": "긴 도끼자루", "text": "도끼가 5 더 멀리 찍는다", "chop_ahead": 5.0,
 				"levels": [{ "text": "도끼가 9 더 멀리 찍는다", "chop_ahead": 9.0 }] },
 			"mage": { "name": "먼 불씨", "text": "불씨가 날아가는 거리 +30", "reach_bonus": null, "range_bonus": 30.0,
 				"levels": [{ "text": "불씨가 날아가는 거리 +50", "reach_bonus": null, "range_bonus": 50.0 }] } } },
-	"bright": { "name": "밝은 불", "text": "빛 반경 +30%, 빛 안에서 15% 빨리 걷는다", "light_mult": 1.3, "lit_speed_mult": 1.15,
+	"bright": { "side": "torch", "name": "밝은 불", "text": "빛 반경 +30%, 빛 안에서 15% 빨리 걷는다", "light_mult": 1.3, "lit_speed_mult": 1.15,
 		"levels": [{ "text": "빛 반경 +50%, 빛 안에서 25% 빨리 걷는다", "light_mult": 1.5, "lit_speed_mult": 1.25 }] },
-	"sturdy": { "name": "튼튼한 몸", "text": "최대 체력 +1, 체력 1 회복", "hp_bonus": 1,
+	"sturdy": { "side": "keeper", "name": "튼튼한 몸", "text": "최대 체력 +1, 체력 1 회복", "hp_bonus": 1,
 		"levels": [{ "hp_bonus": 2 }, { "hp_bonus": 3 }] },
-	"thorns": { "name": "가시 망토", "text": "나를 때린 적도 피해 1, 바짝 붙은 적은 1초마다 찔린다", "thorns": 1,
+	"thorns": { "side": "keeper", "name": "가시 망토", "text": "나를 때린 적도 피해 1, 바짝 붙은 적은 1초마다 찔린다", "thorns": 1,
 		"thorn_every": 1.0, "thorn_reach": 6.0,
 		"levels": [{ "text": "나를 때린 적도 피해 2, 바짝 붙은 적은 0.7초마다 찔린다", "thorns": 2, "thorn_every": 0.7 }] },
-	"wide_swing": { "name": "넓은 베기", "text": "베기 범위가 넓어진다", "arc_bonus": -0.5,
+	"wide_swing": { "side": "keeper", "name": "넓은 베기", "text": "베기 범위가 넓어진다", "arc_bonus": -0.5,
 		"levels": [{ "text": "베기 범위가 더 넓어진다", "arc_bonus": -0.8 }],
 		"as": { "woodcutter": { "name": "넓게 찍기", "text": "찍는 자리가 넓어진다 (반경 +3)", "arc_bonus": null, "chop_radius": 3.0,
 				"levels": [{ "text": "찍는 자리가 더 넓어진다 (반경 +5)", "arc_bonus": null, "chop_radius": 5.0 }] },
 			"mage": { "name": "큰 불씨", "text": "불씨가 커져 맞히는 반경 +2", "arc_bonus": null, "bolt_bonus": 2.0,
 				"levels": [{ "text": "불씨가 더 커져 맞히는 반경 +3.5", "arc_bonus": null, "bolt_bonus": 3.5 }] } } },
-	"fire_blade": { "name": "불붙은 칼", "text": "빛 안에서 베면 피해 +1", "lit_damage": 1,
+	"fire_blade": { "side": "keeper", "name": "불붙은 칼", "text": "빛 안에서 베면 피해 +1", "lit_damage": 1,
 		"levels": [{ "text": "빛 안에서 베면 피해 +2", "lit_damage": 2 }],
 		"as": { "woodcutter": { "name": "불붙은 도끼", "text": "빛 안에서 찍으면 피해 +1", "levels": [{ "text": "빛 안에서 찍으면 피해 +2" }] },
 			"mage": { "name": "타오르는 불씨", "text": "빛 안의 적을 맞히면 피해 +1 더", "levels": [{ "text": "빛 안의 적을 맞히면 피해 +2 더" }] } } },
-	"dash": { "name": "돌진", "text": "Shift로 짧게 돌진, 그동안 무적 (1.2초마다)", "dash_every": 1.2,
+	"dash": { "side": "keeper", "rare": true, "name": "돌진", "text": "Shift로 짧게 돌진, 그동안 무적 (1.2초마다)", "dash_every": 1.2,
 		"levels": [{ "text": "돌진을 0.7초마다 쓸 수 있다", "dash_every": 0.7 }] },
-	"spin": { "name": "회전 베기", "text": "세 번째 베기마다 한 바퀴를 벤다", "spin_every": 3,
+	"spin": { "side": "keeper", "rare": true, "name": "회전 베기", "text": "세 번째 베기마다 한 바퀴를 벤다", "spin_every": 3,
 		"levels": [{ "text": "두 번째 베기마다 한 바퀴를 벤다", "spin_every": 2 }],
 		"as": { "woodcutter": { "name": "회전 도끼", "text": "세 번째 도끼질마다 한 바퀴를 휘두른다", "levels": [{ "text": "두 번째 도끼질마다 한 바퀴를 휘두른다" }] },
 			"mage": { "name": "세 갈래 불씨", "text": "세 번째 쏠 때마다 불씨 셋을 부채꼴로 쏜다", "spin_every": null, "spread_every": 3,
 			"levels": [{ "text": "두 번째 쏠 때마다 불씨 셋을 쏜다", "spin_every": null, "spread_every": 2 }] } } },
-	"spark": { "name": "불씨 화살", "text": "횃불이 2.5초마다 빛 안의 적에게 불씨를 쏜다", "spark_every": 2.5,
+	"spark": { "side": "torch", "name": "불씨 화살", "text": "횃불이 2.5초마다 빛 안의 적에게 불씨를 쏜다", "spark_every": 2.5,
 		"levels": [{ "text": "횃불이 1.6초마다 불씨를 쏜다", "spark_every": 1.6 },
 			{ "text": "횃불이 1.2초마다 불씨를 쏜다", "spark_every": 1.2 }] },
-	"vampire": { "name": "흡혈 칼날", "text": "칼로 8번 처치할 때마다 체력 1, 5번째 밤부터 필요한 처치 수가 밤마다 25%씩 늘어난다",
+	"vampire": { "side": "keeper", "name": "흡혈 칼날", "text": "칼로 8번 처치할 때마다 체력 1, 5번째 밤부터 필요한 처치 수가 밤마다 25%씩 늘어난다",
 		"vamp_kills": 8, "vamp_grow": 1.25, "vamp_from": 4,
 		"levels": [{ "text": "칼로 5번 처치할 때마다 체력 1, 5번째 밤부터 밤마다 25%씩 늘어난다", "vamp_kills": 5 }],
 		"as": { "woodcutter": { "name": "흡혈 도끼", "text": "도끼로 8번 처치할 때마다 체력 1, 5번째 밤부터 필요한 처치 수가 밤마다 25%씩 늘어난다",
 				"levels": [{ "text": "도끼로 5번 처치할 때마다 체력 1, 5번째 밤부터 밤마다 25%씩 늘어난다" }] },
 			"mage": { "name": "흡혈 불씨", "text": "불씨로 8번 처치할 때마다 체력 1, 5번째 밤부터 필요한 처치 수가 밤마다 25%씩 늘어난다",
 				"levels": [{ "text": "불씨로 5번 처치할 때마다 체력 1, 5번째 밤부터 밤마다 25%씩 늘어난다" }] } } },
-	"big_torch": { "name": "큰 횃불", "text": "연료 최대치 +30, 새벽에 그만큼 더 채워진다", "fuel_bonus": 30.0,
+	"big_torch": { "side": "torch", "name": "큰 횃불", "text": "연료 최대치 +30, 새벽에 그만큼 더 채워진다", "fuel_bonus": 30.0,
 		"levels": [{ "text": "연료 최대치 +60, 새벽에 그만큼 더 채워진다", "fuel_bonus": 60.0 }] },
-	"swift": { "name": "빠른 칼놀림", "text": "베기 간격이 30% 짧아진다", "attack_mult": 0.7, "from_night": 10,
+	"guard": { "side": "keeper", "only": "knight", "name": "굳센 방패", "text": "맞으면 무적이 0.6초 길어지고 곁의 적을 밀쳐 내며 피해 1",
+		"guard_invuln": 0.6, "guard_reach": 30.0, "guard_push": 1.5, "guard_damage": 1,
+		"levels": [{ "text": "맞으면 무적이 1초 길어지고 더 멀리까지 밀쳐 내며 피해 2", "guard_invuln": 1.0, "guard_reach": 42.0, "guard_damage": 2 }] },
+	"momentum": { "side": "keeper", "only": "knight", "name": "기세", "text": "적을 처치하면 3초 동안 25% 빨리 걷고 베기 간격이 30% 짧아진다",
+		"haste": 1.25, "haste_time": 3.0, "haste_attack": 0.7,
+		"levels": [{ "text": "적을 처치하면 4초 동안 40% 빨리 걷고 베기 간격이 30% 짧아진다", "haste": 1.4, "haste_time": 4.0 }] },
+	"splitter": { "side": "keeper", "only": "woodcutter", "name": "쪼개기", "text": "도끼로 처치한 적이 가끔(8%) 장작을 남긴다", "log_chance": 0.08,
+		"levels": [{ "text": "도끼로 처치한 적이 더 자주(14%) 장작을 남긴다", "log_chance": 0.14 }] },
+	"big_pack": { "side": "keeper", "only": "woodcutter", "name": "큰 지게", "text": "장작을 하나 더 든다", "carry_bonus": 1 },
+	"piercing": { "side": "keeper", "only": "mage", "name": "꿰뚫는 불씨", "text": "불씨가 적 하나를 더 꿰뚫고, 꿰뚫는 적마다 터진다", "pierce_bonus": 1, "pierce_burst": true,
+		"levels": [{ "text": "불씨가 적 둘을 더 꿰뚫고, 꿰뚫는 적마다 터진다", "pierce_bonus": 2 }] },
+	"kindle": { "side": "keeper", "only": "mage", "name": "불씨 옮기기", "text": "불씨로 처치한 적이 가까운 적에게 작은 불씨를 튀긴다", "kindle_reach": 40.0,
+		"levels": [{ "text": "불씨로 처치한 적이 더 먼 적에게도 작은 불씨를 튀긴다", "kindle_reach": 64.0 }] },
+	"scorch": { "side": "torch", "needs": ["ember_ring", "warm_glow"], "name": "화염 고리", "text": "불씨 고리가 4초마다 체력 1인 적을 마저 태운다 (보스는 빼고)", "scorch_every": 4.0 },
+	"beacon": { "side": "torch", "needs": ["spark", "fire_blade"], "name": "불 표적", "text": "빛 안의 적을 베면 횃불이 그 적이나 가까운 적에게 불씨를 쏜다 (1초에 한 번)", "beacon_every": 1.0,
+		"as": { "woodcutter": { "text": "빛 안의 적을 찍으면 횃불이 그 적이나 가까운 적에게 불씨를 쏜다 (1초에 한 번)" },
+			"mage": { "text": "빛 안의 적을 맞히면 횃불이 그 적이나 가까운 적에게 불씨를 쏜다 (1초에 한 번)" } } },
+	"bramble": { "side": "keeper", "needs": ["dash", "thorns"], "name": "가시 돌진", "text": "돌진으로 스친 적에게 피해 2", "dash_damage": 2 },
+	"blast": { "side": "torch", "needs": ["big_logs", "woodpile"], "name": "장작 폭발", "text": "장작을 넣으면 횃불 곁의 적이 밀려난다", "feed_reach": 40.0, "feed_push": 1.5 },
+	"swift": { "side": "keeper", "name": "빠른 칼놀림", "text": "베기 간격이 30% 짧아진다", "attack_mult": 0.7, "from_night": 10,
 		"levels": [{ "text": "베기 간격이 45% 짧아진다", "attack_mult": 0.55 },
 			{ "text": "베기 간격 60% 짧게, 최대: 닿는 적을 저절로 벤다", "attack_mult": 0.4, "auto_attack": true }],
 		"as": { "woodcutter": { "name": "빠른 도끼질", "text": "도끼질 간격이 30% 짧아진다",
@@ -290,14 +414,35 @@ const UPGRADES := {
 					{ "text": "쏘는 간격 절반으로, 최대: 닿는 적에게 저절로 쏜다", "attack_mult": 0.5 }] } } },
 }
 
+## The build: what a keeper can hold. slots: how many different upgrades of each side; once a side is full the torch
+## offers only further levels of what that side holds (an upgrade with from_night takes no slot and is offered all
+## the same). rerolls: how many times in a run an offer can be drawn again (World.step's "reroll"). rare_weight: a
+## rare upgrade's chance of being drawn, against 1 for any other; combo_weight: a combined upgrade's (a row with
+## needs). The torch has the more slots (docs/DECISIONS.md).
+const BUILD := { "slots": { "torch": 6, "keeper": 4 }, "rerolls": 2, "rare_weight": 0.5, "combo_weight": 5.0 }
+
+## What the torch gives when it has fewer upgrades to offer than NIGHT.offer_size: the offer is filled up from these,
+## drawn as upgrades are. Taken, one acts once, now, and is gone: it takes no slot and is not part of the build
+## (World.picks). fuel: fuel added; heal: hearts healed; logs: logs dropped round the torch, log_at pixels from it
+## (where logs fall by themselves: WOOD.keep_away); score: points added. Small on purpose: they come when a build is
+## done. One that only heals is left out while the keeper is unhurt (World.can_fill); the others can always come, and
+## there are NIGHT.offer_size of those, so an offer is never short of a card.
+const FILLERS := {
+	"kindling": { "name": "불쏘시개", "text": "지금 연료 +30 (가득 차면 거기까지)", "fuel": 30.0 },
+	"rest": { "name": "숨 고르기", "text": "지금 체력 1 회복", "heal": 1 },
+	"spare_log": { "name": "마른 장작 하나", "text": "횃불 곁에 장작 하나가 떨어진다", "logs": 1, "log_at": 48.0 },
+	"tale": { "name": "밤의 이야기", "text": "지금 점수 +50", "score": 50 },
+}
+
 ## The keeper's numbers that time its attack (PLAYER): the attack_mult upgrade (swift) shortens them all alike, so a
-## faster swing lands at the same share of it (World.stat).
+## faster swing lands at the same share of it (World.stat); so does haste_attack, for a while after a kill.
 const ATTACK_TIMES := ["attack_time", "attack_hit_at", "attack_hit_until"]
 
 ## Journey (여정): regions with a set number of nights, the last one a boss night; endless (끝없는 밤) is the game
 ## with no region, exactly as it has always been. A region row: name, nights, text (one line about what is new there),
-## after (the region that must be cleared first, "" for none), bosses (night -> { kinds, strength }: who comes that
-## night, through the boss system, as strong as strength makes them; a region has bosses only on these nights),
+## after (the region that must be cleared first, "" for none), bosses (night -> { kinds or turn, strength }: who comes
+## that night, through the boss system, as strong as strength makes them: kinds named, or the boss at that turn of
+## the run's own order (World.boss_order); a region has bosses only on these nights),
 ## clear_shards (Ember shards for clearing it, SHARDS). Optional: nights_table (its own NIGHTS rows, one per night; the
 ## endless table otherwise), light_mult (the torch's light radius in its fog), bog (mud patches, below), summon (boss
 ## kind -> the kind it calls there instead of its own), look (how src/art/painter.gd paints its ground).
@@ -316,8 +461,8 @@ const SWAMP_NIGHTS := [
 ]
 const REGIONS := {
 	"forest": {
-		"name": "어두운 숲", "nights": 5, "text": "늘 지키던 숲. 다섯째 밤에 그림자 군주가 온다", "after": "",
-		"bosses": { 3: { "kinds": ["slime_king"], "strength": 0.5 }, 5: { "kinds": ["shade_lord"], "strength": 0.7 } },
+		"name": "어두운 숲", "nights": 5, "text": "늘 지키던 숲. 셋째 밤과 다섯째 밤에 보스가 온다", "after": "",
+		"bosses": { 3: { "turn": 0, "strength": 0.5 }, 5: { "turn": 1, "strength": 0.7 } },
 		"clear_shards": 60,
 	},
 	"swamp": {
@@ -382,8 +527,8 @@ const CAMP := {
 ## that changes how it plays, one level. What each value does:
 ## knight: sweep (every value-th swing goes all the way round, as the spin upgrade; that upgrade's own count wins
 ## when it is taken), long_arm (pixels more reach), ward (the first value hits each night do not hurt);
-## woodcutter: big_back (logs more it can carry), wide_chop (pixels more on the round its axe comes down on), kindle
-## (fuel the torch gains for each enemy the axe kills); mage: big_splash (pixels more on its embers' burst), far_ember
+## woodcutter: dry_wood (fuel more each log it brings adds: its log_bonus), wide_chop (pixels more on the round its
+## axe comes down on), ember_axe (fuel the torch gains for each enemy the axe kills); mage: big_splash (pixels more on its embers' burst), far_ember
 ## (pixels further its embers fly), first_pierce (the first ember it fires each night goes through every enemy).
 const CAMP_CHARACTERS := {
 	"knight": {
@@ -396,11 +541,11 @@ const CAMP_CHARACTERS := {
 			{ "cost": 150, "text": "밤마다 처음 맞는 한 번은 다치지 않는다", "value": 1 }] },
 	},
 	"woodcutter": {
-		"big_back": { "name": "넓은 등짐", "levels": [
-			{ "cost": 50, "text": "장작을 넷까지 든다", "value": 1 }, { "cost": 120, "text": "장작을 다섯까지 든다", "value": 2 }] },
+		"dry_wood": { "name": "바싹 마른 나무", "levels": [
+			{ "cost": 50, "text": "나무꾼의 장작 하나에 연료 +2 더", "value": 2.0 }, { "cost": 120, "text": "나무꾼의 장작 하나에 연료 +4 더", "value": 4.0 }] },
 		"wide_chop": { "name": "넓은 도끼날", "levels": [
 			{ "cost": 45, "text": "찍는 자리 반경 +3", "value": 3.0 }, { "cost": 110, "text": "찍는 자리 반경 +6", "value": 6.0 }] },
-		"kindle": { "name": "불씨 도끼", "levels": [
+		"ember_axe": { "name": "불씨 도끼", "levels": [
 			{ "cost": 150, "text": "도끼로 처치할 때마다 횃불 연료 +3", "value": 3.0 }] },
 	},
 	"mage": {

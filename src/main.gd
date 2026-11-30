@@ -2,6 +2,7 @@
 ## world on Godot's fixed physics tick (D5), and shows the world by reading it (D4): src/art/painter.gd paints it.
 ## Words go in Control nodes such as Label, never into the world (C1): src/ui.gd holds them all.
 ## Touches become the same actions as keys in src/touch.gd, which main.gd merges in here.
+## It also says which seed each run is played on: a new one for every run a person starts (fresh_seed).
 extends Node2D
 
 const World := preload("res://src/sim/world.gd")
@@ -12,11 +13,13 @@ const Painter := preload("res://src/art/painter.gd")
 const Records := preload("res://src/records.gd")
 const Juice := preload("res://src/art/juice.gd")
 const Sfx := preload("res://src/audio/sfx.gd")
+const Music := preload("res://src/audio/music.gd")
 const Ui := preload("res://src/ui.gd")
 const Touch := preload("res://src/touch.gd")
 const Guide := preload("res://src/guide.gd")
 const Looks := preload("res://src/art/looks.gd")
 const Picker := preload("res://src/picker.gd")
+const GroundShader := preload("res://src/art/ground.gdshader")
 const Meta := preload("res://src/meta.gd")
 const Journey := preload("res://src/journey.gd")
 const Camp := preload("res://src/camp.gd")
@@ -27,16 +30,22 @@ const KEYS := {
 	KEY_X: "attack", KEY_J: "attack", KEY_SPACE: "attack",
 	KEY_SHIFT: "dash", KEY_K: "dash",
 	KEY_1: "pick_1", KEY_2: "pick_2", KEY_3: "pick_3", KEY_R: "restart",
-	KEY_Q: "reroll", # the camp's reroll, while the torch's offer is up
+	KEY_T: "retry", # from an ending: the same seed and keeper again
 }
 const PAUSE_KEYS := [KEY_P, KEY_ESCAPE]
 const HELP_KEY := KEY_H # brings the first screen back
-const SFX_DB := -12.0 # how loud the sound effects play: under the player's own music, if any
+const MUSIC_KEY := KEY_M # the music on or off; the effects stay
+const SFX_DB := -12.0 # how loud the sound effects play: over the music (MUSIC_DB)
+const MUSIC_DB := -19.0 # the loops, under the effects: a warning is never the quieter of the two (tools/goals_test.gd)
+const STING_DB := -14.0 # the dawn's and the win's stings
+const MUSIC_WORK_USEC := 3000 # the most of a frame spent making the music's samples, until they are all made
 const TORCH_LIGHT := Color("#ffcf8a")
 const TORCH_ENERGY := 1.25 # the night is nearly black, so what you see by is all the torch's
 const DAY_ENERGY := 0.3 # the torch still glows a little once the sun is up
 const FLARE_ENERGY := 0.5 # how much brighter the torch burns for a moment when it is fed
 const BOT_LOOKS := 90 # steps a demo bot leaves an offer on screen before it picks, so a person watching can read it
+const SEED_MOST := 999999 # a run's seed is 1 to this: few enough digits to read off the screen and to type after --seed=
+const STIR_BITS := 0x7fffffff # fresh_seed mixes on 31 bits, so that its products stay inside an int
 ## On the web, the first tap asks the browser for the whole screen held sideways (Android browsers allow it after a
 ## tap; an iPhone's Safari has no such call for a page, and nothing happens).
 const FULL_SCREEN_JS := "try{var d=document.documentElement;if(d.requestFullscreen){d.requestFullscreen({navigationUI:'hide'}).then(function(){if(screen.orientation&&screen.orientation.lock){return screen.orientation.lock('landscape');}}).catch(function(){});}}catch(e){}"
@@ -48,13 +57,20 @@ var bot_looked := 0 # steps the demo bot has spent on the offer in front of it
 var held := {}
 var pending := {} # presses since the last step; each counts for exactly one step (D6)
 var sky: CanvasModulate
+var ground: ShaderMaterial = null
 var overlay: Node2D # above the night and the lights: what glows by itself, and the HUD pictures
 var ui # src/ui.gd: every word on screen, and the offer cards
-var records # src/records.gd: the best runs on disk
+var records # src/records.gd: everything kept between plays
 var seed_value := 1
+var seed_fixed := false
 var torch_lights: Array = [] # one PointLight2D per ring of tongues (Painter.LIGHT_RINGS), turning against each other
 var juice # src/art/juice.gd: hit-stop, shake, and which sounds the last step made
 var sfx := {} # sound name -> its AudioStreamPlayer
+var music = Music.new() # src/audio/music.gd: how much of each loop sounds now
+var music_players := {} # loop or sting name -> its AudioStreamPlayer; none in a run without a screen
+var music_makers: Array = [] # the samples still to make, the next one first (Music.Maker)
+var winning := false # the win box is up (src/winbox.gd): the world waits until it is answered
+var goal_flag := 0 # --goal=N: the dawn that wins, to look at the win box
 var paused := false
 var intro := false # the first screen is up (src/ui.gd, src/guide.gd): the world waits until its start button
 var choosing := false # the choosing screen is up (src/chooser.gd): the world waits until a character is taken
@@ -63,9 +79,9 @@ var mapping := false # the journey's map is up (src/journey.gd): the world waits
 var camping := false # the camp is up (src/camp.gd), opened from the map
 var meta # src/meta.gd: the ember shards, the camp's levels and the journey's progress on disk
 var region := "" # where the runs go: a region of Config.REGIONS, or "" for endless
-var region_by_flag := false # --region=ID (or --region=endless) picked it: the map is skipped
-var mastery_flag := -1 # --mastery=N: the journey is played at that mastery level (dev and bot runs); -1: the chosen one
+var region_by_flag := false # --region=ID (or --region=endless) picked it, or --char=ID did (endless): the map is skipped
 var meta_flag := "" # --meta=max or --meta=none: a person's runs start with every camp level, or none, whatever is saved
+var mastery_flag := -1 # --mastery=N: the journey is played at that mastery level (dev and bot runs); -1: the chosen one
 var start_night := 0 # --night=N: each run (whoever keeps the torch) starts at the dusk of night N
 var start_slot := 1
 var player_light: PointLight2D
@@ -74,7 +90,7 @@ var touch # src/touch.gd: the stick and buttons on a phone
 ## Dev flags for looking at and measuring late nights; the replay and the balance tool never pass through here.
 ## --night=N starts at the dusk of night N (World.begin_at); --crowd=K keeps K enemies on the field and the keeper and
 ## the torch from failing (World.crowd); --perf prints, once a second, the crowd, the time world.step takes, the frame
-## time and the draw calls.
+## time and the draw calls. --flat paints the ground in flat colours.
 var crowd := 0
 var perf := false
 var perf_frames := 0
@@ -92,6 +108,7 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--seed="):
 			seed_value = int(a.substr(7))
+			seed_fixed = true
 		if a.begins_with("--skip="):
 			skip = int(a.substr(7))
 		if a.begins_with("--slot="): # which offer the bot always takes; --bot --seed=6 --slot=3 is the replay's night
@@ -100,6 +117,8 @@ func _ready() -> void:
 			crowd = int(a.substr(8))
 		if a.begins_with("--char="): # who keeps the torch, without the choosing screen (for the bot and dev runs)
 			character = a.substr(7)
+		if a.begins_with("--goal="):
+			goal_flag = int(a.substr(7))
 		if a.begins_with("--region="): # where the run goes, without the map: a region id, or endless
 			region = a.substr(9)
 			region_by_flag = true
@@ -110,11 +129,16 @@ func _ready() -> void:
 	perf = OS.get_cmdline_user_args().has("--perf")
 	if OS.get_cmdline_user_args().has("--bot"):
 		bot = Bot.new(slot)
+		seed_fixed = true
 	# The window's title is the game's name on the first screen. project.godot keeps the old config/name, which on
 	# desktop names the folder user://records.json lives in; the web build's page title comes from config/name.web.
 	get_window().title = Ui.INTRO_TITLE
 	records = Records.new()
+	ui = Ui.new() # its screens' states are there from here (the chooser's long night); its nodes are built by setup, below
+	records.saves = keeps(bot != null, DisplayServer.get_name() == "headless", staged(Array(OS.get_cmdline_user_args())))
+	records.settle()
 	meta = Meta.new()
+	meta.saves = records.saves # the same runs that may not write the records may not earn shards either
 	if region == Journey.ENDLESS:
 		region = ""
 	if region != "" and not Config.REGIONS.has(region):
@@ -125,16 +149,21 @@ func _ready() -> void:
 		character = "knight"
 	chosen_by_flag = character != ""
 	region_by_flag = region_by_flag or chosen_by_flag # --char=ID alone plays endless, as it always has: no map either
+	seed_value = _next_seed()
 	world = World.new(seed_value, character if chosen_by_flag else records.last_character(), region, _levels(), _mastery(region))
+	if goal_flag > 0:
+		world.goal = goal_flag
+	painter = Painter.new(seed_value)
+	painter.set_look(world)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--night="):
 			start_night = int(a.substr(8))
 			start_slot = slot
 			world.begin_at(start_night, slot)
+	if unasked(bot != null, chosen_by_flag):
+		_take_character(world.character)
 	for i in skip if bot != null else 0: # --bot --skip=N: the bot plays N steps before the first frame, to look at a late night
 		world.step(bot.frame(world))
-	painter = Painter.new(seed_value)
-	painter.set_look(world)
 	juice = Juice.new(seed_value)
 	juice.seen(world)
 	for name in Sfx.SOUNDS:
@@ -143,8 +172,17 @@ func _ready() -> void:
 		player.volume_db = SFX_DB
 		add_child(player)
 		sfx[name] = player
+	if makes_music(DisplayServer.get_name() == "headless"):
+		for name in Music.LOOPS.keys() + Music.STINGS.keys():
+			var player := AudioStreamPlayer.new()
+			player.volume_db = STING_DB if Music.STINGS.has(name) else -80.0
+			add_child(player)
+			music_players[name] = player
+			music_makers.append(Music.Maker.new(name))
 	sky = CanvasModulate.new()
 	add_child(sky)
+	if not OS.get_cmdline_user_args().has("--flat"):
+		_lay_paper()
 	for ring in Painter.LIGHT_RINGS:
 		var light := PointLight2D.new()
 		light.texture = ImageTexture.create_from_image(Painter.light_image(ring[0], Painter.LIGHT_LICK))
@@ -168,14 +206,14 @@ func _ready() -> void:
 		var t0 := Time.get_ticks_usec()
 		painter.paint_overlay(overlay, world)
 		perf_paint_us += Time.get_ticks_usec() - t0)
-	ui = Ui.new()
 	add_child(ui)
 	ui.setup(painter, records, overlay, bot.pick if bot != null else 0, world)
 	ui.meta = meta
+	ui.maps_back = maps_back()
 	ui.coach.on = bot == null and not records.guide_read() # the first night is coached until the guide has been read once
 	_set_intro(bot == null) # the demo bot starts at once
 	ui.chosen.connect(func(slot: int): pending["pick_%d" % (slot + 1)] = true)
-	ui.reroll_pressed.connect(func(): pending["reroll"] = true)
+	ui.rerolled.connect(func(): pending["reroll"] = true)
 	var touch_layer := CanvasLayer.new()
 	touch_layer.layer = ui.layer + 1
 	add_child(touch_layer)
@@ -183,13 +221,14 @@ func _ready() -> void:
 	touch_layer.add_child(touch)
 	touch.pause_pressed.connect(_toggle_pause)
 	touch.help_pressed.connect(func(): _set_intro(true)) # the H key's touch: over the pause screen too, as H is
+	touch.music_pressed.connect(func(): records.set_music(not records.music))
 	get_tree().root.size_changed.connect(_fit)
 	_fit()
 
 
-## The camp's levels a run starts with (Config.CAMP id -> level): none for the demo bot, and so for every run it
-## plays (src/meta.gd; the replay and the balance tool make their worlds with none too); for a person, what the camp
-## bought, or with --meta=max every level and with --meta=none none.
+## The camp's levels a run starts with (Config.CAMP id -> level, a character's own under its id): none for the demo
+## bot, and so for every run it plays (src/meta.gd; the replay and the balance tool make their worlds with none
+## too); for a person, what the camp bought, or with --meta=max every level and with --meta=none none.
 static func run_levels(bot_playing: bool, flag: String, saved: Dictionary) -> Dictionary:
 	if bot_playing:
 		return {}
@@ -209,25 +248,7 @@ func _mastery(id: String) -> int:
 	return 0 if bot != null or id == "" else meta.mastery(id)
 
 
-## On the web and on phones, the field keeps whole-pixel scaling unless that leaves it small (Touch.stretch_for).
-func _fit() -> void:
-	if OS.has_feature("web") or OS.has_feature("mobile"):
-		get_tree().root.content_scale_stretch = Touch.stretch_for(Vector2(get_tree().root.size))
-
-
-func _toggle_pause() -> void:
-	paused = not paused
-	ui.set_paused(paused, world)
-
-
-func _set_intro(on: bool) -> void:
-	intro = on
-	ui.intro = on
-	if on:
-		ui.guide.show(records.guide_read(), world.steps > 0)
-
-
-## The journey's map: open on where the last run went, the regions not open yet locked.
+## The journey's map: open on where the last run went, the regions not open yet locked, each region's mastery.
 func _set_mapping(on: bool) -> void:
 	mapping = on
 	ui.mapping = on
@@ -250,8 +271,8 @@ func _set_camping(on: bool) -> void:
 		ui.camp.show(Camp.SHARED)
 
 
-## A place taken on the map: the camp opens, or the next run goes there (from the camp's levels as they are now) and
-## the choosing screen opens for it, unless --char=ID already said who keeps the torch.
+## A place taken on the map: the camp opens, or the next run goes there (from the camp's levels and the mastery as
+## they are now) and the choosing screen opens for it, unless --char=ID already said who keeps the torch.
 func _take_place(id: String) -> void:
 	_set_mapping(false)
 	if id == Journey.CAMP:
@@ -261,42 +282,244 @@ func _take_place(id: String) -> void:
 	if region != "":
 		meta.choose_mastery(region, ui.journey.mastery.get(region, 0))
 	world.set_run(region, _levels(), _mastery(region))
-	painter.set_look(world)
-	if chosen_by_flag:
-		if start_night > 0:
-			world.begin_at(start_night, start_slot)
+	_relook()
+	if unasked(bot != null, chosen_by_flag):
+		_take_character(world.character)
 	else:
 		_set_choosing(true)
 
 
-## Where a new run of a person's begins: the map, or with --region=ID the choosing screen, or with --char=ID as well
-## nothing (the world restarts itself).
+## Where a person's first run begins, once the guide is closed: the map, or with --region=ID the choosing screen.
+## A run after it begins at the choosing screen as before (_again), which can go back to the map (maps_back).
 func _new_run() -> void:
 	if not region_by_flag:
 		_set_mapping(true)
-	elif not chosen_by_flag:
+	else:
 		_set_choosing(true)
+
+
+## Whether the choosing screen offers the way back to the journey's map: not when --region=ID or --char=ID chose.
+func maps_back() -> bool:
+	return not region_by_flag
+
+
+## The choosing screen gives way to the map (Esc, or its "지도" button: Journey.TO_MAP).
+func _back_to_map() -> void:
+	_set_choosing(false)
+	_set_mapping(true)
+
+
+## A camp item bought from the camp's screen: refused for a character not open yet (its items show locked).
+func _buy(key: String) -> void:
+	if "/" in key and not records.is_open(key.get_slice("/", 0)):
+		ui.bought(key, false, true)
+		return
+	ui.bought(key, meta.buy(key))
+
+
+## The ground for where the run is (a region's look, src/art/painter.gd), on the paper too.
+func _relook() -> void:
+	painter.set_look(world)
+	if ground != null:
+		ground.set_shader_parameter("ground", ImageTexture.create_from_image(Painter.ground_map(painter.look_id)))
+
+
+## The paper ground: one rectangle the size of the view under everything main.gd draws, which the shader fills with
+## crayon strokes in the ground's colours. The painter then leaves the ground out of what it paints.
+func _lay_paper() -> void:
+	ground = ShaderMaterial.new()
+	ground.shader = GroundShader
+	ground.set_shader_parameter("ground", ImageTexture.create_from_image(Painter.ground_map(painter.look_id)))
+	var rect := ColorRect.new()
+	rect.size = Config.VIEW
+	rect.z_index = -1
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rect.material = ground
+	add_child(rect)
+	painter.paper = true
+
+
+## On the web and on phones, the field keeps whole-pixel scaling unless that leaves it small (Touch.stretch_for).
+func _fit() -> void:
+	if OS.has_feature("web") or OS.has_feature("mobile"):
+		get_tree().root.content_scale_stretch = Touch.stretch_for(Vector2(get_tree().root.size))
+
+
+func _toggle_pause() -> void:
+	paused = not paused
+	ui.set_paused(paused, world)
+
+
+func _set_intro(on: bool) -> void:
+	intro = on
+	ui.intro = on
+	if on:
+		ui.guide.show(records.guide_read(), world.steps > 0)
 
 
 func _set_choosing(on: bool) -> void:
 	choosing = on
 	ui.choosing = on
 	if on:
-		ui.chooser.show(world.character)
+		ui.chooser.show(world.character, locks(records.opened, unasked(bot != null, chosen_by_flag)), records.long_open())
 
 
-## The run starts (again) with this keeper: the same seed, the offers drawn for it.
-func _take_character(id: String) -> void:
-	records.remember_character(id)
-	world.choose(id)
+## The win box goes up or away (src/winbox.gd). While it is up the world is not stepped.
+func _set_winning(on: bool) -> void:
+	winning = on
+	ui.winning = on
+	bot_looked = 0
+	if on:
+		ui.winbox.show()
+	else:
+		ui.winbox.close()
+
+
+## The win box's answer: "go_on" plays on from the same step; "restart" records the run as it stands and starts anew.
+func _win_answer(did: String) -> void:
+	_set_winning(false)
+	if did == "restart":
+		records.close(world, seed_value, Time.get_datetime_string_from_system(false, true))
+		_again(false)
+
+
+## A new run from an ending or the win box: the same seed and keeper at once (same), or the choosing screen (the
+## keeper --char=ID named, without it).
+func _again(same: bool) -> void:
+	if same or unasked(bot != null, chosen_by_flag):
+		_take_character(world.character, same)
+	else:
+		_set_choosing(true)
+
+
+## A run starts with this keeper, on a new seed unless the seed is fixed or the run before is played again (same):
+## the offers are drawn for the keeper and the ground is laid out from the seed. The long night, when the choosing
+## screen has it on, moves the dawn that wins.
+func _take_character(id: String, same := false) -> void:
+	seed_value = _next_seed(same)
+	var long: bool = ui.chooser.long and world.region == "" # the long night is endless's: a journey ends at its clear
+	records.mode = "long" if long else ""
+	if goal_flag <= 0:
+		world.goal = Config.UNLOCKS.long.night if long else Config.GOAL.night
+	world.choose(id, seed_value)
 	if start_night > 0:
 		world.begin_at(start_night, start_slot)
-	_set_choosing(false)
+	painter.lay_ground(seed_value)
+	_relook()
+	print("run: seed %d, %s%s" % [seed_value, id, (", " + world.region) if world.region != "" else ""])
+
+
+## The seed the next world is made from: the fixed one, the one just played (same), or a new one from the system's
+## clock and the time since the game began.
+func _next_seed(same := false) -> int:
+	return seed_after(same, seed_fixed, seed_value, int(Time.get_unix_time_from_system() * 1000000.0), Time.get_ticks_usec())
+
+
+## Pure: the seed of the next run. The one in hand when the seed is fixed or the run is played again, else fresh_seed.
+static func seed_after(same: bool, fixed: bool, now: int, clock_usec: int, ticks_usec: int) -> int:
+	return now if same or fixed else fresh_seed(clock_usec, ticks_usec)
+
+
+## The characters the choosing screen keeps locked: those not opened yet. None when free: the demo bot and --char=ID
+## never ask what is open, so tools keep working on a new machine.
+static func locks(opened: Array, free: bool) -> Array:
+	return [] if free else Config.CHARACTERS.keys().filter(func(id): return not opened.has(id))
+
+
+## Whether this run may write the player's files (records, what is open, the music setting): not the demo bot's, not
+## one without a screen, not a staged one.
+static func keeps(is_bot: bool, headless: bool, staged_: bool) -> bool:
+	return not (is_bot or headless or staged_)
+
+
+## Whether a run is staged: started with a flag (args: the user's) that moves the goal or the night, --goal=N,
+## --night=N or --crowd=K. A dawn seen that way would open a character, or win.
+static func staged(args: Array) -> bool:
+	return args.any(func(a): return a.begins_with("--goal=") or a.begins_with("--night=") or a.begins_with("--crowd="))
+
+
+## Whether runs start without the choosing screen and its locks: the demo bot's, and those whose keeper --char=ID named.
+static func unasked(is_bot: bool, by_flag: bool) -> bool:
+	return is_bot or by_flag
+
+
+## Whether the music's players and samples are made: not in a run without a screen, which then needs no audio device.
+static func makes_music(headless: bool) -> bool:
+	return not headless
+
+
+## What holds the world this tick, so that it is not stepped: "screen" under the pause, the guide, the choosing
+## screen or a phone held upright (the presses made there are dropped), "win" under the win box alone (which those
+## presses may answer), "" when nothing does.
+static func held_by(paused_: bool, intro_: bool, choosing_: bool, upright: bool, winning_: bool) -> String:
+	return "screen" if paused_ or intro_ or choosing_ or upright else "win" if winning_ else ""
+
+
+## Whether the step that made these events won the run: the world tells it once ("won").
+static func won_in(events: Array) -> bool:
+	return events.any(func(ev): return ev.kind == "won")
+
+
+## What the presses of a step ask of an ending: "retry" (the same seed and keeper again), "restart" (a new run), or
+## "" for neither, while the run has not ended, and for the demo bot.
+static func asks_again(pressed: Dictionary, ended: bool, is_bot: bool) -> String:
+	if not ended or is_bot:
+		return ""
+	return "retry" if pressed.has("retry") else "restart" if pressed.has("restart") else ""
+
+
+## A run's seed, 1 to SEED_MOST, from two clocks in microseconds: the system's, which tells one launch from another,
+## and the time since the game began, which tells apart two starts inside one tick of the system's (on Windows it
+## moves a whole millisecond at a time). Pure: the same two numbers give the same seed.
+static func fresh_seed(clock_usec: int, ticks_usec: int) -> int:
+	var h := 0
+	for n in [clock_usec, ticks_usec]:
+		var left: int = n & 0x7fffffffffffffff
+		for i in 3:
+			h = _stir(h ^ (left & STIR_BITS))
+			left >>= 31
+	return 1 + h % SEED_MOST
+
+
+## One turn of fresh_seed's mix: 31 bits in, 31 bits out, no two inputs giving the same output, and each bit that goes
+## in moving about half of those that come out.
+static func _stir(h: int) -> int:
+	h = ((h ^ (h >> 16)) * 0x7feb352d) & STIR_BITS
+	h = ((h ^ (h >> 15)) * 0x5bd1e995) & STIR_BITS
+	return h ^ (h >> 16)
+
+
+## Whether an event is a mouse's own left button going down. The click Godot makes of every touch is not: the
+## touch itself has been heard by then (src/touch.gd), and would be answered twice.
+static func own_click(event: InputEvent) -> bool:
+	var b := event as InputEventMouseButton
+	return b != null and b.pressed and b.button_index == MOUSE_BUTTON_LEFT and b.device != InputEvent.DEVICE_ID_EMULATION
+
+
+## Any press is the first input a browser waits for before a page may sound (Music.may_play).
+func _input(event: InputEvent) -> void:
+	if (event is InputEventKey or event is InputEventMouseButton or event is InputEventScreenTouch) and event.is_pressed():
+		music.heard = true
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
 	var click := event as InputEventMouseButton
+	if k != null and not k.pressed: # a key let go is let go under every screen, or it would still be held when the screen closes
+		held.erase(KEYS.get(k.keycode, ""))
+		return
+	if k != null and k.pressed and not k.echo and k.keycode == MUSIC_KEY:
+		records.set_music(not records.music)
+		return
+	if winning and not intro: # the win box takes every key but M, and every click; a tap comes through src/touch.gd
+		var did := ""
+		if k != null and not k.echo and bot == null:
+			did = ui.winbox.key(k.keycode)
+		elif own_click(event) and bot == null and ui.winbox.listening():
+			did = touch.box_press(click.position, false)
+		if did != "":
+			_win_answer(did)
+		return
 	if intro: # the guide takes every key and click; only its start button (or Enter, Space) closes it
 		var did := ""
 		if k != null and k.pressed and not k.echo:
@@ -310,7 +533,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			records.read_guide()
 			var returning: bool = ui.guide.returning
 			_set_intro(false)
-			if not returning and bot == null:
+			if not returning and not unasked(bot != null, chosen_by_flag):
 				_new_run()
 			if touch.on and OS.has_feature("web"): # a tap on the start button asks for the whole screen
 				JavaScriptBridge.eval(FULL_SCREEN_JS, true)
@@ -336,11 +559,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			_set_camping(false)
 			_set_mapping(true)
 		elif did.begins_with(Camp.BUY):
-			ui.bought(did.substr(Camp.BUY.length()), meta.buy(did.substr(Camp.BUY.length())))
+			_buy(did.substr(Camp.BUY.length()))
 		return
 	if choosing: # the choosing screen takes every key and click; a card taken starts the run with that keeper
 		var took := ""
 		var moved := event as InputEventMouseMotion
+		if maps_back() and k != null and k.pressed and not k.echo and Journey.TO_MAP_KEYS.has(k.keycode):
+			_back_to_map()
+			return
+		if maps_back() and click != null and click.button_index == MOUSE_BUTTON_LEFT and not click.pressed and ui.chooser.listening() and Journey.TO_MAP.grow(Journey.PAD).has_point(click.position):
+			_back_to_map()
+			return
 		if k != null and k.pressed and not k.echo:
 			took = ui.chooser.key(k.keycode)
 		elif click != null and click.button_index == MOUSE_BUTTON_LEFT:
@@ -351,7 +580,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif moved != null:
 			ui.chooser.hover(moved.position)
 		if took != "":
+			records.remember_character(took)
+			_set_choosing(false)
 			_take_character(took)
+		return
+	if own_click(event): # on an ending's two buttons it asks what a tap there does; anywhere else, nothing
+		var asked: String = touch.box_press(click.position, false) if bot == null else ""
+		if asked != "":
+			pending[asked] = true
 		return
 	if k != null and k.pressed and not k.echo and k.keycode == HELP_KEY:
 		_set_intro(true)
@@ -366,15 +602,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		if slot >= 0:
 			pending["pick_%d" % (slot + 1)] = true
 		return
-	if k == null or not KEYS.has(k.keycode):
+	if k != null and k.pressed and world.phase == "pick" and k.keycode == Picker.REROLL_KEY:
+		if not k.echo and bot == null and ui.picker.reroll_key(k.keycode):
+			pending["reroll"] = true
+		return
+	if k == null or k.echo or not KEYS.has(k.keycode):
 		return
 	var action: String = KEYS[k.keycode]
-	if k.pressed and not k.echo:
-		if not held.has(action):
-			pending[action] = true
-		held[action] = true
-	elif not k.pressed:
-		held.erase(action)
+	if not held.has(action):
+		pending[action] = true
+	held[action] = true
 
 
 func _notification(what: int) -> void:
@@ -392,12 +629,22 @@ func _physics_process(_delta: float) -> void:
 	pending.merge(touch.take())
 	f.pressed = pending
 	pending = {}
-	if paused or intro or choosing or mapping or camping or touch.upright(): # presses made while paused are dropped; keys still held count again once it goes on
+	if mapping or camping: # under the map and the camp the world waits, as under the choosing screen
 		return
-	if f.pressed.has("restart") and Ui.ENDINGS.has(world.phase) and bot == null and not chosen_by_flag:
-		_new_run() # a new run: where it goes and who keeps the torch this time (the last ones in focus)
-		if mapping or choosing:
-			return
+	var holder := held_by(paused, intro, choosing, touch.upright(), winning)
+	if holder == "screen": # keys still held count again once it goes on
+		return
+	if holder == "win": # the demo bot reads the box for a while and keeps going
+		bot_looked += 1
+		if bot != null and bot_looked >= BOT_LOOKS * 2:
+			_win_answer("go_on")
+		elif bot == null and (f.pressed.has("go_on") or f.pressed.has("restart")):
+			_win_answer("go_on" if f.pressed.has("go_on") else "restart")
+		return
+	var again := asks_again(f.pressed, Ui.ENDINGS.has(world.phase), bot != null)
+	if again != "":
+		_again(again == "retry")
+		return
 	var holding: bool = juice.hold > 0 # hit-stop: the world is not stepped, so it is the same step a moment later
 	juice.frame()
 	position = juice.offset # the field and its lights; the HUD is on its own layer and stays put
@@ -423,6 +670,13 @@ func _physics_process(_delta: float) -> void:
 	juice.step(world)
 	for name in juice.sounds:
 		sfx[name].play()
+	for name in juice.stings if records.music and music.may_play(OS.has_feature("web")) else []:
+		var sting: AudioStreamPlayer = music_players.get(name)
+		if sting != null and sting.stream != null: # none in a run without a screen, or its sample is not made yet
+			sting.play()
+	music.sounded(juice.sounds)
+	if won_in(world.events):
+		_set_winning(true)
 	ui.after_step(world)
 	queue_redraw()
 	overlay.queue_redraw()
@@ -431,7 +685,10 @@ func _physics_process(_delta: float) -> void:
 func _process(delta: float) -> void:
 	if perf:
 		_perf(delta)
-	touch.mode = "off" if intro or choosing or mapping or camping else "paused" if paused else "ended" if Ui.ENDINGS.has(world.phase) else world.phase if world.phase == "pick" else "play"
+	touch.mode = "off" if intro or choosing or mapping or camping else "paused" if paused else "won" if winning else "ended" if Ui.ENDINGS.has(world.phase) else world.phase if world.phase == "pick" else "play"
+	touch.targets = ui.targets(world)
+	touch.music_on = records.music
+	_music(delta)
 	touch.dash_shown = world.mod("dash_every", 0.0) > 0.0
 	touch.attack_icon = Looks.character(world.character).button
 	touch.guide_controls = intro and ui.guide.page == Guide.CONTROLS
@@ -441,6 +698,8 @@ func _process(delta: float) -> void:
 	overlay.queue_redraw() # the ui's dim, flights and flashes move on real time, also while the world is not stepped
 	var day: float = painter.daylight(world)
 	sky.color = painter.sky(world)
+	if ground != null:
+		ground.set_shader_parameter("day", day)
 	var energy: float = lerpf(TORCH_ENERGY, DAY_ENERGY, day) * (Painter.flicker(world) + FLARE_ENERGY * painter.flare()) if world.fuel > 0.0 else 0.0
 	for i in torch_lights.size(): # together as bright as one light; where only one ring's tongue reaches, half
 		torch_lights[i].texture_scale = world.light_radius() * 2.0 / Painter.LIGHT_SIZE
@@ -460,6 +719,29 @@ func _process(delta: float) -> void:
 			light.position = lit[i][0]
 			light.texture_scale = lit[i][1] * 2.0 / Painter.LIGHT_SIZE
 			light.energy = lit[i][2] * (1.0 - day)
+
+
+## The music, every drawn frame: a few milliseconds of making its samples until all are made (each player gets its
+## sample when it is whole), then each loop's player turned to what the world asks for (src/audio/music.gd). A loop
+## plays from the moment it may (after the first press, in a browser) and is only ever turned down, never stopped;
+## the three of one length start on the same frame, so the tight one stays in step with the night's and the boss's.
+func _music(delta: float) -> void:
+	if music_players.is_empty():
+		return
+	if not music_makers.is_empty() and music_makers[0].work(Time.get_ticks_usec() + MUSIC_WORK_USEC):
+		var made = music_makers.pop_front()
+		music_players[made.name].stream = made.stream
+	music.frame(delta, Music.state(world, intro or choosing or mapping or camping), Music.urgency(world), records.music)
+	if not music.may_play(OS.has_feature("web")):
+		return
+	var layers_made: bool = Music.LAYERED.all(func(name): return music_players[name].stream != null)
+	for name in Music.LOOPS:
+		var player: AudioStreamPlayer = music_players[name]
+		if player.stream == null or (Music.LAYERED.has(name) and not layers_made):
+			continue
+		player.volume_db = MUSIC_DB + linear_to_db(maxf(music.gain(name), 0.0001))
+		if not player.playing:
+			player.play()
 
 
 ## --perf: once a second, how big the crowd is and what it costs. The draw calls are the last frame's.

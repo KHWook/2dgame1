@@ -3,23 +3,32 @@
 ##
 ## Phases: "pick" (time stands still while you choose a torch upgrade: at every dusk, and at set hours of the
 ## night), "night", and the endings, "out" (the torch died), "dead" (you did) and, on a journey, "clear" (the
-## region's last night kept, its bosses dead). Reaching dawn starts the next night. R restarts from an ending.
+## region's last night kept, its bosses dead). Reaching dawn starts the next night. R restarts from an ending; while
+## picking, "reroll" draws the offer again (Config.BUILD.rerolls a run, and the camp's reroll more).
 ##
-## A run is endless (region "", the game as it always was) or a journey through one of Config.REGIONS, and starts
-## from the camp's levels it is given (meta: Config.CAMP id -> level; {} for none), and a journey at a mastery level
+## A run is endless (region "": the game with its night-goal win) or a journey through one of Config.REGIONS (no
+## win at goal: a region ends at its own clear). It starts from the camp's levels it is given (meta: Config.CAMP id
+## -> level, and a character's own items under its id; {} for none), and a journey at a mastery level
 ## (Config.MASTERY, 0 for none; endless never has one). All are inputs like the seed: the same seed, keeper, region,
-## meta and mastery give the same run. With neither, nothing here differs from before them.
+## meta and mastery give the same run. With no region and no meta, nothing here differs from the game without them.
 ##
 ## events is how the world tells whoever shows it what happened in the last step. The rules only add to it and
 ## never read it. Kinds: "hit" and "kill" { pos, dir (away from the blow), enemy (its kind), tier }; "passed", the same
 ## for a blow that went through an enemy the dark protects; "banished", the same for an enemy the dawn clears
-## away; "fed" { pos } for a log put on the torch; "healed" { pos } for a berry eaten or a blade that drank enough; "warded" { pos } for a hit the knight's camp ward turned aside;
+## away; "fed" { pos } for a log put on the torch; "healed" { pos } for a berry eaten or a blade that drank enough;
+## "warded" { pos } for a hit the knight's camp ward turned aside;
 ## "dawn" { night } for the night that just ended; "shot" { pos } for a spark the torch fired; "cast" { pos } for an
 ## ember the keeper fired (a character whose attack is "shoot"); "boss" { enemy, pos }
-## for a boss that came out of the dark; "coming" { enemy, pos } Config.BOSS.warn seconds before it does, from
+## for a boss that came out of the dark; "boss_coming" { enemy, pos } Config.BOSS.warn seconds before it does, from
 ## there; "warn" { pos, at, enemy } for a boss about to strike (at: where), "landed" { pos, enemy } for the slime
 ## king coming down from a leap or a hop, "decoy" { pos, enemy } where the shade lord's decoy appears and "faded"
-## { pos, enemy } where one breaks or fades (src/sim/enemy.gd).
+## { pos, enemy } where one breaks or fades (src/sim/enemy.gd); "pack_coming" { enemy, pos, count } Config.SURGE.warn
+## seconds before a surge comes, from there, and "pack" { enemy, pos, count } when it does; "took" { id } for a card
+## taken from the offer (an upgrade or a filler); "wave" { pos, radius, ring } for enemies thrown back from pos out to
+## radius (ring: the ring the screen throws out there, one of Effects.RINGS); "burned" { pos, enemy, tier } for a moth
+## burning up in the flame, "spat" { pos, enemy } for a spitter letting its blob go and "beat" { pos, enemy } for a
+## drummer's beat (src/sim/enemy.gd); "splat" { pos, hurt } where a blob bursts on the keeper (hurt) or under a blow or an ember;
+## "won" { night } on the step of the dawn that ends night goal (Config.GOAL), once a run, right after its "dawn".
 extends RefCounted
 
 const Config := preload("res://src/sim/config.gd")
@@ -33,7 +42,7 @@ const ENDINGS := ["out", "dead", "clear"] # the phases that end a run
 var seed_value: int
 var character := "knight" # who keeps the torch this run (Config.CHARACTERS); choose() changes it
 var region := "" # the journey's region (Config.REGIONS), "" for endless
-var meta := {} # the camp's levels this run starts with (Config.CAMP id -> level), {} for none
+var meta := {} # the camp's levels this run starts with (Config.CAMP id -> level; a character's own under its id)
 var R := {} # the region's row, {} for endless
 var mastery := 0 # the journey's mastery level (Config.MASTERY), 0 for none and always 0 endless
 var stats: Dictionary # Config.PLAYER with the character's stats over it: the player's numbers
@@ -50,29 +59,41 @@ var logs: Array = [] # Vector2 positions on the ground
 var berries: Array = [] # Vector2 positions on the ground
 var fuel := 0.0
 var score := 0
-var picks: Array = [] # upgrade ids chosen so far, in order
-var offer: Array = [] # upgrade ids on the table while phase == "pick"
+var picks: Array = [] # upgrade ids chosen so far, in order: the build (a filler taken is not in it)
+var offer: Array = [] # the cards on the table while phase == "pick": ids of Config.UPGRADES, then of Config.FILLERS
+var rerolls := 0 # how many times this run an offer can still be drawn again
 var picks_done := 0 # how many of NIGHT.picks_at have been offered
 var next_spawn := 0.0
 var next_wood := 0.0
 var next_berry := 0.0
 var next_ember := 0.0
+var next_scorch := 0.0
 var next_spark := 0.0
 var next_thorn := 0.0
 var sparks: Array = [] # embers the torch fired: { pos, vel, life }
 var bolts: Array = [] # embers the keeper fired: { pos, dir, left (pixels it still flies), radius, pierce, hit (enemies it went through) }
+var blobs: Array = [] # what the spitters spat, in flight: { pos, dir, left (pixels it still flies), radius, speed }
+var boss_order: Array = [] # Config.BOSS.kinds in the order they take turns this run: drawn at the dusk of the run's
+						 # first boss night (_plan_night), [] until then
 var bosses_due: Array = [] # tonight's bosses still to come, first first: { kind, at (night time), from }; from is
 						 # where it comes from once its warning is given (Config.BOSS.warn before at), null until then
+var omen := "" # tonight's omen (Config.OMENS), "" on a night without one
+var surges_due: Array = [] # tonight's surges still to come, first first: { kind, at, size, from }, as bosses_due
+var surge_slow := 1.0 # what the gap between the trickle's enemies is multiplied by tonight, to make up for the surges
 var blade_kills := 0 # kills by the sword toward the next heal from the vampire upgrade
+var haste_until := 0.0 # the night time until which the keeper walks and attacks faster for a kill (haste, haste_attack)
+var next_beacon := 0.0 # the night time from which a blow in the light makes the torch fire again (beacon_every)
+var events: Array = [] # what happened in the last step; see the top of this file
 var bosses_killed := 0 # this run, for the shards (shards())
 var bogs: Array = [] # the region's mud: { pos, radius } (Config.REGIONS' bog), laid at the start of the run
 var puddles: Array = [] # poison left where a poison slime died: { pos, radius, life }
-var rerolls := 0 # offers the keeper may still draw again this run (the camp's reroll)
 var first_shot := true # the mage's first ember tonight is still to come (its camp's first_pierce)
-var events: Array = [] # what happened in the last step; see the top of this file
+var goal: int = Config.GOAL.night # the dawn that ends this night wins the run (main.gd moves it for the long night and --goal=N)
+var won := false # the run has seen that dawn. Told once (the "won" event); no rule reads it, so the nights after are the same
 var _mods := {} # what mod() looks up: key -> the values the picks set it to (see _remod)
 var _mods_for = null # the picks array _mods was worked out for (picks only ever grows, or is replaced)
 var _mods_count := -1 # and how many it held then
+var _mods_omen := ""
 var _light := 0.0 # light_radius() at _light_fuel
 var _light_fuel := NAN
 
@@ -87,21 +108,22 @@ func _init(seed_value_: int = 1, character_: String = "knight", region_: String 
 func _run_inputs(region_: String, meta_: Dictionary, mastery_: int) -> void:
 	region = region_
 	R = Config.REGIONS.get(region, {})
-	meta = meta_.duplicate()
+	meta = meta_.duplicate(true)
 	mastery = clampi(mastery_, 0, Config.MASTERY.most) if not R.is_empty() else 0
 
 
-## Start the run again with another keeper (Config.CHARACTERS): the same seed, so the same night, but the offers
-## are drawn again for it. Only before the run's first step, or from an ending.
-func choose(id: String) -> void:
-	character = id
+## Start a new run of another region ("" for endless) from other camp levels and mastery: the same seed and keeper.
+## Only before the run's first step, or from an ending (the journey's map, src/journey.gd, picks where it goes).
+func set_run(region_: String, meta_: Dictionary, mastery_: int = 0) -> void:
+	_run_inputs(region_, meta_, mastery_)
 	reset()
 
 
-## Start a new run of another region ("" for endless) from other camp levels: the same seed and keeper. Only before
-## the run's first step, or from an ending (the journey's map, src/journey.gd, picks where the next run goes).
-func set_run(region_: String, meta_: Dictionary, mastery_: int = 0) -> void:
-	_run_inputs(region_, meta_, mastery_)
+## Start the run again with a keeper (Config.CHARACTERS) and a seed: the night that seed gives, the offers drawn for
+## that keeper. It keeps this seed when it restarts by itself. Only before the run's first step, or from an ending.
+func choose(id: String, seed_value_: int) -> void:
+	character = id
+	seed_value = seed_value_
 	reset()
 
 
@@ -113,7 +135,7 @@ static func character_stats(id: String) -> Dictionary:
 
 
 ## A character's stats with the camp's levels on top (Config.CAMP: vigor adds hearts, haul quickens carrying and
-## reaches further for a log). With no levels it is character_stats() itself.
+## reaches further for a log; Config.CAMP_CHARACTERS: its own items). With no levels it is character_stats() itself.
 static func run_stats(id: String, levels: Dictionary) -> Dictionary:
 	var out := character_stats(id)
 	if camp_level(levels, "vigor") > 0:
@@ -134,11 +156,11 @@ static func _char_item(out: Dictionary, item: String, value) -> void:
 		"sweep": out.spin_every = value
 		"long_arm": out.reach += value
 		"ward": out.ward = value
-		"big_back": out.carry += value
+		"dry_wood": out.log_bonus += value
 		"wide_chop":
 			out.chop = out.chop.duplicate()
 			out.chop.radius += value
-		"kindle": out.kill_fuel = value
+		"ember_axe": out.kill_fuel = value
 		"big_splash":
 			out.bolt = out.bolt.duplicate()
 			out.bolt.splash += value
@@ -146,27 +168,6 @@ static func _char_item(out: Dictionary, item: String, value) -> void:
 			out.bolt = out.bolt.duplicate()
 			out.bolt.range += value
 		"first_pierce": out.first_pierce = true
-
-
-## The level of a character's camp item in levels (under the character's id), from 0, never past its last.
-static func char_level(levels: Dictionary, who: String, item: String) -> int:
-	var mine = levels.get(who, {})
-	if typeof(mine) != TYPE_DICTIONARY or not Config.CAMP_CHARACTERS.get(who, {}).has(item):
-		return 0
-	var n = mine.get(item, 0)
-	return clampi(int(n), 0, Config.CAMP_CHARACTERS[who][item].levels.size()) if typeof(n) == TYPE_INT or typeof(n) == TYPE_FLOAT else 0
-
-
-## Every camp item at its last level, the characters' too: the most a profile can hold.
-static func max_camp() -> Dictionary:
-	var out := {}
-	for id in Config.CAMP:
-		out[id] = Config.CAMP[id].levels.size()
-	for who in Config.CAMP_CHARACTERS:
-		out[who] = {}
-		for item in Config.CAMP_CHARACTERS[who]:
-			out[who][item] = Config.CAMP_CHARACTERS[who][item].levels.size()
-	return out
 
 
 ## The level of a camp item in levels, from 0, never past its last (a level from a file can be anything).
@@ -184,17 +185,39 @@ static func camp_value(levels: Dictionary, id: String):
 	return camp_row(levels, id).value if camp_level(levels, id) > 0 else 0
 
 
+## The level of a character's camp item in levels (under the character's id), from 0, never past its last.
+static func char_level(levels: Dictionary, who_: String, item: String) -> int:
+	var mine = levels.get(who_, {})
+	if typeof(mine) != TYPE_DICTIONARY or not Config.CAMP_CHARACTERS.get(who_, {}).has(item):
+		return 0
+	var n = mine.get(item, 0)
+	return clampi(int(n), 0, Config.CAMP_CHARACTERS[who_][item].levels.size()) if typeof(n) == TYPE_INT or typeof(n) == TYPE_FLOAT else 0
+
+
+## Every camp item at its last level, the characters' too: the most a profile can hold.
+static func max_camp() -> Dictionary:
+	var out := {}
+	for id in Config.CAMP:
+		out[id] = Config.CAMP[id].levels.size()
+	for who_ in Config.CAMP_CHARACTERS:
+		out[who_] = {}
+		for item in Config.CAMP_CHARACTERS[who_]:
+			out[who_][item] = Config.CAMP_CHARACTERS[who_][item].levels.size()
+	return out
+
+
 ## One of the keeper's numbers this run (stats), as the upgrades have it now: the times of its attack
-## (Config.ATTACK_TIMES) shortened by attack_mult.
+## (Config.ATTACK_TIMES) shortened by attack_mult, and by haste_attack for a while after a kill (haste_until).
 func stat(key: String):
 	if Config.ATTACK_TIMES.has(key):
-		return stats[key] * mod("attack_mult", 1.0)
+		return stats[key] * mod("attack_mult", 1.0) * (mod("haste_attack", 1.0) if time < haste_until else 1.0)
 	return stats[key]
 
 
 func reset() -> void:
 	rng = SimRng.new(seed_value)
 	events = []
+	won = false
 	night = 1
 	time = 0.0
 	steps = 0
@@ -206,50 +229,67 @@ func reset() -> void:
 	fuel = T.start_fuel
 	score = 0
 	picks = []
+	rerolls = Config.BUILD.rerolls + camp_value(meta, "reroll") # the camp's reroll adds to the run's own
 	picks_done = 0
 	next_spawn = N.first_spawn
 	next_wood = Config.WOOD.first
-	next_berry = Config.BERRY.first
 	next_ember = 0.0
+	next_scorch = 0.0
 	next_spark = 0.0
 	next_thorn = 0.0
 	sparks = []
 	bolts = []
+	blobs = []
+	boss_order = []
 	blade_kills = 0
+	haste_until = 0.0
+	next_beacon = 0.0
+	omen = ""
 	bosses_killed = 0
 	puddles = []
-	bosses_due = _plan_bosses()
+	first_shot = true
+	_dusk()
 	stats = run_stats(character, meta)
 	player = Player.new(stats)
-	first_shot = true
 	bogs = _lay_bogs()
 	if camp_level(meta, "kindling") > 0:
 		fuel = T.start_fuel * (1.0 + camp_value(meta, "kindling"))
-	rerolls = camp_value(meta, "reroll")
 	if camp_level(meta, "head_start") > 0: # one small upgrade, drawn like an offer of one, taken up to value levels
-		var pool := _pool().filter(func(id): return Config.CAMP.head_start.from.has(id))
-		var id: String = pool[rng.index(pool.size())]
-		for i in mini(camp_value(meta, "head_start"), max_level(id)):
-			_take(id)
+		var pool: Array = Config.UPGRADES.keys().filter(func(id): return Config.CAMP.head_start.from.has(id) and can_offer(id))
+		if not pool.is_empty():
+			var id: String = pool[rng.index(pool.size())]
+			for i in mini(camp_value(meta, "head_start"), max_level(id)):
+				_take(id)
 	_offer()
 
 
 ## Start at the dusk of night n instead of the first, as if every night before it had been kept: the offers those
 ## nights would have made are drawn and the one in slot is taken each time (the last slot when fewer are offered),
-## the keeper is rested and the torch topped up. For looking at and measuring late nights (the balance tool's
+## the keeper is rested and the torch at its start share. For looking at and measuring late nights (the balance tool's
 ## --late, main.gd's --night=N); a normal run never calls it.
 func begin_at(n: int, slot: int) -> void:
-	for i in (n - 1) * (1 + N.picks_at.size()):
-		if offer.is_empty():
-			break
-		_take(offer[mini(slot, offer.size()) - 1])
-		night = 1 + (i + 1) / (1 + N.picks_at.size()) # the night this next offer is made on (an upgrade's from_night)
-		_offer()
-	night = n
-	bosses_due = _plan_bosses()
+	play_offers((n - 1) * (1 + N.picks_at.size()), func(cards: Array) -> int: return mini(slot, cards.size()) - 1)
+	_dusk()
 	player.invuln_for = keeper_invuln()
 	player.hp = max_hp()
-	fuel = maxf(fuel, T.start_fuel * max_fuel() / T.max_fuel)
+	fuel = T.start_fuel * max_fuel() / T.max_fuel
+
+
+## Answers the offer on the table and the count - 1 after it without playing the nights between them, and leaves the
+## next one on the table: each is the offer its dusk or its hour of the night would have made (night and picks_done
+## move on as if every night were kept), and choose (the cards on the table -> which one, from 0) takes a card from
+## it. Nothing else of a night happens: no omen is drawn, nothing comes, and a filler taken gives nothing (there is
+## no night for it to help). For begin_at and the tools that measure builds (tools/variety.gd); a normal run never
+## calls it.
+func play_offers(count: int, choose: Callable) -> void:
+	for i in count:
+		if phase == "pick":
+			_take(offer[clampi(choose.call(offer), 0, offer.size() - 1)], false)
+		picks_done += 1
+		if picks_done > N.picks_at.size():
+			picks_done = 0
+			night += 1
+		_offer()
 
 
 ## For measuring crowds (main.gd's --crowd=K): bring the field up to k enemies of tonight's kinds, from the edges,
@@ -258,7 +298,7 @@ func crowd(k: int) -> void:
 	if phase != "night":
 		return
 	while enemies.size() < k:
-		enemies.append(Enemy.new(_who(_night_row().who), _edge_point(), _tier()))
+		enemies.append(Enemy.new(_who(who()), _edge_point(), _tier()))
 	player.hp = max_hp()
 	fuel = max_fuel()
 	if time > N.length * 0.9:
@@ -270,12 +310,10 @@ func later(delay: float, fn: Callable) -> void:
 	schedule.append({ "at": time + delay, "fn": fn })
 
 
-## The value an upgrade sets for key, at the level you have it, or fallback when no picked upgrade sets it.
-## Multipliers from different upgrades stack by product.
-## Every enemy asks this every step (its light, its speed), so what the picks set is worked out once per change of
-## picks (_mods) and only looked up here; the product is taken in the same order as ever, so it is the same float.
+## The value an upgrade sets for key, at the level you have it, or tonight's omen does, or fallback when neither
+## sets it. Multipliers from different upgrades, and the omen's, stack by product.
 func mod(key: String, fallback):
-	if not is_same(picks, _mods_for) or picks.size() != _mods_count:
+	if not is_same(picks, _mods_for) or picks.size() != _mods_count or omen != _mods_omen:
 		_remod()
 	var set_by = _mods.get(key)
 	if set_by == null:
@@ -288,16 +326,22 @@ func mod(key: String, fallback):
 	return v
 
 
-## For every key a picked upgrade sets: the values it is set to, in the order of Config.UPGRADES.
+## For every key a picked upgrade or tonight's omen sets: the values it is set to, in the order of Config.UPGRADES,
+## the omen's last.
 func _remod() -> void:
 	_mods_for = picks
 	_mods_count = picks.size()
+	_mods_omen = omen
+	_light_fuel = NAN
 	_mods = {}
+	var rows := []
 	for id in Config.UPGRADES:
 		var n := level(id)
-		if n == 0:
-			continue
-		var u := upgrade(id, n, character)
+		if n > 0:
+			rows.append(upgrade(id, n, character))
+	if omen != "":
+		rows.append(Config.OMENS[omen])
+	for u in rows:
 		for key in u:
 			if not _mods.has(key):
 				_mods[key] = []
@@ -361,9 +405,9 @@ func max_fuel() -> float:
 	return T.max_fuel + mod("fuel_bonus", 0.0)
 
 
-## Every enemy asks in_light() every step, so the radius is kept until the fuel or the picks change.
+## Every enemy asks in_light() every step, so the radius is kept until the fuel, the picks or the omen change.
 func light_radius() -> float:
-	if fuel != _light_fuel or not is_same(picks, _mods_for) or picks.size() != _mods_count:
+	if fuel != _light_fuel or not is_same(picks, _mods_for) or picks.size() != _mods_count or omen != _mods_omen:
 		# A big torch's extra fuel is a reserve: the light is as bright as it gets at the usual full tank.
 		_light = lerpf(T.light_min, T.light_max, clampf(fuel / T.max_fuel, 0.0, 1.0)) * mod("light_mult", 1.0)
 		if R.has("light_mult"): # a region's fog
@@ -378,6 +422,11 @@ func in_light(p: Vector2) -> bool:
 
 func max_hp() -> int:
 	return stats.hp + mod("hp_bonus", 0) + hardened_hp()
+
+
+## How many logs the keeper can hold at once: its character's, and the big pack's.
+func carry() -> int:
+	return stats.carry + mod("carry_bonus", 0)
 
 
 ## The hearts the keeper has gained by tonight (Config.HARDEN): hp_first on night from and one every hp_every nights after.
@@ -481,7 +530,9 @@ func step(inp) -> void:
 			reset()
 		return
 	if phase == "pick":
-		if inp.is_pressed("reroll") and reroll():
+		if inp.is_pressed("reroll") and can_reroll(): # a reroll that cannot be taken is ignored: a pick pressed with it still counts
+			rerolls -= 1
+			_offer(offer)
 			return
 		for i in offer.size():
 			if inp.is_pressed("pick_%d" % (i + 1)):
@@ -495,8 +546,10 @@ func step(inp) -> void:
 		for s in due:
 			s.fn.call()
 	player.step(self, inp)
+	_trample()
 	_haul()
 	_forage()
+	var hp_was: int = player.hp
 	for e in enemies:
 		if e.dead:
 			continue
@@ -505,11 +558,22 @@ func step(inp) -> void:
 		if not e.T.get("harmless", false) and e.touches(player) and player.hurt(e.pos):
 			if e.T.get("poison", false):
 				player.poison_t = maxf(player.poison_t, Config.POISON.time)
+			if e.move == "charge" and e.T.charge.get("drops_logs", false):
+				var across: Vector2 = e.aim.orthogonal() # beside the lane, on the side away from the keeper
+				if across.dot(player.pos - e.pos) > 0.0:
+					across = -across
+				for i in player.held:
+					logs.append((e.pos + across * (e.lane_half() + stats.grab)).clamp(Config.FIELD.position, Config.FIELD.end))
+				player.held = 0
+				player.carrying = false
 			var thorns: int = mod("thorns", 0)
 			if thorns > 0:
 				_damage(e, thorns, player.pos)
 		if player.wards < wards:
 			events.append({ "kind": "warded", "pos": player.pos })
+	_blobs()
+	if player.hp < hp_was:
+		_guard()
 	_prickle()
 	if not puddles.is_empty():
 		_puddles()
@@ -535,37 +599,133 @@ func _sweep() -> void:
 		born.clear()
 
 
-## Put three upgrades on the table, ones you don't have yet or the next level of ones you do (and that may come
-## tonight: from_night), and stop the clock.
-func _offer() -> void:
-	var pool := _pool()
-	offer = []
-	while offer.size() < N.offer_size and not pool.is_empty():
-		offer.append(pool.pop_at(rng.index(pool.size())))
-	phase = "pick" if not offer.is_empty() else "night"
+static func side(id: String) -> String:
+	return Config.UPGRADES[id].side
 
 
-## The upgrades the torch may offer now: ones not at their last level, and offered tonight (from_night).
-func _pool() -> Array:
-	return Config.UPGRADES.keys().filter(func(id): return level(id) < max_level(id) and offered_on(id, night))
+## Whether holding this upgrade uses one of its side's slots (Config.BUILD.slots): one the torch offers only from a
+## later night (from_night) uses none, nor does a combined one (needs).
+static func takes_slot(id: String) -> bool:
+	return not (Config.UPGRADES[id].has("from_night") or Config.UPGRADES[id].has("needs"))
 
 
-## Draw the offer on the table again (the camp's reroll), while some are left: the cards on it go back in the pool.
-func reroll() -> bool:
-	if phase != "pick" or rerolls <= 0:
+## Whether who can ever be offered this upgrade: its row's only, when it has one, names that character.
+static func open_to(id: String, who: String) -> bool:
+	return Config.UPGRADES[id].get("only", who) == who
+
+
+static func slots(side_id: String) -> int:
+	return Config.BUILD.slots[side_id]
+
+
+func slots_used(side_id: String) -> int:
+	var used := 0
+	for id in Config.UPGRADES:
+		if level(id) > 0 and side(id) == side_id and takes_slot(id):
+			used += 1
+	return used
+
+
+## Whether the torch may put this upgrade on the table now: it is this keeper's to have (only), both upgrades it
+## combines are held (needs), it has a level left and may come tonight (from_night), and it is held already, takes
+## no slot, or its side has a slot free.
+func can_offer(id: String) -> bool:
+	if not open_to(id, character) or not Config.UPGRADES[id].get("needs", []).all(func(part): return level(part) > 0):
 		return false
-	rerolls -= 1
-	_offer()
+	if level(id) >= max_level(id) or not offered_on(id, night):
+		return false
+	return level(id) > 0 or not takes_slot(id) or slots_used(side(id)) < slots(side(id))
+
+
+## Whether the torch may put this filler on the table now: it would give something (Config.FILLERS).
+func can_fill(id: String) -> bool:
+	var row: Dictionary = Config.FILLERS[id]
+	return row.has("fuel") or row.has("logs") or row.has("score") or player.hp < max_hp()
+
+
+## Whether this keeper can still come to hold this combined upgrade (a row with needs): it is not held, it and both
+## upgrades it needs are this keeper's to have (only), and those of the two not held yet still fit their sides' free
+## slots. What an ingredient's card and its line on the pause screen ask before they name it (Ui.combo_hint).
+func can_combine(made: String) -> bool:
+	var needs: Array = Config.UPGRADES[made].needs
+	if level(made) > 0 or not (needs + [made]).all(func(id): return open_to(id, character)):
+		return false
+	for side_id in Config.BUILD.slots:
+		var wanted: int = needs.filter(func(id): return level(id) == 0 and takes_slot(id) and side(id) == side_id).size()
+		if wanted > 0 and slots_used(side_id) + wanted > slots(side_id):
+			return false
 	return true
 
 
-## Take an offered upgrade. Most only change what mod() answers; hp_bonus also heals by as much as it grew, now.
-func _take(id: String) -> void:
-	var before: int = upgrade(id, level(id)).get("hp_bonus", 0) if level(id) > 0 else 0
-	picks.append(id)
+## A card's chance of being drawn, against 1: Config.BUILD.combo_weight for a combined upgrade, rare_weight for a
+## rare one.
+static func weight(id: String) -> float:
+	var row: Dictionary = Config.UPGRADES.get(id, {})
+	if row.has("needs"):
+		return Config.BUILD.combo_weight
+	return Config.BUILD.rare_weight if row.get("rare", false) else 1.0
+
+
+## Takes one card out of pool and returns it: one roll over the cards' weights.
+func _draw(pool: Array) -> String:
+	var total := 0.0
+	for id in pool:
+		total += weight(id)
+	var roll: float = rng.next() * total
+	for i in pool.size():
+		roll -= weight(pool[i])
+		if roll < 0.0:
+			return pool.pop_at(i)
+	return pool.pop_back()
+
+
+## Put Config.NIGHT.offer_size cards on the table and stop the clock: upgrades the torch may offer now (can_offer),
+## drawn by weight, and where those run short, the fillers that would give something (Config.FILLERS, can_fill).
+## shown: the cards of the offer this one replaces (a reroll); they come back only where there are not enough others.
+func _offer(shown: Array = []) -> void:
+	offer = []
+	for table in [Config.UPGRADES.keys().filter(can_offer), Config.FILLERS.keys().filter(can_fill)]:
+		for again in [false, true]:
+			var pool: Array = table.filter(func(id): return shown.has(id) == again)
+			while offer.size() < N.offer_size and not pool.is_empty():
+				offer.append(_draw(pool))
+	phase = "pick" if not offer.is_empty() else "night"
+
+
+## Whether a reroll would do anything now: an offer is up, the run has one left, and a new offer would hold a card
+## this one does not.
+func can_reroll() -> bool:
+	if phase != "pick" or rerolls <= 0:
+		return false
+	var cards: Array = Config.UPGRADES.keys().filter(can_offer)
+	if cards.any(func(id): return not offer.has(id)):
+		return true
+	return cards.size() < N.offer_size and Config.FILLERS.keys().filter(can_fill).any(func(id): return not offer.has(id))
+
+
+## Take an offered card. An upgrade joins the build: most only change what mod() answers; hp_bonus also heals by as
+## much as it grew, now. A filler (Config.FILLERS) does what it says once and is gone (nothing, when not act: an
+## offer answered without its night, play_offers).
+func _take(id: String, act := true) -> void:
 	offer = []
 	phase = "night"
+	events.append({ "kind": "took", "id": id })
+	if Config.FILLERS.has(id):
+		if act:
+			_fill(Config.FILLERS[id])
+		return
+	var before: int = upgrade(id, level(id)).get("hp_bonus", 0) if level(id) > 0 else 0
+	picks.append(id)
 	player.hp += upgrade(id, level(id)).get("hp_bonus", 0) - before
+
+
+func _fill(row: Dictionary) -> void:
+	fuel = minf(max_fuel(), fuel + row.get("fuel", 0.0))
+	player.hp = mini(max_hp(), player.hp + row.get("heal", 0))
+	score += row.get("score", 0)
+	var count: int = row.get("logs", 0)
+	for i in count:
+		logs.append(T.pos + Vector2(row.log_at, 0.0).rotated(TAU * i / count))
 
 
 func _end_or_offer() -> void:
@@ -623,6 +783,9 @@ func shards() -> Dictionary:
 func _dawn() -> void:
 	score += Config.SCORE.dawn
 	events.append({ "kind": "dawn", "night": night })
+	if night == goal and not won and R.is_empty(): # a journey has no night-goal win: it ends at its own clear
+		won = true
+		events.append({ "kind": "won", "night": night })
 	for e in enemies + born:
 		events.append({ "kind": "banished", "pos": e.pos, "dir": Vector2.UP, "enemy": e.kind, "tier": e.tier })
 		if e.carrying:
@@ -635,17 +798,20 @@ func _dawn() -> void:
 	picks_done = 0
 	next_spawn = N.first_spawn
 	next_wood = Config.WOOD.first
-	next_berry = Config.BERRY.first
 	next_ember = 0.0
+	next_scorch = 0.0
 	next_spark = 0.0
 	next_thorn = 0.0
+	haste_until = 0.0
+	next_beacon = 0.0
 	sparks = []
 	bolts = []
+	blobs = []
 	puddles = []
 	player.poison_t = 0.0
 	player.wards = stats.get("ward", 0)
 	first_shot = true
-	bosses_due = _plan_bosses()
+	_dusk()
 	player.invuln_for = keeper_invuln()
 	var heal: int = max_hp() if night >= Config.HARDEN.from else Config.DAWN.heal
 	player.hp = mini(max_hp(), player.hp + heal)
@@ -661,19 +827,57 @@ func _haul() -> void:
 		p.dropped = null
 	if p.carrying and p.pos.distance_to(T.pos) < T.reach + stats.radius:
 		for i in p.held: # every log held goes on the fire, each counted
-			fuel = minf(max_fuel(), fuel + T.log_fuel + mod("log_bonus", 0.0) + stats.log_bonus)
+			var k: float = mod("log_mult", 1.0)
+			fuel = minf(max_fuel(), fuel + (T.log_fuel + mod("log_bonus", 0.0) + stats.log_bonus) * k)
 			score += Config.SCORE.log
 			events.append({ "kind": "fed", "pos": T.pos })
 		p.held = 0
 		p.carrying = false
-	elif p.held < stats.carry:
+		var blast: float = mod("feed_reach", 0.0)
+		if blast > 0.0:
+			_shove(T.pos, blast, mod("feed_push", 1.0), "burst")
+	elif p.held < carry():
 		for i in logs.size():
 			# You pick a log up by walking onto it, so the one you just put down stays down until you step off it.
 			# One a step, until the arms are full.
 			if logs[i] != p.dropped and p.pos.distance_to(logs[i]) < stats.grab:
 				logs.remove_at(i)
-				p.take_log()
+				p.take_log(carry())
 				break
+
+
+## Throws back every enemy whose body comes within reach of from, as a blow of dmg would (push: share of a blow's
+## knockback; one of no damage only throws), and tells the screen (the "wave" event; ring: what it throws out there).
+func _shove(from: Vector2, reach: float, push: float, ring: String, dmg := 0) -> void:
+	events.append({ "kind": "wave", "pos": from, "radius": reach, "ring": ring })
+	for e in enemies:
+		if e.dead or e.pos.distance_to(from) >= reach + e.T.radius:
+			continue
+		if dmg > 0:
+			_damage(e, dmg, from, false, push)
+		else:
+			e.hit(0, from, push)
+
+
+## The sturdy shield (guard_reach): a hit just taken keeps the keeper from the next one longer and throws back what
+## stands round it, hurt.
+func _guard() -> void:
+	var reach: float = mod("guard_reach", 0.0)
+	if reach <= 0.0 or player.dead:
+		return
+	player.invuln += mod("guard_invuln", 0.0)
+	_shove(player.pos, reach, mod("guard_push", 1.0), "dust", mod("guard_damage", 0))
+
+
+## The thorn dash (dash_damage): while the keeper dashes, each enemy it touches is hurt, once a dash.
+func _trample() -> void:
+	var dmg: int = mod("dash_damage", 0)
+	if dmg <= 0 or player.dash_t <= 0.0:
+		return
+	for e in enemies:
+		if not e.dead and not player.dashed.has(e) and e.touches(player):
+			player.dashed.append(e)
+			_damage(e, dmg, player.pos - player.dash_dir)
 
 
 func drop_log(at: Vector2) -> void:
@@ -709,20 +913,47 @@ func _torch() -> void:
 	if ring > 0.0 and time >= next_ember:
 		next_ember = time + mod("ember_every", 1.0)
 		for e in enemies:
-			# The ring scorches but never kills: the last point is left for you to strike.
-			if e.hp > 1 and e.pos.distance_to(T.pos) <= ring:
+			# The ring scorches but never kills: the last point is left for you to strike (or for scorch, below).
+			if not e.dead and e.hp > 1 and e.pos.distance_to(T.pos) <= ring:
+				_damage(e, 1, T.pos)
+	var finish: float = mod("scorch_every", 0.0)
+	if ring > 0.0 and finish > 0.0 and time >= next_scorch:
+		next_scorch = time + finish
+		for e in enemies:
+			if not e.dead and e.hp <= 1 and not e.T.get("boss", false) and e.pos.distance_to(T.pos) <= ring:
 				_damage(e, 1, T.pos)
 	var every: float = mod("spark_every", 0.0)
-	if every > 0.0 and time >= next_spark:
-		var target = null # the nearest enemy in the light
-		for e in enemies:
-			if not e.dead and in_light(e.pos) and (target == null or e.pos.distance_to(T.pos) < target.pos.distance_to(T.pos)):
-				target = e
-		if target != null:
-			next_spark = time + every
-			var from: Vector2 = T.pos + Config.SPARK.mouth
-			sparks.append({ "pos": from, "vel": (target.pos - from).normalized() * Config.SPARK.speed, "life": Config.SPARK.life })
-			events.append({ "kind": "shot", "pos": from })
+	if every > 0.0 and time >= next_spark and _spark_at(_nearest(light_radius())):
+		next_spark = time + every
+
+
+## The living enemy nearest the torch, no further from it than within, or null.
+func _nearest(within: float):
+	var best = null
+	for e in enemies:
+		if not e.dead and e.pos.distance_to(T.pos) <= within and (best == null or e.pos.distance_to(T.pos) < best.pos.distance_to(T.pos)):
+			best = e
+	return best
+
+
+## The torch fires a spark (Config.SPARK) at target. False, and nothing fired, when there is none.
+func _spark_at(target) -> bool:
+	if target == null:
+		return false
+	var from: Vector2 = T.pos + Config.SPARK.mouth
+	sparks.append({ "pos": from, "vel": (target.pos - from).normalized() * Config.SPARK.speed, "life": Config.SPARK.life })
+	events.append({ "kind": "shot", "pos": from })
+	return true
+
+
+## The beacon (beacon_every): the keeper's own blow has just landed on e in the torch's light, so the torch fires a
+## spark at once, at e if it still lives and else at the enemy nearest the torch that a spark flies far enough to
+## reach (in the light or not), at most once every beacon_every seconds. The torch's own sparks (spark_every) come as
+## they would without it.
+func _beacon(e) -> void:
+	var every: float = mod("beacon_every", 0.0)
+	if every > 0.0 and time >= next_beacon and in_light(e.pos) and _spark_at(_nearest(Config.SPARK.speed * Config.SPARK.life) if e.dead else e):
+		next_beacon = time + every
 
 
 ## The thorn cloak pricks every enemy pressed up against you every so often, besides hurting the ones that hit you.
@@ -785,6 +1016,34 @@ func melee(p) -> void:
 		if not e.dead and not p.struck.has(e) and in_blow(e.pos, e.T.radius):
 			p.struck.append(e)
 			_damage(e, dmg, p.pos, true, stats.push)
+	for b in blobs:
+		if b.left > 0.0 and in_blow(b.pos, b.radius):
+			_pop(b, false)
+
+
+## A spitter's blob bursts where it is: on the keeper (hurt), or under a blow or an ember.
+func _pop(b: Dictionary, hurt: bool) -> void:
+	b.left = 0.0
+	events.append({ "kind": "splat", "pos": b.pos, "hurt": hurt })
+
+
+## What the spitters spat flies straight along its line, slowly, and is gone at the end of it or at the field's edge.
+## One that touches the keeper hurts it and bursts (it passes a keeper who cannot be hurt just now); a blow that
+## reaches one bursts it (melee, _bolts).
+func _blobs() -> void:
+	if blobs.is_empty():
+		return
+	for b in blobs:
+		if b.left <= 0.0:
+			continue
+		var go: float = minf(b.speed * Config.STEP, b.left)
+		b.pos += b.dir * go
+		b.left -= go
+		if not Config.FIELD.has_point(b.pos):
+			b.left = 0.0
+		elif b.pos.distance_to(player.pos) < b.radius + stats.radius and player.hurt(b.pos - b.dir):
+			_pop(b, true)
+	blobs = blobs.filter(func(b): return b.left > 0.0)
 
 
 ## A shooter's attack lets go (at PLAYER.attack_hit_at into it): one ember along the facing (World.aim turned it), or
@@ -794,7 +1053,7 @@ func shoot(p) -> void:
 	var fan: Array = [0.0]
 	if every > 0 and p.swings % every == 0:
 		fan = [-stats.bolt.spread, 0.0, stats.bolt.spread]
-	var pierce: int = stats.bolt.pierce
+	var pierce: int = stats.bolt.pierce + mod("pierce_bonus", 0)
 	if first_shot and stats.get("first_pierce", false): # the camp's first ember of the night goes through everything
 		pierce = Config.ENEMY.pierce_all
 	first_shot = false
@@ -813,7 +1072,7 @@ static func in_bolt(a: Vector2, b: Vector2, radius: float, at: Vector2, r: float
 
 ## The keeper's embers fly straight for their range and burn what they touch: more in the light (bolt.lit_bonus,
 ## and the fire blade as a shooter has it); one goes through pierce enemies (lit_pierce more where the one it burns
-## stands in the light), and stops at the next.
+## stands in the light), and stops at the next, where it bursts (pierce_burst: on each it goes through as well).
 func _bolts() -> void:
 	if bolts.is_empty():
 		return
@@ -823,6 +1082,9 @@ func _bolts() -> void:
 		var from: Vector2 = b.pos
 		b.pos = from + b.dir * go
 		b.left -= go
+		for s in blobs: # bursting a blob does not stop the ember
+			if s.left > 0.0 and in_bolt(from, b.pos, b.radius, s.pos, s.radius):
+				_pop(s, false)
 		for e in enemies:
 			if e.dead or b.hit.has(e) or not in_bolt(from, b.pos, b.radius, e.pos, e.T.radius):
 				continue
@@ -831,8 +1093,10 @@ func _bolts() -> void:
 			_damage(e, B.damage + ((B.lit_bonus + mod("lit_damage", 0)) if lit else 0), e.pos - b.dir, true, B.push)
 			if b.hit.size() > b.pierce + (B.lit_pierce if lit else 0):
 				b.left = 0.0
-				_splash(e) # it bursts where it stops: on the last enemy it burns, not on those it goes through
+				_splash(e) # it bursts where it stops: on the last enemy it burns (pierce_burst: on each it goes through too)
 				break
+			if mod("pierce_burst", false):
+				_splash(e)
 	bolts = bolts.filter(func(b): return b.left > 0.0)
 
 
@@ -868,15 +1132,21 @@ func _damage(e, n: int, from: Vector2, blade := false, push := 1.0) -> void:
 		return
 	e.hit(n, from, push)
 	events.append({ "kind": "kill" if e.dead else "hit", "pos": e.pos, "dir": dir, "enemy": e.kind, "tier": e.tier })
+	if blade:
+		_beacon(e)
 	if not e.dead:
 		return
 	score += e.T.get("score", Config.SCORE.kill)
 	if e.T.get("boss", false):
 		bosses_killed += 1
-	if blade and stats.has("kill_fuel"): # the woodcutter's camp kindle: each kill by the axe feeds the fire
+	if blade and stats.has("kill_fuel"): # the woodcutter's camp ember_axe: each kill by its own blow feeds the fire
 		fuel = minf(max_fuel(), fuel + stats.kill_fuel)
 	if e.T.get("poison", false):
 		puddles.append({ "pos": e.pos, "radius": Config.POISON.puddle_radius, "life": Config.POISON.puddle_life })
+	if mod("haste_time", 0.0) > 0.0:
+		haste_until = time + mod("haste_time", 0.0)
+	if blade:
+		_spoils(e)
 	var thirst := vamp_need()
 	if blade and thirst > 0:
 		blade_kills = mini(blade_kills + 1, thirst)
@@ -895,6 +1165,24 @@ func _damage(e, n: int, from: Vector2, blade := false, push := 1.0) -> void:
 			player.struck.append(half) # the swing that broke it does not also cut its halves
 
 
+## What the keeper's own blow leaves where it killed e: now and then a log (log_chance, rolled only by one who has
+## it), and a spark thrown at the nearest other enemy within kindle_reach of it (the torch's kind of spark: it burns
+## the first enemy it touches, and its kills throw none).
+func _spoils(e) -> void:
+	var chance: float = mod("log_chance", 0.0)
+	if chance > 0.0 and rng.chance(chance):
+		logs.append(e.pos.clamp(Config.FIELD.position, Config.FIELD.end))
+	var reach: float = mod("kindle_reach", 0.0)
+	var target = null
+	for o in enemies if reach > 0.0 else []:
+		var d: float = o.pos.distance_to(e.pos) - o.T.radius
+		if o != e and not o.dead and d < reach and (target == null or d < target.pos.distance_to(e.pos) - target.T.radius):
+			target = o
+	if target != null:
+		sparks.append({ "pos": e.pos, "vel": (target.pos - e.pos).normalized() * Config.SPARK.speed, "life": Config.SPARK.life })
+		events.append({ "kind": "shot", "pos": e.pos })
+
+
 ## How many sword kills the vampire blade wants for a heal tonight (0 without it): vamp_kills up to night vamp_from,
 ## and vamp_grow times as many on each night after it (rounded), so it keeps up with crowds that grow by a share
 ## every night: they give kills in plenty, and a want that grew by a fixed number would soon heal you every few
@@ -908,23 +1196,37 @@ func _spawns() -> void:
 	if time >= next_spawn:
 		var row := _night_row()
 		next_spawn = time + spawn_gap()
-		var kind := _who(row.who)
+		var kind := _who(who())
 		var at := _edge_point()
 		var tier := _tier()
 		enemies.append(Enemy.new(kind, at, tier))
-		var along := _along_edge(at)
 		var company: Array = row.get("with", {}).get(kind, [])
-		for i in company.size(): # beside it on the edge, one each side in turn
-			enemies.append(Enemy.new(company[i], at + along * Config.ENEMY.with_gap * (i / 2 + 1) * (1.0 if i % 2 == 0 else -1.0), tier))
+		for i in company.size():
+			enemies.append(Enemy.new(company[i], _beside(at, i), tier))
 	for b in bosses_due:
 		if b.from == null and time >= b.at - Config.BOSS.warn:
 			b.from = _edge_point()
-			events.append({ "kind": "coming", "enemy": b.kind, "pos": b.from })
+			events.append({ "kind": "boss_coming", "enemy": b.kind, "pos": b.from })
 	while not bosses_due.is_empty() and bosses_due[0].from != null and time >= bosses_due[0].at:
 		var b: Dictionary = bosses_due.pop_front()
 		var boss = _boss(b.kind, b.from)
 		enemies.append(boss)
 		events.append({ "kind": "boss", "enemy": boss.kind, "pos": boss.pos })
+	for s in surges_due:
+		if s.from == null and time >= s.at - Config.SURGE.warn:
+			s.from = _edge_point()
+			events.append({ "kind": "pack_coming", "enemy": s.kind, "pos": s.from, "count": s.size })
+	while not surges_due.is_empty() and surges_due[0].from != null and time >= surges_due[0].at:
+		var s: Dictionary = surges_due.pop_front()
+		var tier := _tier()
+		var apart: float = Config.SURGE.own.get(s.kind, {}).get("apart", 0.0)
+		enemies.append(Enemy.new(s.kind, s.from, tier))
+		for i in s.size - 1:
+			if apart > 0.0:
+				later(apart * (i + 1), func(): enemies.append(Enemy.new(s.kind, s.from, tier)))
+			else:
+				enemies.append(Enemy.new(s.kind, _beside(s.from, i), tier))
+		events.append({ "kind": "pack", "enemy": s.kind, "pos": s.from, "count": s.size })
 	if time >= next_wood:
 		next_wood = time + Config.WOOD.every * minf(1.0, Config.WOOD.pace / burn()) * mod("wood_mult", 1.0)
 		if logs.size() < Config.WOOD.max_on_ground + mod("wood_extra", 0):
@@ -932,20 +1234,137 @@ func _spawns() -> void:
 			if spot != null:
 				logs.append(spot)
 	if time >= next_berry:
-		next_berry = time + Config.BERRY.every
+		next_berry = time + Config.BERRY.every * mod("berry_mult", 1.0)
 		if berries.size() < Config.BERRY.max_on_ground:
 			var spot = _free_spot(Config.BERRY.keep_away)
 			if spot != null:
 				berries.append(spot)
 
 
-## Seconds from one enemy to the next at this point of tonight: the row's gap (from dusk to just before dawn),
-## shorter on every night past the table, but never under LATER_NIGHTS.min_gap; on a boss night, further apart.
+## Seconds from one of the trickle's enemies to the next right now: tonight's gap (_gap_at), further apart on a
+## night with surges (surge_slow) and as the omen has it (gap_mult).
 func spawn_gap() -> float:
+	var gap: float = _gap_at(time) * surge_slow * mod("gap_mult", 1.0)
+	return gap * Config.MASTERY.levels[mastery - 1].spawn if mastery > 0 else gap
+
+
+## Tonight's gap at t seconds into the night, before surges and omens: the row's (from dusk to just before dawn),
+## shorter on every night past the table, but never under LATER_NIGHTS.min_gap; on a boss night, further apart.
+func _gap_at(t: float) -> float:
 	var row := _night_row()
-	var apart: float = lerpf(row.spawn[0], row.spawn[1], clampf(time / N.length, 0.0, 1.0)) * pow(Config.LATER_NIGHTS.spawn, _nights_past())
-	apart = maxf(apart, Config.LATER_NIGHTS.min_gap) * (Config.BOSS.spawn_mult if _boss_night() else 1.0)
-	return apart * Config.MASTERY.levels[mastery - 1].spawn if mastery > 0 else apart
+	var apart: float = lerpf(row.spawn[0], row.spawn[1], clampf(t / N.length, 0.0, 1.0)) * pow(Config.LATER_NIGHTS.spawn, _nights_past())
+	return maxf(apart, Config.LATER_NIGHTS.min_gap) * (Config.BOSS.spawn_mult if _boss_night() else 1.0)
+
+
+## Dusk: what tonight brings is settled. Its omen is drawn, then the night is planned under it.
+func _dusk() -> void:
+	omen = _draw_omen()
+	_plan_night()
+
+
+## Tonight under its omen: when the first berry comes, its bosses, its surges. On the run's first boss night the
+## order the boss kinds take turns in is drawn first (boss_order): nights before it draw nothing for it.
+func _plan_night() -> void:
+	next_berry = Config.BERRY.first * mod("berry_mult", 1.0)
+	if _boss_night() and boss_order.is_empty():
+		boss_order = Config.BOSS.kinds.duplicate()
+		for i in range(boss_order.size() - 1, 0, -1): # Fisher-Yates on the run's rng: Array.shuffle() uses Godot's global one
+			var j: int = rng.index(i + 1)
+			var kind: String = boss_order[i]
+			boss_order[i] = boss_order[j]
+			boss_order[j] = kind
+	bosses_due = _plan_bosses()
+	_plan_surges()
+
+
+## Tonight's omen: one roll over the omens that may come (not last night's, and none before its own from). Before
+## Config.OMEN.from there is none, and nothing is rolled.
+func _draw_omen() -> String:
+	if night < Config.OMEN.from:
+		return ""
+	var last := omen
+	var pool: Array = Config.OMENS.keys().filter(func(id): return id != last and night >= Config.OMENS[id].get("from", 0))
+	return pool[rng.index(pool.size())]
+
+
+## Tonight's share of each enemy kind: its row's who, each kind the omen names multiplied by what it says.
+func who() -> Dictionary:
+	var shares: Dictionary = _night_row().who
+	var bent: Dictionary = mod("kinds", {})
+	if bent.is_empty():
+		return shares
+	var out := {}
+	for kind in shares:
+		out[kind] = shares[kind] * bent.get(kind, 1.0)
+	return out
+
+
+## How many packs come tonight and the most one holds (Config.SURGE.packs): [count, most], [0, 0] before from.
+func surge_packs() -> Array:
+	var out := [0, 0]
+	for r in Config.SURGE.packs:
+		if night >= maxi(r.from, Config.SURGE.from):
+			out = [r.count, r.most]
+	return out
+
+
+## Plans tonight's surges (surges_due) and how much further apart the trickle comes for them (surge_slow: it gives
+## up Config.SURGE.makes_up of what the packs hold). Each pack's kind and time are rolled here; its edge when it is
+## warned of, its tier when it comes.
+func _plan_surges() -> void:
+	surges_due = []
+	surge_slow = 1.0
+	var S: Dictionary = Config.SURGE
+	var packs := surge_packs()
+	var shares := who()
+	var kinds := {}
+	for kind in shares:
+		if S.kinds.has(kind):
+			kinds[kind] = shares[kind]
+	var count: int = packs[0]
+	if count == 0 or kinds.is_empty():
+		return
+	var bodies := _bodies_tonight()
+	var size: int = mini(packs[1], roundi(S.share * bodies / count))
+	if size < 2:
+		return
+	var part: float = N.length * (S.at[1] - S.at[0]) / count
+	var held := 0
+	for i in count:
+		var kind := _who(kinds)
+		var at: float = N.length * S.at[0] + part * (i + rng.next())
+		surges_due.append({ "kind": kind, "at": at, "size": pack_size(kind, size), "from": null })
+		held += pack_size(kind, size)
+	surge_slow = bodies / (bodies - held * S.makes_up)
+
+
+## How many a pack of kind holds on a night whose packs hold size: size, or the kind's own most (Config.SURGE.own)
+## where that is fewer.
+static func pack_size(kind: String, size: int) -> int:
+	return mini(size, Config.SURGE.own.get(kind, {}).get("most", size))
+
+
+## How many enemies the trickle alone would bring tonight, were there no surges: one every gap from the first,
+## each with its company (the row's with) at tonight's shares.
+func _bodies_tonight() -> float:
+	var spawns := 0
+	var t: float = N.first_spawn
+	while t < N.length:
+		spawns += 1
+		t += _gap_at(t) * mod("gap_mult", 1.0)
+	var with: Dictionary = _night_row().get("with", {})
+	var shares := who()
+	var total := 0.0
+	var each := 0.0
+	for kind in shares:
+		total += shares[kind]
+		each += shares[kind] * (1 + with.get(kind, []).size())
+	return spawns * each / total
+
+
+## Surges on their way that the screen has been told of: [{ kind, at, size, from }], from where each will come.
+func surges_coming() -> Array:
+	return surges_due.filter(func(s): return s.from != null)
 
 
 ## Whether bosses come tonight.
@@ -956,20 +1375,22 @@ func _boss_night() -> bool:
 
 
 ## Which bosses come tonight, in the order they come ([] on a night without): Config.BOSS.counts of them, the kinds
-## taking turns from boss night to boss night and, on a night with several, from one boss to the next.
+## taking turns from boss night to boss night and, on a night with several, from one boss to the next (so they are
+## different kinds), in this run's order (boss_order).
 func boss_kinds() -> Array:
 	if not _boss_night():
 		return []
-	if not R.is_empty():
-		return R.bosses[night].kinds
+	if not R.is_empty(): # a region's: its own kinds, or the run's boss order at its turn (turn)
+		var B: Dictionary = R.bosses[night]
+		var order: Array = boss_order if not boss_order.is_empty() else Config.BOSS.kinds # drawn at its first boss night's dusk
+		return B.kinds if B.has("kinds") else [order[B.turn % order.size()]]
 	var count := 0
 	for r in Config.BOSS.counts:
 		if night >= r.from:
 			count = r.count
-	var kinds: Array = Config.BOSS.kinds
 	var out := []
 	for i in count:
-		out.append(kinds[(night / Config.BOSS.every - 1 + i) % kinds.size()])
+		out.append(boss_order[(night / Config.BOSS.every - 1 + i) % boss_order.size()])
 	return out
 
 
@@ -987,20 +1408,21 @@ func bosses_coming() -> Array:
 	return bosses_due.filter(func(b): return b.from != null)
 
 
-## What a boss's hp and summons are multiplied by tonight (Config.BOSS.strength): gentle on the first boss night,
-## stronger on each one after it, up to most.
-func boss_strength() -> float:
+## What a boss of kind's hp and summons are multiplied by tonight (Config.BOSS.strength): gentle on the first boss
+## night (by its kind's opens as well), stronger on each one after it, up to most.
+func boss_strength(kind: String) -> float:
 	if not R.is_empty():
 		return (R.bosses[night].strength if R.bosses.has(night) else 1.0) * (1.0 + Config.MASTERY.boss_strength * mastery)
 	var S: Dictionary = Config.BOSS.strength
-	return minf(S.most, S.first + S.grow * (night / Config.BOSS.every - 1))
+	var before: int = night / Config.BOSS.every - 1
+	return minf(S.most, S.first + S.grow * before) * (S.opens[kind] if before == 0 else 1.0)
 
 
-## A boss of kind coming out of the dark at at, as strong as tonight makes it (boss_strength()): its hp rounded up,
+## A boss of kind coming out of the dark at at, as strong as tonight makes it (boss_strength): its hp rounded up,
 ## the enemies it calls and those it breaks into rounded, never under one. Its row, and so its score, stays as it is.
 func _boss(kind: String, at: Vector2):
 	var boss = Enemy.new(kind, at)
-	var k := boss_strength()
+	var k := boss_strength(kind)
 	boss.full_hp = ceili(boss.T.hp * k)
 	boss.hp = boss.full_hp
 	if boss.T.has("summon"):
@@ -1071,6 +1493,12 @@ func _along_edge(at: Vector2) -> Vector2:
 	return Vector2.RIGHT if is_equal_approx(at.y, f.position.y) or is_equal_approx(at.y, f.end.y) else Vector2.DOWN
 
 
+## Where the i-th (from 0) of those that come beside an enemy at at appears: along its edge, Config.ENEMY.with_gap
+## apart, one each side in turn.
+func _beside(at: Vector2, i: int) -> Vector2:
+	return at + _along_edge(at) * Config.ENEMY.with_gap * (i / 2 + 1) * (1.0 if i % 2 == 0 else -1.0)
+
+
 ## A point just outside a random screen edge.
 func _edge_point() -> Vector2:
 	var f := Config.FIELD.grow(Config.ENEMY.edge)
@@ -1096,7 +1524,7 @@ func _free_spot(keep_away: float):
 	return null
 
 
-## The region's mud (Config.REGIONS' bog), laid from the run's seed: count round patches, each wholly on the field
+## The region's mud (Config.REGIONS' bog), laid from the run's seed: count round patches, each wholly on the field,
 ## keep_away from the torch and apart from the others at their nearest; a patch that finds no spot in tries is left
 ## out. [] with no bog.
 func _lay_bogs() -> Array:
@@ -1114,7 +1542,7 @@ func _lay_bogs() -> Array:
 
 
 ## Whether a point is in the mud: within a patch's radius of its middle. The painter fills exactly the pixels whose
-## middles are (src/art/painter.gd's bog_image), so the mud you see is the mud that slows you.
+## middles are (src/art/painter.gd's disc_image), so the mud you see is the mud that slows you.
 func in_bog(p: Vector2) -> bool:
 	for b in bogs:
 		if p.distance_to(b.pos) < b.radius:

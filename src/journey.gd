@@ -23,6 +23,9 @@ const PATH_X := [62.0, 418.0] # the first node's middle and the last's
 const GO := Rect2(318.0, 214.0, 96.0, 24.0) # the go button, in the info panel's corner
 const LESS := Rect2(318.0, 180.0, 26.0, 24.0) # the mastery buttons, above it: one level down, one up
 const MORE := Rect2(388.0, 180.0, 26.0, 24.0)
+## The choosing screen's way back to the map (src/main.gd): this button in its top-left corner, or Esc.
+const TO_MAP := Rect2(4.0, 1.0, 56.0, 20.0)
+const TO_MAP_KEYS := [KEY_ESCAPE, KEY_BACKSPACE]
 const UP_KEYS := [KEY_UP, KEY_W]
 const DOWN_KEYS := [KEY_DOWN, KEY_S]
 const START_KEYS := Chooser.START_KEYS
