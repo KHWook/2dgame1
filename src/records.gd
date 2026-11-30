@@ -19,6 +19,7 @@
 extends RefCounted
 
 const Config := preload("res://src/sim/config.gd")
+const Gear := preload("res://src/sim/gear.gd")
 const World := preload("res://src/sim/world.gd")
 
 const KEEP := 10 # runs kept on disk
@@ -115,7 +116,7 @@ static func mastery_level(value) -> int:
 
 
 ## Camp levels from a file: each Config.CAMP item's level, if a whole number in its range, and each character's own
-## (Config.CAMP_CHARACTERS) under its id the same way; the rest left out.
+## (Config.CAMP_CHARACTERS) under its id the same way, and the gear each wore (Gear.worn); the rest left out.
 static func camp_levels(value) -> Dictionary:
 	var out := {}
 	if typeof(value) != TYPE_DICTIONARY:
@@ -134,6 +135,13 @@ static func camp_levels(value) -> Dictionary:
 				if not out.has(who):
 					out[who] = {}
 				out[who][item] = int(n)
+	var worn := {} # a journey's gear (src/sim/gear.gd), as far as each character can wear it
+	for who in Config.CHARACTERS:
+		var mine := Gear.worn(value, who)
+		if not mine.is_empty():
+			worn[who] = mine
+	if not worn.is_empty():
+		out["gear"] = worn
 	return out
 
 

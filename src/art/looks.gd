@@ -114,9 +114,18 @@ const CHARACTER_FRAMES := ["%s_down_a", "%s_down_b", "%s_up_a", "%s_up_b", "%s_s
 	"%s_down_atk", "%s_up_atk", "%s_side_atk", "%s_dead"]
 ## A weapon is drawn as its sprite and the variants the swing's upgrades show: <weapon>, _fire, _long, _long_fire.
 ## grip: the pixel of its sprite held in the fist.
+## The equipment's weapons (Config.GEAR's look) too: smear, the swing's smear they leave (src/art/painter.gd's SMEAR,
+## their own name when not given); head, pixels from an axe's end back to the middle of its head (an axe's chop);
+## staff, a mage's: held upright at rest and pointed where it casts, never swung, drawn as its sprite alone.
 const WEAPONS := {
 	"sword": { "grip": Vector2(1.5, 2.5) },
 	"axe": { "grip": Vector2(1.5, 3.5) },
+	"spear": { "grip": Vector2(1.5, 2.5), "smear": "sword" },
+	"rapier": { "grip": Vector2(1.5, 2.5), "smear": "sword" },
+	"heavy_axe": { "grip": Vector2(1.5, 4.5), "smear": "axe", "head": 5.0 },
+	"hatchet": { "grip": Vector2(1.5, 2.5), "smear": "axe", "head": 3.0 },
+	"long_staff": { "grip": Vector2(4.5, 2.5), "staff": true },
+	"cinder_rod": { "grip": Vector2(4.5, 2.5), "staff": true },
 }
 const WEAPON_FRAMES := ["%s", "%s_fire", "%s_long", "%s_long_fire"]
 
@@ -302,6 +311,17 @@ static func problems() -> Array:
 	for id in Config.CAMP: # the camp says which region an item waits for by its name (src/ui.gd)
 		if Config.CAMP[id].has("after") and not Config.REGIONS.has(Config.CAMP[id].after):
 			out.append("Camp item '%s' waits for region '%s', which is not in Config.REGIONS. Fix: name a region there, or take its after out." % [id, Config.CAMP[id].after])
+	out.append_array(gear_problems(Config.GEAR))
+	for id in Config.GEAR:
+		wanted.append(ICON % id)
+		var weapon: String = Config.GEAR[id].get("look", "")
+		if weapon != "" and WEAPONS.has(weapon):
+			for f in ["%s"] if WEAPONS[weapon].get("staff", false) else WEAPON_FRAMES:
+				wanted.append(f % weapon)
+	for slot in Config.GEAR_SLOTS:
+		if slot != "weapon":
+			wanted.append(ICON % ("gear_none_" + slot))
+	wanted.append("chest")
 	return out + Sprites.missing(wanted)
 
 
@@ -395,4 +415,35 @@ static func selftest() -> Array:
 		fails.append("[A2] missed an enemy dying in a way the effects do not know")
 	if not death_problems("x", DEFAULT).is_empty():
 		fails.append("[A2] flagged an enemy dying in chunks")
+	var good := { "x": { "name": "x", "slot": "clothes", "rarity": 1, "up": "x %s", "values": [1, 2, 3, 4, 5, 6], "shown": [1, 2, 3, 4, 5, 6], "down": "x", "special": "x" } }
+	var bad := good.duplicate(true)
+	bad.x.region = "nowhere"
+	bad.x.shown = [1]
+	if not gear_problems(good).is_empty():
+		fails.append("[A2] flagged a well-formed gear row: %s" % [gear_problems(good)])
+	if gear_problems(bad).size() < 2:
+		fails.append("[A2] missed a gear row naming no region and short of a level's words")
 	return fails
+
+
+## What is wrong with the equipment's rows (Config.GEAR) that the screen and the chests read: a slot the screen
+## knows, a weapon for a character there is (and a look WEAPONS knows), a rarity with a name, a region there is, and
+## for an item that rises, a value and a number to show for every level from +0 to the most.
+static func gear_problems(gear: Dictionary) -> Array:
+	var out := []
+	var levels: int = Config.GEAR_RAISE.most + 1
+	for id in gear:
+		var row: Dictionary = gear[id]
+		if not Config.GEAR_SLOTS.has(row.get("slot", "")):
+			out.append("Gear '%s' has no slot the screen knows. Fix: give it one of %s." % [id, Config.GEAR_SLOTS.keys()])
+		if row.get("slot", "") == "weapon" and not Config.CHARACTERS.has(row.get("who", "")):
+			out.append("Gear weapon '%s' is no character's. Fix: give it a who from Config.CHARACTERS." % id)
+		if row.get("look", "") != "" and not WEAPONS.has(row.look):
+			out.append("Gear '%s' is drawn as '%s', which WEAPONS does not know. Fix: add it (its grip) to WEAPONS in src/art/looks.gd." % [id, row.look])
+		if int(row.get("rarity", 0)) < 1 or int(row.get("rarity", 0)) >= Config.GEAR_RARITY.size():
+			out.append("Gear '%s' has a rarity with no name. Fix: one of 1 to %d (Config.GEAR_RARITY)." % [id, Config.GEAR_RARITY.size() - 1])
+		if row.get("region", "") != "" and not Config.REGIONS.has(row.region):
+			out.append("Gear '%s' is the region '%s''s, which is not in Config.REGIONS. Fix: name a region, or take its region out." % [id, row.region])
+		if not row.get("starter", false) and (row.get("values", []).size() != levels or row.get("shown", []).size() != levels):
+			out.append("Gear '%s' does not have a value and a number to show for each of its %d levels. Fix: its values and shown in Config.GEAR." % [id, levels])
+	return out

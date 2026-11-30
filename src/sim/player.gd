@@ -7,6 +7,7 @@ extends RefCounted
 
 const Config := preload("res://src/sim/config.gd")
 const Foes := preload("res://src/sim/foes.gd")
+const Gear := preload("res://src/sim/gear.gd")
 
 var P: Dictionary # its numbers: Config.PLAYER with its character's stats merged over
 var pos: Vector2
@@ -31,6 +32,7 @@ var dropped = null # where the log you just put down lies, until you step off it
 var poison_t := 0.0 # time it stays poisoned (Config.POISON): it walks slower meanwhile
 var wards := 0 # hits still to be turned aside tonight (the knight's camp ward): it does not lose a heart to them
 var log_guards := 0 # hits tonight that a log it carries can still take instead of a heart (the woodcutter's camp log guard)
+var last_stands := 0 # felling hits it can still stand tonight (the gear's glass charm, its special)
 
 
 func _init(stats: Dictionary = Config.PLAYER) -> void:
@@ -40,6 +42,7 @@ func _init(stats: Dictionary = Config.PLAYER) -> void:
 	invuln_for = P.invuln
 	wards = P.get("ward", 0)
 	log_guards = P.get("log_guard", 0)
+	last_stands = P.get("last_stand", 0)
 
 
 func step(world, inp) -> void:
@@ -51,6 +54,8 @@ func step(world, inp) -> void:
 	elif dash_t > 0.0:
 		dash_t -= Config.STEP
 		vel = dash_dir * P.dash_speed
+		if dash_t <= 0.0:
+			Gear.dash_ended(world, self)
 	elif hurt_t > 0.0:
 		hurt_t -= Config.STEP
 	else:
@@ -59,19 +64,19 @@ func step(world, inp) -> void:
 			(1.0 if inp.is_held("down") else 0.0) - (1.0 if inp.is_held("up") else 0.0)).normalized()
 		if inp.stick >= 0: # the touch stick, at full speed whichever way it points
 			dir = Vector2.from_angle(TAU * inp.stick / Config.STICK_DIRECTIONS)
-		var slow: bool = carrying and not world.mod("carry_full", false)
+		var slow: bool = carrying and not world.mod("carry_full", false) and not Gear.carries_free(world, self)
 		var lit: float = world.mod("lit_speed_mult", 1.0) if world.in_light(pos) else 1.0 # the bright fire upgrade
 		var haste: float = world.mod("haste", 1.0) if world.time < world.haste_until else 1.0
-		vel = dir * (carry_speed() if slow else P.speed) * lit * haste
-		if poison_t > 0.0:
+		vel = dir * (carry_speed() if slow else P.speed) * lit * haste * Gear.walk(world, self)
+		if poison_t > 0.0 and not P.get("poison_proof", false):
 			vel *= Config.POISON.slow
-		if not world.bogs.is_empty(): # a region's mud
+		if not world.bogs.is_empty() and not P.get("mud_proof", false): # a region's mud (not in the gear's bog boots)
 			vel *= world.ground_speed(pos)
 		if world.clung > 0: # leeches clinging (src/sim/foes.gd)
 			vel *= Foes.cling_slow(world)
 		if dir != Vector2.ZERO and attack_t < 0.0:
 			face = dir
-		var every: float = world.mod("dash_every", 0.0)
+		var every: float = world.dash_every()
 		if inp.is_pressed("dash") and every > 0.0 and dash_wait <= 0.0:
 			dash_dir = dir if dir != Vector2.ZERO else face
 			dash_t = P.dash_time
@@ -148,10 +153,15 @@ func hurt(from_pos: Vector2) -> bool:
 		lose_log()
 		invuln = invuln_for
 		return false
-	hp -= 1
+	if last_stands > 0 and hp <= 1 + P.get("hurt_more", 0): # the glass charm's special: a hit that would fell it, once a night
+		last_stands -= 1
+		invuln = invuln_for
+		return false
+	hp -= 1 + P.get("hurt_more", 0) # the glass charm: a hit costs more
 	invuln = invuln_for
-	hurt_t = P.hurt_time
-	vel = (pos - from_pos).normalized() * P.hurt_knock # a swing under way goes on: the blow you started still lands
+	if not P.get("steady", false): # the iron mail's special: no knockback, no stagger
+		hurt_t = P.hurt_time
+		vel = (pos - from_pos).normalized() * P.hurt_knock # a swing under way goes on: the blow you started still lands
 	if hp <= 0:
 		dead = true
 	return true

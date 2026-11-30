@@ -4,6 +4,7 @@
 ## Works on a file of its own under user://, never the player's.
 extends RefCounted
 
+const GearTest := preload("res://tools/gear_test.gd")
 const Records := preload("res://src/records.gd")
 const World := preload("res://src/sim/world.gd")
 const Config := preload("res://src/sim/config.gd")
@@ -653,6 +654,7 @@ static func _meta() -> Array:
 	if not Meta.run_levels(true, { "vigor": 2 }).is_empty() or Meta.run_levels(false, { "vigor": 2 }) != { "vigor": 2 }:
 		out.append("the bot's runs are not a clean profile, or the player's do not get their levels")
 	out.append_array(_meta_more())
+	out.append_array(GearTest.store()) # the equipment in the store (tools/gear_test.gd)
 	return out
 
 

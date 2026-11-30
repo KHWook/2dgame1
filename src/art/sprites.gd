@@ -3,6 +3,8 @@
 ## and tools/art_sheet.gd saves all of them enlarged as one PNG to look at.
 extends RefCounted
 
+const GearSprites := preload("res://src/art/gear_sprites.gd") # the equipment's pictures, kept in a file of their own
+
 const PALETTE := {
 	".": Color(0, 0, 0, 0),
 	"_": Color(0.05, 0.04, 0.09, 0.4), # ground shadow
@@ -2725,7 +2727,7 @@ static var _shelf_height := 0
 
 
 static func names() -> Array:
-	return SPRITES.keys() + VARIANTS.keys()
+	return SPRITES.keys() + VARIANTS.keys() + GearSprites.SPRITES.keys()
 
 
 ## Every tier's picture of every frame TIERS colours, by name ("slime_a~2").
@@ -2749,6 +2751,8 @@ static func rows(sprite: String) -> Array:
 		sprite = sprite.get_slice("~", 0)
 	if SPRITES.has(sprite):
 		return SPRITES[sprite]
+	if GearSprites.SPRITES.has(sprite):
+		return GearSprites.SPRITES[sprite]
 	var v: Array = VARIANTS[sprite]
 	var out: Array = SPRITES[v[0]].duplicate()
 	for i in v[1]:

@@ -7,6 +7,7 @@
 ## (as H does) while playing or paused, a key press hiding it all, and the scaling chosen for common phone screens.
 extends RefCounted
 
+const GearTest := preload("res://tools/gear_test.gd")
 const Touch := preload("res://src/touch.gd")
 const Config := preload("res://src/sim/config.gd")
 const World := preload("res://src/sim/world.gd")
@@ -45,6 +46,7 @@ static func run() -> Array:
 	out.append_array(_let_go())
 	out.append_array(_end_boxes())
 	out.append_array(_music_button())
+	out.append_array(GearTest.screens()) # the equipment screen and the chests (tools/gear_test.gd)
 	return out
 
 
