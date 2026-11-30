@@ -8,6 +8,8 @@ extends RefCounted
 
 const InputFrame := preload("res://src/sim/input_frame.gd")
 const Config := preload("res://src/sim/config.gd")
+const Boss := preload("res://src/sim/boss.gd")
+const Realm := preload("res://src/sim/realm.gd")
 
 const FIGHT_RANGE := 26.0
 const SWING_EVERY := 12 # steps between swing presses (shortened as the swing is: swift)
@@ -24,6 +26,13 @@ const SHOOT_DROP := 22.0 # a shooter carrying logs drops them to fight only what
 const SHOOT_HUNGRY := 0.75 # below this share of a full tank, with logs about, it does not stop to fight: it shoots on its way to the wood
 const STACK_NEAR := 60.0 # one that can carry more goes for another log this close, on its way to the torch
 const STACK_FUEL := 0.45 # while the torch holds at least this share of a full tank
+
+const ESCAPE := [12.0, 22.0, 34.0, 48.0, 64.0, 84.0] # how far the bot looks for ground out of the night lord's marks
+const ESCAPE_TURNS := 16 # directions it looks in
+const ARROW_SOON := 0.9 # seconds ahead an arrow on its way counts
+const SIDESTEP := 14.0 # pixels aside from an arrow's line
+const FLANK := 1.9 # radians off a shieldman's shield the bot circles to
+const LOG_WANT := 0.6 # in the dark, below this much lantern (or with a brazier out or dimmed) it fetches a log
 
 var pick := 1 # which offer slot this bot always takes
 
@@ -49,7 +58,37 @@ func frame(w) -> InputFrame:
 	var rush: bool = real.any(func(e): return e.T.has("lunge") and e.move in ["warn", "lunge"])
 	var shooter: bool = w.stats.attack == "shoot"
 	var chopper: bool = w.stats.attack == "chop"
-	if landing != null:
+	var lord = _lord(w)
+	var arrow = _arrow(w, p.pos)
+	var flank = foe if foe != null and foe.pattern == "shield" and not foe.move in ["bash", "open"] and p.pos.distance_to(foe.pos) < FIGHT_RANGE * 1.5 else null
+	if lord != null and Boss.marked(lord, p.pos):
+		goal = _escape(w, p.pos, lord) # the night lord's mark is under it: the nearest ground out of every mark
+	elif lord != null and lord.move in ["drain", "wave"] and w.braziers.any(func(b): return b.lit > 0.0):
+		goal = _safe_ring(w, p.pos) # its drain wave gathers: into a lit brazier's ring
+	elif arrow != null:
+		var across: Vector2 = arrow.dir.orthogonal()
+		if across.dot(p.pos - arrow.pos) < 0.0:
+			across = -across
+		goal = p.pos + across * SIDESTEP # an arrow on its way: aside from its line
+	elif w.clung > 0 and not p.carrying:
+		goal = p.pos
+		f.pressed["attack"] = true # a leech on it: cut it off
+	elif lord != null and w.dark and p.carrying:
+		goal = _brazier_for(w, p.pos) # a log in the dark: to a brazier
+	elif lord != null and w.dark and not p.carrying and lord.move != "stagger" and not w.logs.is_empty() and _wants_log(w):
+		goal = _nearest_point(p.pos, w.logs)
+	elif lord != null and lord.move != "intro" and (foe == lord or lord.move == "stagger" or p.pos.distance_to(lord.pos) < lord.T.radius + FIGHT_RANGE * 2.0):
+		goal = _at_lord(w, p, lord, f)
+	elif flank != null:
+		var side: Vector2 = flank.guard.rotated(FLANK)
+		if side.dot(p.pos - flank.pos) < flank.guard.rotated(-FLANK).dot(p.pos - flank.pos):
+			side = flank.guard.rotated(-FLANK)
+		goal = flank.pos + side * (flank.T.radius + Config.PLAYER.radius + KEEP)
+		if p.carrying:
+			f.pressed["attack"] = true
+		elif w.steps % maxi(1, roundi(SWING_EVERY * w.mod("attack_mult", 1.0))) == 0 and not shooter:
+			f.pressed["attack"] = true
+	elif landing != null:
 		# a leap is marked on it: step out of the shock sideways to the leap, on the torch's side (not into a fence)
 		var side: Vector2 = (landing.move_to - landing.pos).normalized().orthogonal()
 		if side == Vector2.ZERO:
@@ -101,6 +140,8 @@ func frame(w) -> InputFrame:
 		goal = foe.pos
 	if shooter and not p.carrying and foe != null and p.pos.distance_to(foe.pos) < SHOOT_FROM:
 		f.pressed["attack"] = true # a shooter shoots on its way, whatever it is doing (never while carrying: that drops the logs)
+	if not w.walls.is_empty(): # the ruins' rubble: round it
+		goal = w.detour(p.pos, goal, Config.PLAYER.radius)
 	var d: Vector2 = goal - p.pos
 	var clear: bool = foe == null or p.pos.distance_to(foe.pos) > FIGHT_RANGE * 2.0
 	if w.mod("dash_every", 0.0) > 0.0 and clear and d.length() > DASH_FROM:
@@ -174,3 +215,77 @@ static func _nearest_point(from: Vector2, points: Array) -> Vector2:
 		if from.distance_to(q) < from.distance_to(best):
 			best = q
 	return best
+
+
+
+## The night lord on the field, or null.
+static func _lord(w):
+	for e in w.enemies:
+		if e.pattern == "reign" and not e.dead:
+			return e
+	return null
+
+
+## The nearest ground, on the field and off the rubble, that none of the lord's marks covers (with CLEAR_OF to
+## spare), looking out ESCAPE far in ESCAPE_TURNS ways; where it stands when there is none.
+static func _escape(w, at: Vector2, lord) -> Vector2:
+	for r in ESCAPE:
+		var best = null
+		for i in ESCAPE_TURNS:
+			var d := Vector2.from_angle(TAU * i / ESCAPE_TURNS)
+			var q: Vector2 = at + d * r
+			if not Config.FIELD.has_point(q) or Boss.marked(lord, q) or Boss.marked(lord, q + d * CLEAR_OF):
+				continue
+			if best == null or q.distance_to(lord.pos) > best.distance_to(lord.pos):
+				best = q
+		if best != null:
+			return best
+	return at
+
+
+## An arrow on its way that would touch the bot within ARROW_SOON seconds where it stands, or null.
+static func _arrow(w, at: Vector2):
+	for a in w.arrows:
+		var rel: Vector2 = at - a.pos
+		var along: float = rel.dot(a.dir)
+		if along > 0.0 and along < a.speed * ARROW_SOON and absf(rel.dot(a.dir.orthogonal())) < a.radius + Config.PLAYER.radius + CLEAR_OF:
+			return a
+	return null
+
+
+## The middle of the lit brazier ring nearest it (where it stands when none is lit).
+static func _safe_ring(w, at: Vector2) -> Vector2:
+	var best = null
+	for b in w.braziers:
+		if b.lit > 0.0 and (best == null or at.distance_to(b.pos) < at.distance_to(best)):
+			best = b.pos
+	return best if best != null else at
+
+
+## Where to take a log in the dark: the nearest unlit brazier, else the dimmest.
+static func _brazier_for(w, at: Vector2) -> Vector2:
+	var best = null
+	for b in w.braziers:
+		if best == null or b.lit < best.lit or (b.lit == best.lit and at.distance_to(b.pos) < at.distance_to(best.pos)):
+			best = b
+	return best.pos if best != null else at
+
+
+## Whether, in the dark, a log is worth fetching now: a brazier out or dimmed, or the lantern low.
+static func _wants_log(w) -> bool:
+	return w.lantern < LOG_WANT or w.braziers.any(func(b): return b.lit < 1.0)
+
+
+## Fighting the lord: stand just off its body (on its far side from nothing in particular: where the bot already is)
+## and strike when it is in reach; a shooter keeps its distance and shoots.
+static func _at_lord(w, p, lord, f: InputFrame) -> Vector2:
+	var away: Vector2 = (p.pos - lord.pos).normalized() if p.pos != lord.pos else Vector2.DOWN
+	if w.stats.attack == "shoot":
+		f.pressed["attack"] = not p.carrying
+		return lord.pos + away * maxf(KITE, lord.T.radius + KITE * 0.5)
+	if p.pos.distance_to(lord.pos) < lord.T.radius + w.attack_range():
+		if p.carrying:
+			f.pressed["attack"] = true
+		elif w.steps % maxi(1, roundi(SWING_EVERY * w.mod("attack_mult", 1.0))) == 0:
+			f.pressed["attack"] = true
+	return lord.pos + away * (lord.T.radius + Config.PLAYER.radius + KEEP)

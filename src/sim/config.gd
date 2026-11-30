@@ -277,6 +277,19 @@ const ENEMY_TYPES := {
 	"drummer": { "hp": 2, "speed": 22.0, "radius": 6.0, "target": "light",
 		"drum": { "gap": 10.0, "beat": 0.5, "radius": 64.0, "speed_mult": 1.3 } },
 	"poison_slime": { "hp": 2, "speed": 14.0, "radius": 7.0, "target": "player", "poison": true },
+	"archer": { "hp": 2, "speed": 22.0, "radius": 6.0, "target": "player",
+		"bow": { "near": 62.0, "far": 104.0, "flee": 1.2, "every": 2.4, "warn": 0.7, "speed": 92.0, "reach": 180.0, "radius": 2.0,
+			"torch_from": 140.0, "fuel": 4.0 } },
+	"shieldman": { "hp": 3, "speed": 17.0, "radius": 7.0, "target": "player", "heavy": 0.5,
+		"shield": { "arc": 0.3, "turn": 2.0, "every": 3.6, "range": 42.0, "warn": 0.6, "speed": 150.0, "dist": 36.0, "open": 1.5 } },
+	"gargoyle": { "hp": 3, "speed": 34.0, "radius": 7.0, "target": "torch", "smother": 1.5,
+		"statue": { "look": 0.5, "range": 180.0 } },
+	"leech": { "hp": 1, "speed": 36.0, "radius": 4.0, "target": "player", "harmless": true, "flies": true,
+		"cling": { "slow": 0.8, "least": 0.55, "bite": 3.0 } },
+	"night_lord": {
+		"hp": 64, "speed": 26.0, "radius": 20.0, "target": "player", "heavy": 0.0,
+		"boss": true, "final": true, "name": "밤의 군주", "score": 500, "reign": true,
+	},
 	"slime_king": {
 		"hp": 16, "speed": 9.0, "radius": 13.0, "target": "torch", "smother": 1.2, "split_count": 2, "splits_into": "big_slime",
 		"boss": true, "name": "슬라임 왕", "heavy": 0.15, "summon": { "kind": "slime", "every": 8.0, "count": 2 }, "score": 150,
@@ -459,6 +472,23 @@ const SWAMP_NIGHTS := [
 	{ "burn": 4.3, "spawn": [1.18, 0.76], "who": { "slime": 0.3, "bat": 0.15, "thief": 0.1, "shade": 0.15, "big_slime": 0.05, "poison_slime": 0.25 } },
 	{ "burn": 4.6, "spawn": [1.06, 0.7], "who": { "slime": 0.25, "bat": 0.15, "thief": 0.1, "shade": 0.15, "big_slime": 0.05, "poison_slime": 0.3 } },
 ]
+## The ruins' and the heart's own nights (REGIONS' nights_table), as SWAMP_NIGHTS. The heart's last row is its boss
+## night: only what hunts the keeper comes then, for the torch is gone (FINALE).
+const RUINS_NIGHTS := [
+	{ "burn": 2.7, "spawn": [2.7, 1.85], "who": { "slime": 0.45, "bat": 0.15, "archer": 0.2, "shieldman": 0.2 } },
+	{ "burn": 3.1, "spawn": [2.3, 1.55], "who": { "slime": 0.35, "bat": 0.15, "thief": 0.1, "archer": 0.2, "shieldman": 0.2 } },
+	{ "burn": 3.5, "spawn": [1.75, 1.15], "who": { "slime": 0.3, "bat": 0.1, "thief": 0.1, "archer": 0.18, "shieldman": 0.17, "gargoyle": 0.15 } },
+	{ "burn": 3.9, "spawn": [1.45, 0.95], "who": { "slime": 0.28, "bat": 0.1, "thief": 0.08, "shade": 0.08, "archer": 0.17, "shieldman": 0.15, "gargoyle": 0.14 } },
+	{ "burn": 4.2, "spawn": [1.3, 0.85], "who": { "slime": 0.26, "bat": 0.1, "thief": 0.08, "shade": 0.08, "archer": 0.18, "shieldman": 0.16, "gargoyle": 0.14 } },
+	{ "burn": 4.5, "spawn": [1.2, 0.8], "who": { "slime": 0.24, "bat": 0.1, "thief": 0.08, "shade": 0.08, "archer": 0.18, "shieldman": 0.18, "gargoyle": 0.14 } },
+]
+const HEART_NIGHTS := [
+	{ "burn": 3.0, "spawn": [2.4, 1.6], "who": { "slime": 0.35, "archer": 0.2, "shieldman": 0.2, "leech": 0.25 } },
+	{ "burn": 3.4, "spawn": [1.9, 1.3], "who": { "slime": 0.3, "archer": 0.18, "shieldman": 0.17, "gargoyle": 0.1, "leech": 0.25 } },
+	{ "burn": 3.8, "spawn": [1.6, 1.05], "who": { "slime": 0.28, "bat": 0.08, "archer": 0.16, "shieldman": 0.15, "gargoyle": 0.13, "leech": 0.2 } },
+	{ "burn": 4.1, "spawn": [1.4, 0.95], "who": { "slime": 0.26, "bat": 0.08, "archer": 0.17, "shieldman": 0.16, "gargoyle": 0.13, "leech": 0.2 } },
+	{ "burn": 3.0, "spawn": [4.5, 3.5], "who": { "bat": 0.3, "archer": 0.25, "shieldman": 0.2, "leech": 0.25 } },
+]
 const REGIONS := {
 	"forest": {
 		"name": "어두운 숲", "nights": 5, "text": "늘 지키던 숲. 셋째 밤과 다섯째 밤에 보스가 온다", "after": "",
@@ -471,6 +501,19 @@ const REGIONS := {
 		"clear_shards": 100, "nights_table": SWAMP_NIGHTS, "light_mult": 0.82, "look": "swamp",
 		"summon": { "slime_king": "poison_slime" },
 		"bog": { "count": 6, "radius": [13.0, 22.0], "keep_away": 34.0, "apart": 6.0, "tries": 20, "slow": 0.6, "enemy_slow": 0.7 },
+	},
+	"ruins": {
+		"name": "무너진 성터", "nights": 6, "text": "무너진 벽이 길을 막는다. 해골 궁수, 방패병, 돌 석상이 산다", "after": "swamp",
+		"bosses": { 3: { "kinds": ["boar_chief"], "strength": 0.6 }, 6: { "kinds": ["shade_lord"], "strength": 1.6 } },
+		"clear_shards": 140, "nights_table": RUINS_NIGHTS, "look": "ruins",
+		"summon": { "shade_lord": "shieldman", "boar_chief": "archer" },
+		"rubble": { "count": 6, "sizes": [Vector2(34.0, 9.0), Vector2(9.0, 30.0), Vector2(20.0, 14.0)], "keep_away": 52.0,
+			"apart": 20.0, "edge": 22.0, "tries": 30 },
+	},
+	"heart": {
+		"name": "어둠의 심장", "nights": 5, "text": "밤이 시작된 곳. 넷째 밤을 넘기면 밤의 군주가 횃불을 삼킨다", "after": "ruins",
+		"bosses": { 5: { "kinds": ["night_lord"], "strength": 1.0, "at": 0.03 } },
+		"clear_shards": 250, "nights_table": HEART_NIGHTS, "look": "heart", "light_mult": 0.9, "finale": true,
 	},
 }
 
@@ -556,4 +599,58 @@ const CAMP_CHARACTERS := {
 		"first_pierce": { "name": "꿰뚫는 첫 불씨", "levels": [
 			{ "cost": 150, "text": "밤마다 첫 불씨는 모든 적을 꿰뚫는다", "value": 1 }] },
 	},
+}
+
+
+## The rubble of the ruins (REGIONS' rubble): count broken walls, each one of sizes (either way round), laid from the
+## run's seed wholly on the field at least edge pixels in from it, keep_away from the torch and apart from each other.
+## The keeper and what walks cannot pass through one (World.push_out); what walks goes round it (World.detour); what
+## flies goes over; an arrow breaks on it. Logs and berries never fall on one. around: pixels past a wall's corner
+## (beyond the walker's body) that a detour aims for; there: this close to that corner it counts as there (more than
+## the bot's dead zone); skin: a straight way to a corner may pass this close to the wall past the walker's body.
+const RUBBLE := { "around": 4.0, "there": 3.0, "skin": 0.5 }
+
+## The last night of a journey with finale (the heart): the night lord's. When it comes it walks to the torch and
+## swallows it (intro: the speed it walks at, then roar seconds it stands): from then the torch is gone, its fuel 0,
+## and the night is lost only when the keeper falls. The keeper carries a lantern: lantern.time seconds from full to
+## empty, lighting radius[0] (empty) to radius[1] (full) round it, grow more for each brazier ever lit. Empty, the
+## keeper loses a heart every starve seconds. Each blow that lands on the lord spills embers (a glow of glow.radius
+## for glow.life seconds) and refills hit of the lantern; standing in a lit brazier's ring refills ring a second.
+## braziers: where they stand; carrying logs into reach of one lights it (lit already, feeds it full again), fills
+## the lantern, and staggers the lord for stagger seconds, when blows do stagger_mult. A lit brazier lights ring
+## pixels round it at its strength (a drain wave dims it, at 0 it is out). The lord's core lights core pixels round
+## it. Beating the lord brings the torch back at its starting fuel.
+const FINALE := {
+	"intro": { "speed": 70.0, "roar": 1.5 },
+	"lantern": { "time": 45.0, "radius": [26.0, 62.0], "grow": 8.0, "starve": 4.0, "hit": 0.05, "ring": 0.1 },
+	"braziers": [Vector2(122.0, 118.0), Vector2(358.0, 118.0), Vector2(240.0, 226.0)],
+	"brazier": { "reach": 14.0, "ring": 42.0 },
+	"glow": { "radius": 18.0, "life": 1.2 },
+	"core": 34.0,
+	"stagger": 3.5, "stagger_mult": 2,
+}
+
+## The night lord's patterns (ENEMY_TYPES' reign), each marked on the ground before it lands (src/sim/boss.gd).
+## phases: the shares of its hp below which the second and third phase begin; a value given as [a, b, c] is per
+## phase. Between patterns it walks toward the keeper for rest seconds, stopping keep pixels off its body. pools:
+## the patterns each phase draws from, on the world's rng, never the same twice in a row. slam: count circles of
+## radius, the first on the keeper, the others spread round it; a keeper whose body is in one as it lands is hurt.
+## sweep: a sector of radius, half radians each side of the line to the keeper. charge: a band its body wide to where
+## the keeper stood (dist at most), run at speed; after it, it stands staggered for stagger seconds (blows do
+## FINALE.stagger_mult). summon: count of kinds called round it. drain: a wave out from it at speed pixels a second;
+## reaching a keeper outside every lit brazier's ring, it takes lantern of the lantern and dim of each lit
+## brazier's strength. snuff: a line to a lit brazier, then it is out. slam_sweep: both at once; charge_slam: a
+## charge, then circles round its end. roar: at each new phase it stands roaring for time, throws back what is within
+## reach (push of a blow's knockback) and summons.
+const REIGN := {
+	"phases": [0.66, 0.33], "rest": [1.6, 1.15, 0.8], "keep": 22.0,
+	"pools": [["slam", "sweep", "charge", "summon", "drain"], ["slam", "sweep", "charge", "summon", "drain", "snuff"],
+		["slam_sweep", "charge_slam", "sweep", "summon", "drain", "snuff"]],
+	"slam": { "warn": [1.1, 0.95, 0.85], "radius": 22.0, "count": [1, 3, 4], "spread": 44.0 },
+	"sweep": { "warn": [1.0, 0.85, 0.8], "radius": 66.0, "half": 1.0 },
+	"charge": { "warn": [1.1, 0.95, 0.85], "speed": 210.0, "dist": 240.0, "stagger": 1.8 },
+	"summon": { "warn": 0.8, "kinds": ["archer", "shieldman", "leech"], "count": [2, 3, 3] },
+	"drain": { "warn": 1.8, "speed": 240.0, "lantern": 0.4, "dim": 0.5 },
+	"snuff": { "warn": 1.3 },
+	"roar": { "time": 1.5, "reach": 70.0, "push": 2.0 },
 }

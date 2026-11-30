@@ -12,6 +12,7 @@ extends CanvasLayer
 const World := preload("res://src/sim/world.gd")
 const Config := preload("res://src/sim/config.gd")
 const Painter := preload("res://src/art/painter.gd")
+const BossPainter := preload("res://src/art/boss_painter.gd")
 const Looks := preload("res://src/art/looks.gd")
 const Records := preload("res://src/records.gd")
 const Sprites := preload("res://src/art/sprites.gd")
@@ -186,6 +187,10 @@ const RETRY_TOUCH := "같은 시드로 다시"
 const WIN_TITLE := "새벽을 지켜 냈다!"
 const WIN_LINE := "%s · %d번째 새벽 · 점수 %d"
 const WON_RUN := "%d번째 새벽을 지켜 낸 판"
+## The journey's end (a region with finale cleared: the night lord beaten), on the end box: its title and its line.
+const FINALE_TITLE := "여정의 끝"
+const FINALE_LINE := "밤의 군주가 쓰러지고 횃불이 다시 타오른다. 긴 밤이 끝났다"
+const LANTERN := "등불 %d%%" # the fuel bar's words while the torch is swallowed: the lantern left
 const GO_ON_KEYS := "Enter 계속 지키기"
 const GO_ON_TOUCH := "계속 지키기"
 const NEW_KEYS := "R 새 판"
@@ -335,6 +340,7 @@ var fuel_time: Label
 var coming_label: Label
 var omen_label: Label
 var boss_names: Array = [] # the name of each boss on the field, left of its bar (Painter.boss_bar)
+var lord_name: Label # the night lord's name, over its bar across the top (BossPainter.BAR)
 
 var box: PanelContainer
 var heading: Label
@@ -423,6 +429,9 @@ func setup(the_painter, the_records, overlay: Node2D, slot: int, w) -> void:
 		l.size = Vector2(BOSS_NAME_WIDTH, 12.0)
 		l.position = Vector2(bar.position.x - BOSS_NAME_GAP - BOSS_NAME_WIDTH, bar.get_center().y - 7.0)
 		boss_names.append(l)
+	lord_name = _label(self, SMALL, RED, HORIZONTAL_ALIGNMENT_CENTER)
+	lord_name.size = Vector2(BossPainter.BAR.size.x, 12.0)
+	lord_name.position = BossPainter.BAR.position - Vector2(0.0, 11.0)
 
 	box = _panel(self, PANEL, 6.0)
 	var lines := VBoxContainer.new()
@@ -712,10 +721,16 @@ func _top(w, delta: float) -> void:
 	fuel_time.position = Vector2(bar.end.x + Painter.HUD_FUEL_TEXT, bar.position.y + bar.size.y / 2.0 - 7.0)
 	var smothered: bool = Painter.smothered(w)
 	fuel_time.text = ("꺼짐 " + _clock(Painter.fuel_left(w)) + (" 덮였다!" if smothered else "")) if w.fuel > 0.0 else "꺼졌다"
+	if w.dark:
+		fuel_time.text = LANTERN % roundi(w.lantern * 100.0)
 	fuel_time.size = Vector2(_width(fuel_time) + 2.0, 12.0)
 	fuel_time.add_theme_color_override("font_color", RED if Painter.fuel_low(w) or smothered else CREAM)
 	painter.fuel_text_width = _width(fuel_time) if night else 0.0
 
+	var lord = BossPainter.lord(w)
+	lord_name.visible = night and lord != null
+	if lord_name.visible:
+		lord_name.text = lord.T.name
 	var here: Array = Painter.bosses(w)
 	for i in boss_names.size():
 		boss_names[i].visible = night and i < here.size()
@@ -1048,6 +1063,10 @@ func _fill_end(w) -> void:
 		shards_line.text = shards_text(w.shards())
 	subheading.visible = w.won and not winning
 	subheading.text = WON_RUN % w.goal
+	if w.phase == "clear" and w.R.get("finale", false) and not winning: # the journey's end
+		heading.text = FINALE_TITLE
+		subheading.visible = true
+		subheading.text = FINALE_LINE
 	subheading.add_theme_color_override("font_color", GOLD)
 	var opened: Array = records.fresh.map(func(id): return LONG_NAME if id == Records.LONG else Config.CHARACTERS[id].name)
 	opened_line.visible = not opened.is_empty()

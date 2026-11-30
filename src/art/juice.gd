@@ -36,6 +36,10 @@ const EVENT_SOUNDS := {
 	"fed": "fed", "boss": "boss", "dawn": "dawn", "won": "victory", "landed": "landed", "boss_coming": "coming",
 	"pack_coming": "coming", "burned": "sizzle", "spat": "spit", "splat": "splat", "beat": "drum", "cast": "cast",
 	"burst": "burst", "faded": "fizzle", "passed": "fizzle", "healed": "heal", "took": "pick",
+	# the ruins' and the heart's (src/sim/foes.gd, realm.gd, boss.gd): an arrow loosed, a shield taking a blow, a
+	# brazier lit, the night lord staggered, swallowing the torch and giving it back, its drain reaching the keeper
+	"loosed": "swing", "blocked": "hit", "kindled": "fed", "staggered": "landed", "swallowed": "boss", "relit": "fed",
+	"drained": "sizzle",
 }
 const SHAKE_EVERY := 2 # frames between new shake offsets: every frame is a buzz, this is a jolt
 const MARGIN := 4.0 # painter.gd paints the edge this far past the view, so a shake never shows the void

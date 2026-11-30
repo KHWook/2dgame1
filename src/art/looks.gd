@@ -34,6 +34,11 @@ const ENEMIES := {
 	"drummer": { "steps": 15, "anchor": Vector2(8.0, 11.0), "bits": ["F", "O", "w"], "in_dark": ["w", "y"] },
 	"boar_chief": { "steps": 7, "turns": true, "anchor": Vector2(12.0, 12.0), "shadow": "shadow_big", "shadow_at": Vector2(-10.0, 4.0), "bits": ["b", "B", "W"], "in_dark": ["i", "i"] },
 	"poison_slime": { "steps": 16, "bits": ["p", "P", "g"], "in_dark": ["W", "g"] },
+	"archer": { "steps": 14, "bits": ["w", "d", "c"], "in_dark": ["i", "i"] },
+	"shieldman": { "steps": 12, "bits": ["a", "A", "r"], "in_dark": ["e", "Y"] },
+	"gargoyle": { "steps": 9, "bits": ["t", "T", "z"], "in_dark": ["e", "e"] },
+	"leech": { "steps": 6, "anchor": Vector2(7.0, 11.0), "shadow": "shadow_small", "shadow_at": Vector2(-4.0, 3.0), "flies": true, "turns": true, "bits": ["i", "I", "0"], "in_dark": ["Y", "Y"] },
+	"night_lord": { "steps": 18, "anchor": Vector2(20.0, 33.0), "shadow": "shadow_giant", "shadow_at": Vector2(-16.0, -1.0), "bits": ["8", "7", "x"], "glow": "night_lord_glow" },
 	"slime_king": { "steps": 20, "anchor": Vector2(16.0, 17.0), "shadow": "shadow_huge", "shadow_at": Vector2(-14.0, 5.0), "bits": ["h", "g", "Y"], "in_dark": ["W", "h"] },
 	"shade_lord": { "steps": 16, "anchor": Vector2(12.0, 14.0), "shadow": "shadow_big", "shadow_at": Vector2(-10.0, 6.0), "bits": ["7", "8", "Y"], "glow": "shade_lord_eyes" },
 	"shade_decoy": { "steps": 16, "anchor": Vector2(12.0, 14.0), "shadow": "shadow_big", "shadow_at": Vector2(-10.0, 6.0), "bits": ["7", "8", "9"], "glow": "shade_decoy_eyes" },
@@ -58,6 +63,11 @@ const HINTS := {
 	"poison_slime": "독 슬라임: {who}를 쫓는다. 맞거나 죽은 자리의 독 웅덩이를 밟으면 느려진다",
 	"slime_king": "슬라임 왕: 가까이 가면 뛰어올라 덮친다, 빨간 원 밖으로 피하라",
 	"shade_lord": "그림자 군주: 어둠 속을 돌다 횃불로 달려든다, 빛 안에 있을 때 베라. 왕관이 없고 눈이 흐린 분신은 가짜다",
+	"archer": "해골 궁수: 거리를 두고 물러나며 점선을 따라 화살을 쏜다. 멀리 있으면 횃불을 쏜다. 벽 뒤로 숨거나 몰아붙여 베라",
+	"shieldman": "방패병: 앞에서 오는 공격은 방패로 막는다. 옆이나 뒤로 돌아가거나, 방패로 밀친 뒤 빈틈을 베라",
+	"gargoyle": "돌 석상: {who}가 바라보면 돌처럼 멈추고, 등을 돌리면 횃불로 기어간다",
+	"leech": "어둠 거머리: {who}에게 달라붙어 발을 무겁게 하고 곧 문다. 베어서 떼어 내라",
+	"night_lord": "밤의 군주: 바닥에 표시된 곳을 피하라. 화로에 장작을 넣어 불을 밝히면 휘청인다",
 	"berry": "열매: 다쳤을 때 밟으면 체력이 회복된다",
 }
 
@@ -74,6 +84,10 @@ const TIER_NAMES := {
 	"spitter": ["보랏빛 독 두꺼비", "붉은 독 두꺼비"],
 	"drummer": ["푸른 북 도깨비", "붉은 북 도깨비"],
 	"poison_slime": ["누런 독 슬라임", "붉은 독 슬라임"],
+	"archer": ["누런 해골 궁수", "붉은 해골 궁수"],
+	"shieldman": ["황금 투구 방패병", "붉은 방패병"],
+	"gargoyle": ["이끼 낀 돌 석상", "붉은 돌 석상"],
+	"leech": ["보랏빛 거머리", "붉은 거머리"],
 }
 const TIER_HINTS := ["더 튼튼하고 빠르다", "훨씬 튼튼하고 빠르며, 칼에 덜 밀린다"]
 

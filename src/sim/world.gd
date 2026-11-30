@@ -35,6 +35,8 @@ const Config := preload("res://src/sim/config.gd")
 const SimRng := preload("res://src/sim/rng.gd")
 const Player := preload("res://src/sim/player.gd")
 const Enemy := preload("res://src/sim/enemy.gd")
+const Realm := preload("res://src/sim/realm.gd")
+const Foes := preload("res://src/sim/foes.gd")
 const T := Config.TORCH
 const N := Config.NIGHT
 const ENDINGS := ["out", "dead", "clear"] # the phases that end a run
@@ -87,6 +89,16 @@ var events: Array = [] # what happened in the last step; see the top of this fil
 var bosses_killed := 0 # this run, for the shards (shards())
 var bogs: Array = [] # the region's mud: { pos, radius } (Config.REGIONS' bog), laid at the start of the run
 var puddles: Array = [] # poison left where a poison slime died: { pos, radius, life }
+var walls: Array = [] # the ruins' rubble: [Rect2] (Config.REGIONS' rubble, src/sim/realm.gd), laid at the start of the run
+var arrows: Array = [] # what the archers loosed, in flight: { pos, dir, left, radius, speed, fuel }
+var clung := 0 # leeches clinging to the keeper (src/sim/foes.gd)
+var dark := false # the finale: the night lord has swallowed the torch (Config.FINALE, src/sim/realm.gd)
+var lantern := 1.0 # the keeper's lantern in the dark, 1 full to 0 empty
+var braziers: Array = [] # the finale's braziers: { pos, lit (its strength, 0 unlit) }, [] on any other night
+var glows: Array = [] # embers spilled off the night lord: { pos, life }
+var lit_ever := 0 # braziers lit for the first time tonight: each widens the lantern's light for good
+var starve_t := 0.0 # seconds the lantern has been empty, toward the next heart it costs
+var finale_won := false # the night lord fell: the journey is won
 var first_shot := true # the mage's first ember tonight is still to come (its camp's first_pierce)
 var goal: int = Config.GOAL.night # the dawn that ends this night wins the run (main.gd moves it for the long night and --goal=N)
 var won := false # the run has seen that dawn. Told once (the "won" event); no rule reads it, so the nights after are the same
@@ -247,11 +259,15 @@ func reset() -> void:
 	omen = ""
 	bosses_killed = 0
 	puddles = []
+	arrows = []
+	clung = 0
+	finale_won = false
 	first_shot = true
 	_dusk()
 	stats = run_stats(character, meta)
 	player = Player.new(stats)
 	bogs = _lay_bogs()
+	walls = Realm.lay_walls(self)
 	if camp_level(meta, "kindling") > 0:
 		fuel = T.start_fuel * (1.0 + camp_value(meta, "kindling"))
 	if camp_level(meta, "head_start") > 0: # one small upgrade, drawn like an offer of one, taken up to value levels
@@ -416,8 +432,22 @@ func light_radius() -> float:
 	return _light
 
 
+## In the finale's dark (dark) the torch lights nothing: what lights is the lantern, a brazier, the lord's core, a
+## spilled ember (Realm.dark_lit).
 func in_light(p: Vector2) -> bool:
+	if dark:
+		return Realm.dark_lit(self, p)
 	return p.distance_to(T.pos) <= light_radius()
+
+
+## The ruins' rubble (walls): where something of radius r heading from from to to goes next, and a body put back
+## outside every wall (src/sim/realm.gd).
+func detour(from: Vector2, to: Vector2, r: float) -> Vector2:
+	return Realm.detour(walls, from, to, r)
+
+
+func push_out(p: Vector2, r: float) -> Vector2:
+	return Realm.push_out(walls, p, r)
 
 
 func max_hp() -> int:
@@ -558,7 +588,7 @@ func step(inp) -> void:
 		if not e.T.get("harmless", false) and e.touches(player) and player.hurt(e.pos):
 			if e.T.get("poison", false):
 				player.poison_t = maxf(player.poison_t, Config.POISON.time)
-			if e.move == "charge" and e.T.charge.get("drops_logs", false):
+			if e.move == "charge" and e.T.get("charge", {}).get("drops_logs", false):
 				var across: Vector2 = e.aim.orthogonal() # beside the lane, on the side away from the keeper
 				if across.dot(player.pos - e.pos) > 0.0:
 					across = -across
@@ -572,6 +602,10 @@ func step(inp) -> void:
 		if player.wards < wards:
 			events.append({ "kind": "warded", "pos": player.pos })
 	_blobs()
+	if not arrows.is_empty():
+		Realm.step_arrows(self)
+	if dark:
+		Realm.step_dark(self)
 	if player.hp < hp_was:
 		_guard()
 	_prickle()
@@ -731,7 +765,9 @@ func _fill(row: Dictionary) -> void:
 func _end_or_offer() -> void:
 	if player.dead:
 		phase = "dead"
-	elif fuel <= 0.0:
+	elif finale_won:
+		_clear()
+	elif fuel <= 0.0 and not dark: # in the finale's dark the torch is gone: only the keeper's fall ends the night
 		phase = "out"
 	elif time >= N.length and last_night():
 		if not dawn_waits():
@@ -814,6 +850,8 @@ func _dawn() -> void:
 	bolts = []
 	blobs = []
 	puddles = []
+	arrows = []
+	clung = 0
 	player.poison_t = 0.0
 	player.wards = stats.get("ward", 0)
 	first_shot = true
@@ -831,7 +869,9 @@ func _haul() -> void:
 		return
 	if p.dropped != null and p.pos.distance_to(p.dropped) >= stats.grab:
 		p.dropped = null
-	if p.carrying and p.pos.distance_to(T.pos) < T.reach + stats.radius:
+	if p.carrying and not braziers.is_empty() and Realm.feed_brazier(self):
+		pass
+	elif p.carrying and not dark and p.pos.distance_to(T.pos) < T.reach + stats.radius:
 		for i in p.held: # every log held goes on the fire, each counted
 			var k: float = mod("log_mult", 1.0)
 			fuel = minf(max_fuel(), fuel + (T.log_fuel + mod("log_bonus", 0.0) + stats.log_bonus) * k)
@@ -914,6 +954,8 @@ func burn_rate() -> float:
 
 
 func _torch() -> void:
+	if dark: # swallowed: nothing burns, nothing is fired
+		return
 	fuel -= burn_rate() * Config.STEP
 	var ring: float = mod("ember_radius", 0.0)
 	if ring > 0.0 and time >= next_ember:
@@ -1025,6 +1067,8 @@ func melee(p) -> void:
 	for b in blobs:
 		if b.left > 0.0 and in_blow(b.pos, b.radius):
 			_pop(b, false)
+	if not arrows.is_empty():
+		Realm.cut_arrows(self)
 
 
 ## A spitter's blob bursts where it is: on the keeper (hurt), or under a blow or an ember.
@@ -1136,12 +1180,22 @@ func _damage(e, n: int, from: Vector2, blade := false, push := 1.0) -> void:
 	if e.decoy: # only smoke: it breaks, and is worth nothing
 		e.fade(self)
 		return
+	if e.pattern == "shield" and Foes.blocks(e, from): # a shieldman's shield up, the blow from its front
+		events.append({ "kind": "blocked", "pos": e.pos + e.guard * e.T.radius, "dir": dir, "enemy": e.kind, "tier": e.tier })
+		return
+	if e.T.get("final", false): # the night lord: embers spill where it is struck; staggered, it takes more
+		if e.move == "stagger":
+			n *= Config.FINALE.stagger_mult
+		Realm.spill(self, e.pos - dir * e.T.radius)
 	e.hit(n, from, push)
 	events.append({ "kind": "kill" if e.dead else "hit", "pos": e.pos, "dir": dir, "enemy": e.kind, "tier": e.tier })
 	if blade:
 		_beacon(e)
 	if not e.dead:
 		return
+	Foes.unclings(e, self)
+	if e.T.get("final", false):
+		Realm.relight(self)
 	score += e.T.get("score", Config.SCORE.kill)
 	if e.T.get("boss", false):
 		bosses_killed += 1
@@ -1266,6 +1320,7 @@ func _gap_at(t: float) -> float:
 func _dusk() -> void:
 	omen = _draw_omen()
 	_plan_night()
+	Realm.dusk(self)
 
 
 ## Tonight under its omen: when the first berry comes, its bosses, its surges. On the run's first boss night the
@@ -1405,7 +1460,8 @@ func _plan_bosses() -> Array:
 	var out := []
 	var kinds := boss_kinds()
 	for i in kinds.size():
-		out.append({ "kind": kinds[i], "at": N.length * Config.BOSS.at + Config.BOSS.apart * i, "from": null })
+		var at: float = R.bosses[night].get("at", Config.BOSS.at) if not R.is_empty() else Config.BOSS.at # a region may bring its boss sooner
+		out.append({ "kind": kinds[i], "at": N.length * at + Config.BOSS.apart * i, "from": null })
 	return out
 
 
@@ -1525,7 +1581,7 @@ func _free_spot(keep_away: float):
 	var f := Config.FIELD.grow(-8.0)
 	for i in Config.SPOT_TRIES:
 		var p := Vector2(rng.range_f(f.position.x, f.end.x), rng.range_f(f.position.y, f.end.y))
-		if p.distance_to(T.pos) >= keep_away:
+		if p.distance_to(T.pos) >= keep_away and (walls.is_empty() or not Realm.in_wall(walls, p, Config.RUBBLE.around)) and braziers.all(func(b): return p.distance_to(b.pos) >= Config.FINALE.brazier.reach * 2.0):
 			return p
 	return null
 

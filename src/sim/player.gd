@@ -6,6 +6,7 @@
 extends RefCounted
 
 const Config := preload("res://src/sim/config.gd")
+const Foes := preload("res://src/sim/foes.gd")
 
 var P: Dictionary # its numbers: Config.PLAYER with its character's stats merged over
 var pos: Vector2
@@ -64,6 +65,8 @@ func step(world, inp) -> void:
 			vel *= Config.POISON.slow
 		if not world.bogs.is_empty(): # a region's mud
 			vel *= world.ground_speed(pos)
+		if world.clung > 0: # leeches clinging (src/sim/foes.gd)
+			vel *= Foes.cling_slow(world)
 		if dir != Vector2.ZERO and attack_t < 0.0:
 			face = dir
 		var every: float = world.mod("dash_every", 0.0)
@@ -102,6 +105,8 @@ func step(world, inp) -> void:
 			attack_t = -1.0
 			spin = false
 	pos = (pos + vel * Config.STEP).clamp(Config.FIELD.position, Config.FIELD.end)
+	if not world.walls.is_empty(): # the ruins' rubble: it cannot be walked through
+		pos = world.push_out(pos, P.radius)
 
 
 ## How fast it walks carrying what it holds: carry_speed with one log, carry_slow less for each more.
