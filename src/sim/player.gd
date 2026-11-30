@@ -6,6 +6,7 @@
 extends RefCounted
 
 const Config := preload("res://src/sim/config.gd")
+const Realm := preload("res://src/sim/realm.gd")
 const Foes := preload("res://src/sim/foes.gd")
 const Gear := preload("res://src/sim/gear.gd")
 
@@ -113,7 +114,7 @@ func step(world, inp) -> void:
 			spin = false
 	pos = (pos + vel * Config.STEP).clamp(world.field.position, world.field.end)
 	if not world.walls.is_empty(): # what blocks the way (src/sim/terrain.gd): it cannot be walked through
-		pos = world.push_out(pos, P.radius)
+		pos = Realm.push_out(world.walls, pos, P.radius) # every wall: the keeper may walk anywhere on the map
 
 
 ## How fast it walks carrying what it holds: carry_speed with one log, carry_slow less for each more.

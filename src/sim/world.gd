@@ -103,6 +103,10 @@ var layout := "" # the region's layout this run (Config.TERRAIN's layouts), "" f
 var grove = null # where most of the wood falls (a Rect2: the forest's edge, a river's or a ridge's near side), null without
 var climb := {} # the heart's castle road (src/sim/climb.gd): its outposts and the way between them; {} elsewhere
 var travel := false # walking the road up to the next outpost at dawn (src/sim/climb.gd): no clock, no burning, few foes
+var _near: Array = [] # walls_near(), and what it was worked out for
+var _near_arena := Rect2()
+var _near_count := -1
+var _near_of = null
 var arrows: Array = [] # what the archers loosed, in flight: { pos, dir, left, radius, speed, fuel }
 var clung := 0 # leeches clinging to the keeper (src/sim/foes.gd)
 var dark := false # the finale: the night lord has swallowed the torch (Config.FINALE, src/sim/realm.gd)
@@ -487,7 +491,7 @@ func lit_for_keeper(p: Vector2, r: float) -> bool:
 ## What blocks the way (walls): where something of radius r heading from from to to goes next (never round past the
 ## field's edge), and a body put back outside every wall (src/sim/realm.gd).
 func detour(from: Vector2, to: Vector2, r: float, thorough := false) -> Vector2:
-	return Realm.detour(walls, from, to, r, field, thorough)
+	return Realm.detour(walls_near(), from, to, r, field, thorough)
 
 
 ## The walls an arrow breaks on: all but the low ones (Config.TERRAIN.low: water, a fissure), which it flies over.
@@ -502,7 +506,20 @@ func high_walls() -> Array:
 
 
 func push_out(p: Vector2, r: float) -> Vector2:
-	return Realm.push_out(walls, p, r)
+	return Realm.push_out(walls_near(), p, r)
+
+
+## The walls in or near tonight's arena (Config.TERRAIN.near past its edges): all that what comes tonight can walk
+## into, kept until the arena or the walls change. On the heart's long map most walls are far up or down the road,
+## and a crowd would otherwise go through every one of them each step. The keeper is pushed out of every wall.
+func walls_near() -> Array:
+	if arena != _near_arena or walls.size() != _near_count or not is_same(walls, _near_of):
+		_near_arena = arena
+		_near_count = walls.size()
+		_near_of = walls
+		var round_it: Rect2 = arena.grow(Config.TERRAIN.near)
+		_near = walls.filter(func(r): return r.intersects(round_it))
+	return _near
 
 
 ## Seconds between dashes (0: the keeper cannot dash): the dash upgrade's, or the gear's feather's, the sooner.

@@ -687,9 +687,10 @@ const RUBBLE := { "around": 4.0, "there": 3.0, "skin": 0.5 }
 ## court (rubble walls round the torch: half (its half size), gate (each side's gap), corner (how far open each
 ## corner is)), colonnade (pillars in rows: rows (y off the torch), from, to, step), rubble (REGIONS.ruins.rubble's count),
 ## scatter (kind -> count, each placed keep_away from the torch, apart from the rest, edge in from the field),
-## grove_scatter (the same, inside the grove).
+## grove_scatter (the same, inside the grove). near: how far past tonight's arena a wall is still one that what
+## walks there goes round (World.walls_near).
 const TERRAIN := {
-	"grove_share": 0.5, "keep_away": 46.0, "apart": 26.0, "edge": 14.0, "tries": 30, "start": Vector2(0.0, 30.0),
+	"near": 120.0, "grove_share": 0.5, "keep_away": 46.0, "apart": 26.0, "edge": 14.0, "tries": 30, "start": Vector2(0.0, 30.0),
 	"kinds": {
 		"log": { "size": Vector2(38.0, 8.0), "turn": true },
 		"bush": { "size": Vector2(16.0, 10.0) },
