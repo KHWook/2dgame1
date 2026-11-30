@@ -672,7 +672,7 @@ func _combo_frame(w, delta: float) -> void:
 	combo_label.modulate.a = 1.0 - k * k
 	var width := _width(combo_label) + 2.0
 	combo_label.size = Vector2(width, look[0] + 4.0)
-	var at: Vector2 = w.player.pos + Vector2(-width / 2.0, -COMBO_ABOVE - combo_label.size.y - COMBO_RISE * k)
+	var at: Vector2 = w.player.pos - painter.cam + Vector2(-width / 2.0, -COMBO_ABOVE - combo_label.size.y - COMBO_RISE * k)
 	combo_label.position = at.clamp(Vector2(2.0, 2.0), Painter.VIEW - combo_label.size - Vector2(2.0, 2.0)).round()
 	combo_label.pivot_offset = Vector2(width / 2.0, combo_label.size.y)
 	combo_label.scale = Vector2.ONE * (1.0 + COMBO_GROW * combo_pop * combo_pop)
@@ -1382,16 +1382,17 @@ func _hint_frame(w, delta: float) -> void:
 ## a boss or a pack on its way is under it, and see-through while an enemy is.
 func _behind(w, r: Rect2) -> float:
 	var near := r.grow(BEHIND_MARGIN)
-	if near.has_point(w.player.pos):
+	var cam: Vector2 = painter.cam # the world's point at the view's top-left: these are the view's pixels
+	if near.has_point(w.player.pos - cam):
 		return BEHIND
 	for b in w.bosses_coming() + w.surges_coming():
-		if near.has_point(painter.coming_arrow(w, b.from)[0]):
+		if near.has_point(painter.coming_arrow(w, b.from - cam)[0]):
 			return BEHIND
 	var solid := 1.0
 	for e in w.enemies:
-		if e.move == "warn" and (near.has_point(e.pos) or near.has_point(e.move_to)):
+		if e.move == "warn" and (near.has_point(e.pos - cam) or near.has_point(e.move_to - cam)):
 			return BEHIND
-		if r.grow(4.0).has_point(e.pos):
+		if r.grow(4.0).has_point(e.pos - cam):
 			solid = BEHIND_ENEMY
 	return solid
 
@@ -1668,7 +1669,7 @@ func _coach_frame(w) -> void:
 	if show.is_empty():
 		return
 	var bob := roundf(COACH_BOB * sin(clock_time * BOB_SPEED * 2.0))
-	var tip: Vector2 = show[1] - Vector2(0.0, COACH_ABOVE + bob)
+	var tip: Vector2 = show[1] - painter.cam - Vector2(0.0, COACH_ABOVE + bob)
 	var tex: Texture2D = coach_arrow.texture
 	coach_arrow.position = (tip - Vector2(tex.get_width() / 2.0, tex.get_height())).round()
 	coach_label.text = show[0]

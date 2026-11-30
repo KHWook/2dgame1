@@ -38,6 +38,8 @@ const Player := preload("res://src/sim/player.gd")
 const Enemy := preload("res://src/sim/enemy.gd")
 const Realm := preload("res://src/sim/realm.gd")
 const Foes := preload("res://src/sim/foes.gd")
+const Terrain := preload("res://src/sim/terrain.gd")
+const Climb := preload("res://src/sim/climb.gd")
 const T := Config.TORCH
 const N := Config.NIGHT
 const ENDINGS := ["out", "dead", "clear"] # the phases that end a run
@@ -90,7 +92,16 @@ var events: Array = [] # what happened in the last step; see the top of this fil
 var bosses_killed := 0 # this run, for the shards (shards())
 var bogs: Array = [] # the region's mud: { pos, radius } (Config.REGIONS' bog), laid at the start of the run
 var puddles: Array = [] # poison left where a poison slime died: { pos, radius, life }
-var walls: Array = [] # the ruins' rubble: [Rect2] (Config.REGIONS' rubble, src/sim/realm.gd), laid at the start of the run
+var walls: Array = [] # what blocks the way: [Rect2] (the ruins' rubble, every region's obstacles: src/sim/terrain.gd), laid at the start of the run
+var looks: Array = [] # what each of walls is (Config.TERRAIN's kinds, or "rubble"), for the painter: one for each wall
+var torch: Vector2 = T.pos # where the torch stands: TORCH.pos, but a region's layout puts it elsewhere and the heart's climb carries it up the road
+var field: Rect2 = Config.FIELD # where bodies may be: the map less its border (taller than the view on the heart's climb)
+var arena: Rect2 = Config.FIELD # where tonight is played: what comes comes in over its edges, wood and berries fall inside it, what leaves it is gone
+var map_size: Vector2 = Config.VIEW # the whole map in pixels: the camera never shows past it (src/art/painter.gd's camera)
+var layout := "" # the region's layout this run (Config.TERRAIN's layouts), "" for endless
+var grove = null # the forest's edge where logs grow (a Rect2: most logs fall in it), null without
+var climb := {} # the heart's castle road (src/sim/climb.gd): its outposts and the way between them; {} elsewhere
+var travel := false # walking the road up to the next outpost at dawn (src/sim/climb.gd): no clock, no burning, few foes
 var arrows: Array = [] # what the archers loosed, in flight: { pos, dir, left, radius, speed, fuel }
 var clung := 0 # leeches clinging to the keeper (src/sim/foes.gd)
 var dark := false # the finale: the night lord has swallowed the torch (Config.FINALE, src/sim/realm.gd)
@@ -283,8 +294,7 @@ func reset() -> void:
 	_dusk()
 	stats = run_stats(character, meta)
 	player = Player.new(stats)
-	bogs = _lay_bogs()
-	walls = Realm.lay_walls(self)
+	Terrain.lay(self) # endless: nothing, and no draw from rng
 	if camp_level(meta, "kindling") > 0:
 		fuel = T.start_fuel * (1.0 + camp_value(meta, "kindling"))
 	if camp_level(meta, "head_start") > 0: # one small upgrade, drawn like an offer of one, taken up to value levels
@@ -303,6 +313,7 @@ func reset() -> void:
 func begin_at(n: int, slot: int) -> void:
 	play_offers((n - 1) * (1 + N.picks_at.size()), func(cards: Array) -> int: return mini(slot, cards.size()) - 1)
 	_dusk()
+	Terrain.settle(self) # at the torch: on the heart's climb, the outpost of night n
 	player.invuln_for = keeper_invuln()
 	player.hp = max_hp()
 	fuel = T.start_fuel * max_fuel() / T.max_fuel
@@ -454,7 +465,7 @@ func light_radius() -> float:
 func in_light(p: Vector2) -> bool:
 	if dark:
 		return Realm.dark_lit(self, p)
-	return p.distance_to(T.pos) <= light_radius()
+	return p.distance_to(torch) <= light_radius()
 
 
 ## Whether a body of radius r at p is lit by the mage's camp hand lamp: its edge within stats.lamp of the keeper.
@@ -465,10 +476,21 @@ func lamp_lit(p: Vector2, r: float) -> bool:
 ## Whether the keeper's own embers strike a body of radius r at p as one in the light: the torch's, or the hand lamp's.
 func lit_for_keeper(p: Vector2, r: float) -> bool:
 	return in_light(p) or lamp_lit(p, r)
-## The ruins' rubble (walls): where something of radius r heading from from to to goes next, and a body put back
-## outside every wall (src/sim/realm.gd).
+## What blocks the way (walls): where something of radius r heading from from to to goes next (never round past the
+## field's edge), and a body put back outside every wall (src/sim/realm.gd).
 func detour(from: Vector2, to: Vector2, r: float) -> Vector2:
-	return Realm.detour(walls, from, to, r)
+	return Realm.detour(walls, from, to, r, field)
+
+
+## The walls an arrow breaks on: all but the low ones (Config.TERRAIN.low: water, a fissure), which it flies over.
+func high_walls() -> Array:
+	if looks.size() != walls.size():
+		return walls
+	var out := []
+	for i in walls.size():
+		if not Config.TERRAIN.low.has(looks[i]):
+			out.append(walls[i])
+	return out
 
 
 func push_out(p: Vector2, r: float) -> Vector2:
@@ -619,7 +641,7 @@ func step(inp) -> void:
 				if across.dot(player.pos - e.pos) > 0.0:
 					across = -across
 				for i in player.held:
-					logs.append((e.pos + across * (e.lane_half() + stats.grab)).clamp(Config.FIELD.position, Config.FIELD.end))
+					logs.append((e.pos + across * (e.lane_half() + stats.grab)).clamp(field.position, field.end))
 				player.held = 0
 				player.carrying = false
 			var thorns: int = mod("thorns", 0)
@@ -640,11 +662,13 @@ func step(inp) -> void:
 	_prickle()
 	if not puddles.is_empty():
 		_puddles()
-	_torch()
+	if not travel: # carried up the road, the torch burns nothing and fires nothing
+		_torch()
 	_sparks()
 	_bolts()
 	_sweep()
-	_spawns()
+	if not travel: # what waits on the road was put there when it set out (src/sim/climb.gd)
+		_spawns()
 	_end_or_offer()
 
 
@@ -789,7 +813,7 @@ func _fill(row: Dictionary) -> void:
 	score += row.get("score", 0)
 	var count: int = row.get("logs", 0)
 	for i in count:
-		logs.append(T.pos + Vector2(row.log_at, 0.0).rotated(TAU * i / count))
+		logs.append(torch + Vector2(row.log_at, 0.0).rotated(TAU * i / count))
 
 
 func _end_or_offer() -> void:
@@ -797,6 +821,8 @@ func _end_or_offer() -> void:
 		_second_wind()
 	if player.dead:
 		phase = "dead"
+	elif travel: # no clock on the road: the night begins at the next outpost
+		Climb.walk(self)
 	elif finale_won:
 		_clear()
 	elif fuel <= 0.0 and not dark: # in the finale's dark the torch is gone: only the keeper's fall ends the night
@@ -878,11 +904,30 @@ func _dawn() -> void:
 	for e in enemies + born:
 		events.append({ "kind": "banished", "pos": e.pos, "dir": Vector2.UP, "enemy": e.kind, "tier": e.tier })
 		if e.carrying:
-			logs.append(e.pos.clamp(Config.FIELD.position, Config.FIELD.end))
+			logs.append(e.pos.clamp(field.position, field.end))
 	enemies = []
 	born = []
 	schedule = []
 	night += 1
+	fresh_night()
+	player.poison_t = 0.0
+	player.wards = stats.get("ward", 0)
+	player.log_guards = stats.get("log_guard", 0)
+	first_shot = true
+	if climb.is_empty(): # on the heart's climb the night is planned once the torch is up at the next outpost
+		_dusk()
+	player.invuln_for = keeper_invuln()
+	var heal: int = max_hp() if night >= Config.HARDEN.from else Config.DAWN.heal + stats.get("dawn_heal", 0)
+	player.hp = mini(max_hp(), player.hp + heal)
+	fuel = maxf(fuel, T.start_fuel * max_fuel() / T.max_fuel)
+	if climb.is_empty():
+		_offer()
+	else:
+		Climb.depart(self) # up the road with the torch (src/sim/climb.gd); its arrival plans and offers the night
+
+
+## A night's clock and what it had flying, from nothing: at dawn, and on the climb when the torch is set down.
+func fresh_night() -> void:
 	time = 0.0
 	picks_done = 0
 	next_spawn = N.first_spawn
@@ -899,15 +944,14 @@ func _dawn() -> void:
 	puddles = []
 	arrows = []
 	clung = 0
-	player.poison_t = 0.0
-	player.wards = stats.get("ward", 0)
-	player.log_guards = stats.get("log_guard", 0)
-	first_shot = true
+
+
+## Dusk and the torch's offer, for the climb's arrival (src/sim/climb.gd).
+func dusk() -> void:
 	_dusk()
-	player.invuln_for = keeper_invuln()
-	var heal: int = max_hp() if night >= Config.HARDEN.from else Config.DAWN.heal + stats.get("dawn_heal", 0)
-	player.hp = mini(max_hp(), player.hp + heal)
-	fuel = maxf(fuel, T.start_fuel * max_fuel() / T.max_fuel)
+
+
+func offer_now() -> void:
 	_offer()
 
 
@@ -919,17 +963,17 @@ func _haul() -> void:
 		p.dropped = null
 	if p.carrying and not braziers.is_empty() and Realm.feed_brazier(self):
 		pass
-	elif p.carrying and not dark and p.pos.distance_to(T.pos) < T.reach + stats.radius:
+	elif p.carrying and not dark and p.pos.distance_to(torch) < T.reach + stats.radius:
 		for i in p.held: # every log held goes on the fire, each counted
 			var k: float = mod("log_mult", 1.0)
 			fuel = minf(max_fuel(), fuel + (T.log_fuel + mod("log_bonus", 0.0) + stats.log_bonus) * k)
 			score += Config.SCORE.log
-			events.append({ "kind": "fed", "pos": T.pos })
+			events.append({ "kind": "fed", "pos": torch })
 		p.held = 0
 		p.carrying = false
 		var blast: float = mod("feed_reach", 0.0)
 		if blast > 0.0:
-			_shove(T.pos, blast, mod("feed_push", 1.0), "burst")
+			_shove(torch, blast, mod("feed_push", 1.0), "burst")
 	elif p.held < carry():
 		for i in logs.size():
 			# You pick a log up by walking onto it, so the one you just put down stays down until you step off it.
@@ -1023,14 +1067,14 @@ func _torch() -> void:
 		next_ember = time + mod("ember_every", 1.0)
 		for e in enemies:
 			# The ring scorches but never kills: the last point is left for you to strike (or for scorch, below).
-			if not e.dead and e.hp > 1 and e.pos.distance_to(T.pos) <= ring:
-				_damage(e, 1, T.pos)
+			if not e.dead and e.hp > 1 and e.pos.distance_to(torch) <= ring:
+				_damage(e, 1, torch)
 	var finish: float = mod("scorch_every", 0.0)
 	if ring > 0.0 and finish > 0.0 and time >= next_scorch:
 		next_scorch = time + finish
 		for e in enemies:
-			if not e.dead and e.hp <= 1 and not e.T.get("boss", false) and e.pos.distance_to(T.pos) <= ring:
-				_damage(e, 1, T.pos)
+			if not e.dead and e.hp <= 1 and not e.T.get("boss", false) and e.pos.distance_to(torch) <= ring:
+				_damage(e, 1, torch)
 	var every: float = mod("spark_every", 0.0)
 	if every > 0.0 and time >= next_spark and _spark_at(_nearest(light_radius())):
 		next_spark = time + every
@@ -1040,7 +1084,7 @@ func _torch() -> void:
 func _nearest(within: float):
 	var best = null
 	for e in enemies:
-		if not e.dead and e.pos.distance_to(T.pos) <= within and (best == null or e.pos.distance_to(T.pos) < best.pos.distance_to(T.pos)):
+		if not e.dead and e.pos.distance_to(torch) <= within and (best == null or e.pos.distance_to(torch) < best.pos.distance_to(torch)):
 			best = e
 	return best
 
@@ -1049,7 +1093,7 @@ func _nearest(within: float):
 func _spark_at(target) -> bool:
 	if target == null:
 		return false
-	var from: Vector2 = T.pos + Config.SPARK.mouth
+	var from: Vector2 = torch + Config.SPARK.mouth
 	sparks.append({ "pos": from, "vel": (target.pos - from).normalized() * Config.SPARK.speed, "life": Config.SPARK.life })
 	events.append({ "kind": "shot", "pos": from })
 	return true
@@ -1154,7 +1198,7 @@ func _blobs() -> void:
 		var go: float = minf(b.speed * Config.STEP, b.left)
 		b.pos += b.dir * go
 		b.left -= go
-		if not Config.FIELD.has_point(b.pos):
+		if not field.has_point(b.pos):
 			b.left = 0.0
 		elif b.pos.distance_to(player.pos) < b.radius + stats.radius and player.hurt(b.pos - b.dir):
 			_pop(b, true)
@@ -1297,7 +1341,7 @@ func _damage(e, n: int, from: Vector2, blade := false, push := 1.0, fire := fals
 func _spoils(e) -> void:
 	var chance: float = mod("log_chance", 0.0)
 	if chance > 0.0 and rng.chance(chance):
-		logs.append(e.pos.clamp(Config.FIELD.position, Config.FIELD.end))
+		logs.append(e.pos.clamp(field.position, field.end))
 	var reach: float = mod("kindle_reach", 0.0)
 	var target = null
 	for o in enemies if reach > 0.0 else []:
@@ -1356,10 +1400,10 @@ func _spawns() -> void:
 	if time >= next_wood:
 		next_wood = time + Config.WOOD.every * minf(1.0, Config.WOOD.pace / burn()) * mod("wood_mult", 1.0)
 		if logs.size() < Config.WOOD.max_on_ground + mod("wood_extra", 0):
-			var spot = _free_spot(Config.WOOD.keep_away)
+			var spot = _free_spot(Config.WOOD.keep_away, grove if grove != null and rng.chance(Config.TERRAIN.grove_share) else null) # the forest's edge grows most of the wood
 			if spot != null and camp_level(meta, "near_wood") > 0: # the camp's near wood: pulled toward the torch
-				var away: Vector2 = spot - T.pos
-				spot = T.pos + away.normalized() * maxf(Config.WOOD.keep_away, away.length() * camp_value(meta, "near_wood"))
+				var away: Vector2 = spot - torch
+				spot = torch + away.normalized() * maxf(Config.WOOD.keep_away, away.length() * camp_value(meta, "near_wood"))
 			if spot != null:
 				logs.append(spot)
 	if time >= next_berry:
@@ -1620,7 +1664,7 @@ func _who(shares: Dictionary) -> String:
 
 ## Which way a point from _edge_point() runs along its edge: across on the top and bottom, down on the sides.
 func _along_edge(at: Vector2) -> Vector2:
-	var f := Config.FIELD.grow(Config.ENEMY.edge)
+	var f := arena.grow(Config.ENEMY.edge)
 	return Vector2.RIGHT if is_equal_approx(at.y, f.position.y) or is_equal_approx(at.y, f.end.y) else Vector2.DOWN
 
 
@@ -1632,7 +1676,7 @@ func _beside(at: Vector2, i: int) -> Vector2:
 
 ## A point just outside a random screen edge.
 func _edge_point() -> Vector2:
-	var f := Config.FIELD.grow(Config.ENEMY.edge)
+	var f := arena.grow(Config.ENEMY.edge)
 	var t: float = rng.next() * 2.0 * (f.size.x + f.size.y)
 	if t < f.size.x:
 		return Vector2(f.position.x + t, f.position.y)
@@ -1645,31 +1689,15 @@ func _edge_point() -> Vector2:
 	return Vector2(f.position.x, f.end.y - (t - f.size.x))
 
 
-## A random spot on the field at least keep_away from the torch, or null when the tries run out.
-func _free_spot(keep_away: float):
-	var f := Config.FIELD.grow(-8.0)
+## A random spot in tonight's arena (or in within, a part of it) at least keep_away from the torch, off every wall
+## and brazier, or null when the tries run out.
+func _free_spot(keep_away: float, within = null):
+	var f: Rect2 = (arena if within == null else within).grow(-8.0)
 	for i in Config.SPOT_TRIES:
 		var p := Vector2(rng.range_f(f.position.x, f.end.x), rng.range_f(f.position.y, f.end.y))
-		if p.distance_to(T.pos) >= keep_away and (walls.is_empty() or not Realm.in_wall(walls, p, Config.PLAYER.radius + Config.RUBBLE.around)) and braziers.all(func(b): return p.distance_to(b.pos) >= Config.FINALE.brazier.reach * 2.0): # where the keeper can reach it from any side
+		if p.distance_to(torch) >= keep_away and (walls.is_empty() or not Realm.in_wall(walls, p, Config.PLAYER.radius + Config.RUBBLE.around)) and braziers.all(func(b): return p.distance_to(b.pos) >= Config.FINALE.brazier.reach * 2.0): # where the keeper can reach it from any side
 			return p
 	return null
-
-
-## The region's mud (Config.REGIONS' bog), laid from the run's seed: count round patches, each wholly on the field,
-## keep_away from the torch and apart from the others at their nearest; a patch that finds no spot in tries is left
-## out. [] with no bog.
-func _lay_bogs() -> Array:
-	var B: Dictionary = R.get("bog", {})
-	var out := []
-	for i in B.get("count", 0):
-		var r: float = rng.range_f(B.radius[0], B.radius[1])
-		var f := Config.FIELD.grow(-r)
-		for t in B.tries:
-			var p := Vector2(rng.range_f(f.position.x, f.end.x), rng.range_f(f.position.y, f.end.y)).round()
-			if p.distance_to(T.pos) - r >= B.keep_away and out.all(func(o): return p.distance_to(o.pos) - o.radius - r >= B.apart):
-				out.append({ "pos": p, "radius": r })
-				break
-	return out
 
 
 ## Whether a point is in the mud: within a patch's radius of its middle. The painter fills exactly the pixels whose

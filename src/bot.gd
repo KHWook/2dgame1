@@ -10,6 +10,7 @@ const InputFrame := preload("res://src/sim/input_frame.gd")
 const Config := preload("res://src/sim/config.gd")
 const Boss := preload("res://src/sim/boss.gd")
 const Realm := preload("res://src/sim/realm.gd")
+const Climb := preload("res://src/sim/climb.gd")
 
 const FIGHT_RANGE := 26.0
 const SWING_EVERY := 12 # steps between swing presses (shortened as the swing is: swift)
@@ -49,7 +50,7 @@ func frame(w) -> InputFrame:
 	if w.phase != "night":
 		return f
 	var p = w.player
-	var goal: Vector2 = Config.TORCH.pos
+	var goal: Vector2 = Climb.heading(w, p.pos) if w.travel else w.torch # on the climb at dawn: up the road
 	var real: Array = w.enemies.filter(func(e): return not e.decoy) # a decoy hurts nothing: leave it be
 	var foe = _nearest(p.pos, real)
 	var smotherer = _nearest(p.pos, real.filter(func(e): return e.at_torch))
@@ -91,7 +92,7 @@ func frame(w) -> InputFrame:
 		var side: Vector2 = (landing.move_to - landing.pos).normalized().orthogonal()
 		if side == Vector2.ZERO:
 			side = Vector2.DOWN
-		if side.dot(Config.TORCH.pos - landing.move_to) < 0.0:
+		if side.dot(w.torch - landing.move_to) < 0.0:
 			side = -side
 		var out: Vector2 = p.pos - landing.move_to
 		if out.length() < 1.0:
@@ -104,7 +105,7 @@ func frame(w) -> InputFrame:
 		var out: Vector2 = p.pos - on
 		if out.length() < 1.0:
 			out = lane.aim.orthogonal()
-			if out.dot(Config.TORCH.pos - p.pos) < 0.0:
+			if out.dot(w.torch - p.pos) < 0.0:
 				out = -out
 		goal = on + out.normalized() * (_lane_width(lane) + CLEAR_OF)
 	elif shooter and foe != null and not _hungry_fire(w) and p.pos.distance_to(foe.pos) < (SHOOT_DROP if p.carrying else SHOOT_FROM):
@@ -138,7 +139,7 @@ func frame(w) -> InputFrame:
 		goal = foe.pos
 	if shooter and not p.carrying and foe != null and p.pos.distance_to(foe.pos) < SHOOT_FROM:
 		f.pressed["attack"] = true # a shooter shoots on its way, whatever it is doing (never while carrying: that drops the logs)
-	if not w.walls.is_empty(): # the ruins' rubble: round it
+	if not w.walls.is_empty(): # what blocks the way: round it
 		goal = w.detour(p.pos, goal, Config.PLAYER.radius)
 	var d: Vector2 = goal - p.pos
 	var clear: bool = foe == null or p.pos.distance_to(foe.pos) > FIGHT_RANGE * 2.0
@@ -158,8 +159,8 @@ static func _kite(w, p, foe, f: InputFrame) -> Vector2:
 	var d := away.length()
 	f.pressed["attack"] = true # pressed while a shot is under way, it does nothing
 	if d >= KITE:
-		return p.pos if not p.carrying else Config.TORCH.pos
-	var home: Vector2 = (Config.TORCH.pos - p.pos).normalized() * KITE_HOME
+		return p.pos if not p.carrying else w.torch
+	var home: Vector2 = (w.torch - p.pos).normalized() * KITE_HOME
 	return p.pos + ((away / maxf(d, 0.01)) + home).normalized() * (KITE - d + CLEAR_OF)
 
 
@@ -232,7 +233,7 @@ static func _escape(w, at: Vector2, lord) -> Vector2:
 		for i in ESCAPE_TURNS:
 			var d := Vector2.from_angle(TAU * i / ESCAPE_TURNS)
 			var q: Vector2 = at + d * r
-			if not Config.FIELD.has_point(q) or Boss.marked(lord, q) or Boss.marked(lord, q + d * CLEAR_OF):
+			if not w.field.has_point(q) or Boss.marked(lord, q) or Boss.marked(lord, q + d * CLEAR_OF):
 				continue
 			if best == null or q.distance_to(lord.pos) > best.distance_to(lord.pos):
 				best = q

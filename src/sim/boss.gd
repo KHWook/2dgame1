@@ -22,7 +22,7 @@ static func step(e, w) -> void:
 	e.vel = Vector2.ZERO
 	match e.move:
 		"intro":
-			var to: Vector2 = Config.TORCH.pos - e.pos
+			var to: Vector2 = w.torch - e.pos
 			if to.length() <= Config.TORCH.reach + e.T.radius:
 				Realm.swallow(w)
 				_roar(e, w, F.intro.roar, false)
@@ -81,7 +81,7 @@ static func step(e, w) -> void:
 				w.events.append({ "kind": "drained", "pos": p.pos })
 			if e.wave_r > Config.VIEW.length():
 				_rest(e)
-	e.pos = (e.pos + e.vel * Config.STEP).clamp(Config.FIELD.position, Config.FIELD.end)
+	e.pos = (e.pos + e.vel * Config.STEP).clamp(w.field.position, w.field.end)
 
 
 ## Stand staggered for t seconds: what it was doing is dropped. Not while it comes in or roars.
@@ -136,7 +136,7 @@ static func _begin(e, w, act: String) -> void:
 		"charge", "charge_slam":
 			e.move = "charge_warn"
 			e.move_t = R.charge.warn[e.phase_n]
-			e.move_to = (e.pos + (p.pos - e.pos).limit_length(R.charge.dist)).clamp(Config.FIELD.position, Config.FIELD.end)
+			e.move_to = (e.pos + (p.pos - e.pos).limit_length(R.charge.dist)).clamp(w.field.position, w.field.end)
 			at = e.move_to
 		"summon":
 			e.move = "summon"
@@ -161,11 +161,11 @@ static func _mark_slam(e, w, at: Vector2, warn: float) -> void:
 
 
 static func _slam_spots(e, w, at: Vector2) -> Array:
-	var out := [at.clamp(Config.FIELD.position, Config.FIELD.end)]
+	var out := [at.clamp(w.field.position, w.field.end)]
 	var n: int = R.slam.count[e.phase_n]
 	var turn: float = w.rng.next() * TAU
 	for i in n - 1:
-		out.append((at + Vector2.from_angle(turn + TAU * i / (n - 1)) * R.slam.spread).clamp(Config.FIELD.position, Config.FIELD.end))
+		out.append((at + Vector2.from_angle(turn + TAU * i / (n - 1)) * R.slam.spread).clamp(w.field.position, w.field.end))
 	return out
 
 
@@ -205,7 +205,7 @@ static func _summon(e, w) -> void:
 	var n: int = R.summon.count[e.phase_n]
 	for i in n:
 		var at: Vector2 = e.pos + Vector2.from_angle(TAU * i / n) * (e.T.radius + Config.ENEMY.summon_gap)
-		w.born.append(e.get_script().new(kinds[w.rng.index(kinds.size())], at.clamp(Config.FIELD.position, Config.FIELD.end)))
+		w.born.append(e.get_script().new(kinds[w.rng.index(kinds.size())], at.clamp(w.field.position, w.field.end)))
 
 
 ## Whether a keeper at p is in one of the slam's marked circles (its body touching it).

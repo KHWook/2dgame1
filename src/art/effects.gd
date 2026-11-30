@@ -115,6 +115,7 @@ var flashes: Array = [] # a blow's mark or a fizzle: { pos, age in steps, kind (
 var stains: Array = [] # drops of goo on the ground: { pos, age (s), colour }
 var _flying: Array = [] # the embers in flight after the last step: [bolt, enemies it had hit, where it was]
 var flare := 0.0 # 1 the moment the torch is fed, fading to 0: how much brighter it burns
+var view: Rect2 = Config.FIELD # set by the painter: the field's rect the view shows in the world, where a boss breaking in is shown
 var _was_t := -1.0 # the keeper's attack_t after the last step: a chop lands on the step it passes attack_hit_at
 
 
@@ -160,7 +161,7 @@ func step(w) -> void:
 			"shot":
 				_burst(BURSTS.shot, ev.pos, Vector2.UP, _keys(FIRE))
 			"boss":
-				var at: Vector2 = ev.pos.clamp(Config.FIELD.position, Config.FIELD.end) # where it breaks in: on screen
+				var at: Vector2 = ev.pos.clamp(view.position, view.end) # where it breaks in: on screen
 				_burst(BURSTS.arrive, at, Vector2.UP, Looks.bit_colours(ev.enemy, 1))
 				poofs.append({ "pos": at, "age": 0 })
 				_ring("smoke", at)
@@ -186,7 +187,7 @@ func step(w) -> void:
 				_ring(ev.ring, ev.pos, ev.radius)
 			"burned":
 				_burst(BURSTS.kill, ev.pos, Vector2.UP, Looks.bit_colours(ev.enemy, ev.tier))
-				_burst(BURSTS.sparks, Config.TORCH.pos + FLAME_MOUTH, Vector2.UP, _keys(FIRE))
+				_burst(BURSTS.sparks, w.torch + FLAME_MOUTH, Vector2.UP, _keys(FIRE))
 				poofs.append({ "pos": ev.pos, "age": 0 })
 			"splat":
 				_burst(BURSTS.pop, ev.pos, Vector2.UP, SPLAT)

@@ -106,8 +106,8 @@ func step(world, inp) -> void:
 		if attack_t >= world.stat("attack_time"):
 			attack_t = -1.0
 			spin = false
-	pos = (pos + vel * Config.STEP).clamp(Config.FIELD.position, Config.FIELD.end)
-	if not world.walls.is_empty(): # the ruins' rubble: it cannot be walked through
+	pos = (pos + vel * Config.STEP).clamp(world.field.position, world.field.end)
+	if not world.walls.is_empty(): # what blocks the way (src/sim/terrain.gd): it cannot be walked through
 		pos = world.push_out(pos, P.radius)
 
 

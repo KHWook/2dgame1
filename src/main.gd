@@ -86,6 +86,7 @@ var mastery_flag := -1 # --mastery=N: the journey is played at that mastery leve
 var start_night := 0 # --night=N: each run (whoever keeps the torch) starts at the dusk of night N
 var start_slot := 1
 var player_light: PointLight2D
+var paper_rect: ColorRect # the paper ground's rectangle: the whole map, under everything (_lay_paper)
 var ember_lights: Array = [] # Painter.MAX_LIGHTS PointLight2Ds the mage's embers and bursts light the dark with
 var touch # src/touch.gd: the stick and buttons on a phone
 ## Dev flags for looking at and measuring late nights; the replay and the balance tool never pass through here.
@@ -189,7 +190,7 @@ func _ready() -> void:
 		var light := PointLight2D.new()
 		light.texture = ImageTexture.create_from_image(Painter.light_image(ring[0], Painter.LIGHT_LICK))
 		light.color = TORCH_LIGHT
-		light.position = Config.TORCH.pos
+		light.position = world.torch
 		add_child(light)
 		torch_lights.append(light)
 	var glow := ImageTexture.create_from_image(Painter.light_image())
@@ -327,7 +328,8 @@ func _buy(key: String) -> void:
 func _relook() -> void:
 	painter.set_look(world)
 	if ground != null:
-		ground.set_shader_parameter("ground", ImageTexture.create_from_image(Painter.ground_map(painter.look_id)))
+		ground.set_shader_parameter("ground", ImageTexture.create_from_image(Painter.ground_map(painter.look_id, world)))
+		paper_rect.size = world.map_size
 
 
 ## The paper ground: one rectangle the size of the view under everything main.gd draws, which the shader fills with
@@ -335,9 +337,10 @@ func _relook() -> void:
 func _lay_paper() -> void:
 	ground = ShaderMaterial.new()
 	ground.shader = GroundShader
-	ground.set_shader_parameter("ground", ImageTexture.create_from_image(Painter.ground_map(painter.look_id)))
+	ground.set_shader_parameter("ground", ImageTexture.create_from_image(Painter.ground_map(painter.look_id, world)))
 	var rect := ColorRect.new()
-	rect.size = Config.VIEW
+	rect.size = world.map_size
+	paper_rect = rect
 	rect.z_index = -1
 	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rect.material = ground
@@ -674,7 +677,8 @@ func _physics_process(_delta: float) -> void:
 	# Hit-stop and a boss's slowed fall: the world is not stepped, so it is the same step a moment later, and what was
 	# pressed meanwhile is kept for it (Juice.gate). Nothing is caught up afterwards.
 	var go = gated(juice, f)
-	position = juice.offset # the field and its lights; the HUD is on its own layer and stays put
+	painter.cam = Painter.camera(world) # a map taller than the view scrolls with the keeper
+	position = juice.offset - painter.cam # the field and its lights; the HUD is on its own layer and stays put
 	painter.shake = juice.offset
 	painter.danger = juice.danger
 	painter.white = juice.white()
@@ -730,17 +734,20 @@ func _process(delta: float) -> void:
 	ui.touch = touch.on
 	ui.frame(world, delta)
 	overlay.queue_redraw() # the ui's dim, flights and flashes move on real time, also while the world is not stepped
+	painter.cam = Painter.camera(world)
+	position = juice.offset - painter.cam
 	var day: float = painter.daylight(world)
 	sky.color = painter.sky(world)
 	if ground != null:
 		ground.set_shader_parameter("day", day)
 	var energy: float = lerpf(TORCH_ENERGY, DAY_ENERGY, day) * (Painter.flicker(world) + FLARE_ENERGY * painter.flare()) if world.fuel > 0.0 else 0.0
 	for i in torch_lights.size(): # together as bright as one light; where only one ring's tongue reaches, half
+		torch_lights[i].position = world.torch # carried up the road on the heart's climb
 		torch_lights[i].texture_scale = world.light_radius() * 2.0 / Painter.LIGHT_SIZE
 		torch_lights[i].rotation = Painter.light_turn(world, i)
 		torch_lights[i].energy = energy / torch_lights.size()
 	# The keeper's ember (painter.gd) fades where the torch already lights them, so the two never add up to a white blot.
-	var from_torch: float = world.player.pos.distance_to(Config.TORCH.pos) / world.light_radius()
+	var from_torch: float = world.player.pos.distance_to(world.torch) / world.light_radius()
 	player_light.energy = painter.ember_glow(world) * (1.0 - day) * (clampf(from_torch, 0.0, 1.0) if world.fuel > 0.0 else 1.0)
 	player_light.texture_scale = painter.ember_reach() * 2.0 / Painter.LIGHT_SIZE
 	player_light.color = painter.ember_colour()

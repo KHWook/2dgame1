@@ -1,6 +1,7 @@
-## How the ruins' and the heart's things look: the rubble walls, the braziers and their rings, the archers' arrows
-## and lines, the shieldmen's shields and braces, the gargoyles turned to stone, the leeches' grip. Reads the world,
-## never writes to it (D4). src/art/painter.gd calls ground() under what stands and overlay() on the unshaded layer.
+## How the ruins' and the heart's things look: the rubble walls' picture (wall_image, which src/art/terrain_painter.gd
+## draws with the other obstacles), the braziers and their rings, the archers' arrows and lines, the shieldmen's
+## shields and braces, the gargoyles turned to stone, the leeches' grip. Reads the world, never writes to it (D4).
+## src/art/painter.gd calls overlay() on the unshaded layer.
 extends RefCounted
 
 const Config := preload("res://src/sim/config.gd")
@@ -17,7 +18,6 @@ const WALL_LIP_H := 2
 const WALL_SPECK := "t"
 const WALL_SPECKS := 9
 const WALL_CRACK := "Z"
-const WALL_RIM := 0.25 # how solid its outline is out in the dark (painted on the layer the night does not shade)
 const ARROW := "a" # an arrow's line while it is drawn, and the arrow
 const ARROW_LINE := [0.5, 0.25] # how solid the line is: blinking between
 const ARROW_LENGTH := 6.0 # pixels of shaft behind the tip
@@ -27,24 +27,6 @@ const STONE := Color(0.62, 0.62, 0.66, 0.55) # the grey laid over a gargoyle tha
 const RING := "F" # a lit brazier's ring
 const RING_DASHES := 16
 const BLINK_STEPS := 4
-
-var _walls_for := ""
-var _wall_textures: Array = [] # [texture, top-left, rim texture]
-
-
-## Under what stands: the walls.
-func ground(c: CanvasItem, w) -> void:
-	if w.walls.is_empty():
-		return
-	var key := str(w.walls)
-	if key != _walls_for:
-		_walls_for = key
-		_wall_textures = []
-		for r in w.walls:
-			_wall_textures.append([ImageTexture.create_from_image(wall_image(r)), r.position, ImageTexture.create_from_image(wall_rim(r))])
-	for t in _wall_textures:
-		c.draw_texture(t[0], t[1])
-
 
 ## A wall as a picture: exactly its rect, stone with a lip and a few cracks (by a hash of each pixel).
 static func wall_image(r: Rect2) -> Image:
@@ -64,21 +46,9 @@ static func wall_image(r: Rect2) -> Image:
 	return img
 
 
-## Its edge, for the dark: one pixel round the rect.
-static func wall_rim(r: Rect2) -> Image:
-	var size := Vector2i(r.size)
-	var img := Image.create_empty(maxi(1, size.x), maxi(1, size.y), false, Image.FORMAT_RGBA8)
-	for y in size.y:
-		for x in size.x:
-			if x == 0 or y == 0 or x == size.x - 1 or y == size.y - 1:
-				img.set_pixel(x, y, Sprites.PALETTE[WALL_SPECK])
-	return img
-
-
-## On the layer the night does not shade: walls' rims, braziers, arrows, shields, braces, stone, grips.
+## On the layer the night does not shade: braziers, arrows, shields, braces, stone, grips. (The walls and their rims
+## in the dark are src/art/terrain_painter.gd's, with every other obstacle.)
 func overlay(c: CanvasItem, w, day: float) -> void:
-	for t in _wall_textures if not w.walls.is_empty() else []:
-		c.draw_texture(t[2], t[1], Color(1.0, 1.0, 1.0, WALL_RIM * (1.0 - day)))
 	var blink: bool = (w.steps / BLINK_STEPS) % 2 == 0
 	for b in w.braziers:
 		var tex := Sprites.texture("brazier_lit" if b.lit > 0.0 else "brazier")
