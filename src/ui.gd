@@ -1319,7 +1319,7 @@ func _seed_label(over: PanelContainer) -> Label:
 ## Writes the run's seed in its label (_seed_label), which shares a line with title. The label asks for the width of
 ## the title with the seed at both its ends, so the box is always wide enough that the two do not meet.
 func _write_seed(label: Label, title: Label, w) -> void:
-	label.text = SEED % w.seed_value
+	label.text = "" # the seed is not shown to players (docs/DECISIONS.md); --seed=N still plays one
 	label.custom_minimum_size.x = _width(title) + 2.0 * (_width(label) + SEED_GAP)
 
 

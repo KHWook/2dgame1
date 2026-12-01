@@ -16,7 +16,7 @@ const Looks := preload("res://src/art/looks.gd")
 const Frame := preload("res://src/frame.gd")
 
 const TITLE_COLOURS := { "clear": Ui.GOLD, "out": Color("#ff9a3c"), "dead": Ui.RED, "won": Ui.GOLD }
-const WORDS := { "restart": "다시 하기", "retry": "같은 시드", "to_camp": "야영지 ▶", "to_map": "지도 ▶", "next": "다음 지역 ▶",
+const WORDS := { "restart": "다시 하기", "retry": "같은 판", "to_camp": "야영지 ▶", "to_map": "지도 ▶", "next": "다음 지역 ▶",
 	"to_gear": "장비 ▶", "chests": "상자 열기 ▶" }
 const LINE := "%s · %d번째 밤 · 점수 %d"
 const RECORD := "새 기록!"
@@ -33,7 +33,7 @@ const BOARD_ROW := "%d위  %d점%s"
 const BOARD_WHERE := "%s · %s · 밤 %d"
 const BOARD_NOW := "  ◀ 이번"
 const KEYS_CHESTS := "Enter 상자 열기"
-const KEYS := "← → 고르기 · Enter 누르기 · R 다시 하기 · T 같은 시드"
+const KEYS := "← → 고르기 · Enter 누르기 · R 다시 하기 · T 같은 판"
 const KEYS_MAP := " · C 야영지 · Esc 지도"
 const TOUCH := "눌러서 고르기"
 const RUN := Rect2(Frame.LEFT, Frame.TOP, 268.0, 122.0) # the run's box
@@ -211,7 +211,7 @@ func _fill(info: Dictionary) -> void:
 	line.position = Vector2(Frame.LEFT, LINE_TOP)
 	mark.text = mark_of(info)
 	mark.position = Vector2(Frame.LEFT + _wide(line) + 8.0, LINE_TOP)
-	seed_label.text = Ui.SEED % info.seed
+	seed_label.text = "" # the seed is not shown to players
 	second.text = second_of(info, w.goal if w != null else Config.GOAL.night)
 	second.add_theme_color_override("font_color", Ui.FRESH if not info.get("opened", []).is_empty() else Ui.GOLD)
 	var at := RUN.position + Vector2(INSIDE, 4.0)
