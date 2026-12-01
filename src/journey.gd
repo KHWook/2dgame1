@@ -12,23 +12,24 @@ extends RefCounted
 
 const Config := preload("res://src/sim/config.gd")
 const Chooser := preload("res://src/chooser.gd")
+const Frame := preload("res://src/frame.gd")
 
 const WAIT := Chooser.WAIT
 const CAMP := "camp"
 const ENDLESS := "endless"
 const NODE := Vector2(44.0, 44.0)
 const PAD := 4.0 # a node answers this far past its drawn edge
-const PATH_Y := [88.0, 58.0] # the nodes' middles go up and down the path in turn
+const PATH_Y := [82.0, 52.0] # the nodes' middles go up and down the path in turn
 const PATH_X := [62.0, 418.0] # the first node's middle and the last's
-const GO := Rect2(318.0, 214.0, 96.0, 24.0) # the go button, in the info panel's corner
-const LESS := Rect2(318.0, 180.0, 26.0, 24.0) # the mastery buttons, above it: one level down, one up
-const MORE := Rect2(388.0, 180.0, 26.0, 24.0)
-## The choosing screen's way back to the map (src/main.gd): this button in its top-left corner, or Esc.
-const TO_MAP := Rect2(4.0, 1.0, 56.0, 20.0)
+const GO := Rect2(318.0, 196.0, 96.0, 24.0) # the go button, in the info panel's corner
+const LESS := Rect2(318.0, 164.0, 26.0, 24.0) # the mastery buttons, above it: one level down, one up
+const MORE := Rect2(388.0, 164.0, 26.0, 24.0)
+## The choosing screen's way back to the map (src/main.gd): the frame's back button (src/frame.gd), or Esc.
+const TO_MAP := Frame.BACK
 const TO_MAP_KEYS := [KEY_ESCAPE, KEY_BACKSPACE]
-## The way to the leaderboard (src/board_screen.gd): this button in the map's top-left corner, one tap; or ← past the
-## camp (the first node) and Enter (→ comes back off it).
-const BOARD := Rect2(6.0, 4.0, 64.0, 22.0)
+## The way to the leaderboard (src/board_screen.gd): the last button of the map's line of buttons, where the camp's
+## is too (Camp.BOARD), one tap; or → past the endless night (the last node) and Enter (← comes back off it).
+const BOARD := Rect2(368.0, 230.0, 96.0, 24.0) # Frame.right_button(0)
 const TO_BOARD := "board"
 const UP_KEYS := [KEY_UP, KEY_W]
 const DOWN_KEYS := [KEY_DOWN, KEY_S]
@@ -43,7 +44,7 @@ var locked := {} # node id -> true for a region not open yet (set by show())
 var refused := 0.0 # real seconds left of the "locked" shake after a locked node was taken
 var mastery := {} # region id -> the mastery level chosen for its next run
 var mastery_most := {} # region id -> the highest it may be (set by show())
-var on_board := false # the focus is on the leaderboard's button (← past the first node)
+var on_board := false # the focus is on the leaderboard's button (→ past the last node)
 var _down := -1 # the node (or GO: -2, LESS -3, MORE -4, BOARD -5) a press that began while it was listening landed on, -1 otherwise
 
 
@@ -127,11 +128,11 @@ func key(keycode: int) -> String:
 	if on_board:
 		if START_KEYS.has(keycode):
 			return _to_board()
-		on_board = not NEXT_KEYS.has(keycode)
+		on_board = not BACK_KEYS.has(keycode)
 		return ""
 	if START_KEYS.has(keycode):
 		return _take(focus)
-	if BACK_KEYS.has(keycode) and focus == 0:
+	if NEXT_KEYS.has(keycode) and focus == ids().size() - 1:
 		on_board = true
 	elif NEXT_KEYS.has(keycode):
 		focus = mini(focus + 1, ids().size() - 1)

@@ -297,11 +297,9 @@ const EMBER_FLARE_GLOW := 0.6 # how much brighter its light is at the start of t
 const MARK := "i" # PALETTE key of the marked landing and the rush line
 const MARK_RING := Color("#ff7a5c") # the turning ring at the shock: warm, softer than the hearts' red
 const MARK_SHADOW := Color("#0b0814") # the falling king's shadow
-const MARK_SHADOW_MOST := 0.55 # how dark it is as the king lands
+const MARK_SHADOW_MOST := 0.9 # how dark its pixels (every other one: a checkerboard) are as the king lands
 const MARK_SHADOW_FROM := 0.25 # share of the shock the shadow starts at
 const MARK_DASHES := 12 # dashes round the ring
-const DASH := 0.55 # the share of its place on a ring that a dash covers
-const DASH_LINES := 3 # straight lines each dash is drawn as
 const MARK_TURN := 1.5 # radians per second the ring turns
 const MARK_CRACKS := 6 # cracks running out from the middle
 const MARK_CRACK_KINKS := 3 # bends in each
@@ -321,15 +319,15 @@ const SPLIT_WISP := 8 # smoke pixels in each wisp
 ## slide along it toward the end (faster as the wind-up runs out: chevrons()), and stays under the charge, which
 ## leaves a trail of dust; where it stops it skids in a puff. Dazed after, stars turn over its head.
 const LANE := Color("#e8956a") # a soft warm orange: a warning, not a wall of red
-const LANE_FAINT := 0.06 # how solid the band is the moment it is drawn
-const LANE_FULL := 0.15 # how solid the filled part is (and the whole band while it charges)
-const LANE_EDGE := 0.6 # its outline, blinking down to 0.7 of this
+const LANE_FILL := 0.24 # how solid the band's pixels are: every other one as it is laid, all of the filled part
+const LANE_STEP := 12.0 # pixels the fill grows by at a time (and the band's back end moves by under the charge)
+const LANE_EDGE := 0.7 # its outline, blinking down to 0.7 of this
 const LANE_ROUND := 8 # points on each round end
 const LANE_LEAST := 4.0 # pixels: the shortest band the engine can fill (charge_band)
 const CHEVRON_GAP := 12.0 # pixels between chevrons along the band
 const CHEVRON_SIZE := 3.0 # pixels from a chevron's tip back to its arms
 const CHEVRON_SPEED := [12.0, 70.0] # pixels a second they slide: as the wind-up starts, as it ends
-const CHEVRON := 0.55 # how solid they are
+const CHEVRON := 0.8 # how solid they are
 const PAW_DUST := 3 # dust pixels kicked up behind it while it paws
 const TRAIL_DUST := 10 # dust pixels left along the way behind it while it charges
 const TRAIL_LENGTH := 28.0 # pixels behind it the trail reaches
@@ -412,6 +410,7 @@ var danger := 0.0 # set by main.gd: how solid the red edge is (Juice.danger)
 var white := 0.0 # set by main.gd: how white the field is after a boss's fall (Juice.white)
 static var _danger_tex: Texture2D = null # the red edge's picture, made the first time it shows
 static var _glow_tex: Texture2D = null
+static var _arrows := {} # an arrow's sprite -> for each of the eight ways, [it turned that way, its tip in it] (_arrow)
 var scrim := 0.0 # set by main.gd's ui: how dark the dim over the field is, 0 to 1
 var hud_shown := true # set by the ui: false while a screen is in front (Ui.front), which hides the HUD under it
 var hidden_pick := "" # set by the ui: an upgrade whose icon is still flying to its tile, drawn empty until it lands
@@ -970,9 +969,9 @@ func _blobs(c: CanvasItem, w) -> void:
 	for b in w.blobs:
 		for d in SPIT_DRIPS:
 			c.draw_rect(Rect2((b.pos - b.dir * d[0]).round(), Vector2.ONE), Color(SPIT_DARK, d[1]))
-		c.draw_circle(b.pos, b.radius, SPIT_DARK)
-		c.draw_circle(b.pos, b.radius - 1.0, SPIT)
-		c.draw_rect(Rect2((b.pos - Vector2.ONE).round(), Vector2.ONE), Color.WHITE)
+		Pixels.disc(c, b.pos, b.radius, SPIT_DARK)
+		Pixels.disc(c, b.pos, b.radius - 1.0, SPIT)
+		c.draw_rect(Rect2(b.pos.round() - Vector2.ONE, Vector2.ONE), Color.WHITE)
 	c.draw_set_transform(Vector2.ZERO)
 
 
@@ -992,8 +991,8 @@ func _bolts(c: CanvasItem, w) -> void:
 		for t in BOLT_TAIL:
 			c.draw_rect(Rect2((b.pos - b.dir * t[0]).round(), Vector2.ONE), Sprites.PALETTE[t[1]])
 		var hot: Color = BOLT_DISC_LIT if disc[2] else BOLT_DISC
-		c.draw_circle(disc[0], disc[1], Color(hot, BOLT_GLOW))
-		c.draw_circle(disc[0], disc[1] * BOLT_INNER[beat % BOLT_INNER.size()], Color(hot.lightened(0.25), 0.9))
+		Pixels.disc(c, disc[0], disc[1], Color(hot, BOLT_GLOW))
+		Pixels.disc(c, disc[0], disc[1] * BOLT_INNER[beat % BOLT_INNER.size()], Color(hot.lightened(0.25), 0.9))
 		var core := Sprites.texture(BOLT_CORES[beat % BOLT_CORES.size()])
 		c.draw_texture(core, (b.pos - core.get_size() / 2.0).round())
 	c.draw_set_transform(Vector2.ZERO)
@@ -1201,8 +1200,6 @@ static func _lift(e) -> Vector2:
 func _telegraphs(c: CanvasItem, w) -> void:
 	var colour: Color = Sprites.PALETTE[MARK]
 	var blink: bool = (w.steps / MARK_BLINK_STEPS) % 2 == 0
-	var drum_lines := PackedVector2Array()
-	var drum_colours := PackedColorArray()
 	for e in w.enemies:
 		if e.T.has("leap") and e.move in ["warn", "air"]:
 			_landing_mark(c, w, e)
@@ -1218,19 +1215,15 @@ func _telegraphs(c: CanvasItem, w) -> void:
 		elif e.T.has("spit") and e.move == "warn":
 			var k: float = clampf(1.0 - e.move_t / e.T.spit.warn, 0.0, 1.0)
 			_dashes(c, e.pos, e.move_to, Color(SPIT, 0.95 if blink else 0.55))
-			c.draw_circle((e.pos + e.aim * e.T.radius).round(), 1.0 + e.T.spit.radius * k, Color(SPIT, 0.9))
+			Pixels.disc(c, e.pos + e.aim * e.T.radius, 1.0 + e.T.spit.radius * k, Color(SPIT, 0.9))
 		elif e.T.has("drum") and e.bounds.has_point(e.pos):
 			var since: float = 1.0 - clampf(e.move_t / e.T.drum.beat, 0.0, 1.0)
 			var ring := Color(DRUM, lerpf(DRUM_RING[0], DRUM_RING[1], minf(1.0, since * 3.0)))
-			drum_lines.append_array(ring_dashes(e.pos.round(), e.T.drum.radius, 0.0, DRUM_DASHES))
-			for i in DRUM_DASHES * DASH_LINES:
-				drum_colours.append(ring)
+			Pixels.dashed_ring(c, e.pos, e.T.drum.radius, ring, DRUM_DASHES)
 		elif e.T.has("charge") and e.move in ["warn", "charge"]:
 			_charge_mark(c, w, e, blink)
 		elif e.T.has("charge") and e.move == "rest" and skid_frame(e) >= 0:
 			c.draw_texture(Sprites.texture(Effects.POOF[skid_frame(e)]), (e.pos + e.aim * 4.0 - Effects.POOF_ANCHOR).round(), Color(1.0, 0.92, 0.8, 0.8))
-	if not drum_lines.is_empty():
-		c.draw_multiline_colors(drum_lines, drum_colours, 1.0)
 
 
 ## Which frame of the skid puff (Effects.POOF) shows where a charger has just stopped: from the first as its stop
@@ -1253,7 +1246,7 @@ func _landing_mark(c: CanvasItem, w, e) -> void:
 	var k: float = clampf(1.0 - left / (L.warn + L.air), 0.0, 1.0) # 0 when marked, 1 as it lands
 	var at: Vector2 = e.move_to.round()
 	var r := mark_radius(e)
-	c.draw_circle(at, r * lerpf(MARK_SHADOW_FROM, 1.0, k), Color(MARK_SHADOW, MARK_SHADOW_MOST * (0.4 + 0.6 * k)))
+	Pixels.disc(c, at, r * lerpf(MARK_SHADOW_FROM, 1.0, k), Color(MARK_SHADOW, MARK_SHADOW_MOST * (0.4 + 0.6 * k)), true)
 	var seed_ := _hash(int(at.x), int(at.y))
 	for i in MARK_CRACKS:
 		var a := TAU * (i + (seed_ % 7) / 7.0) / MARK_CRACKS
@@ -1261,7 +1254,7 @@ func _landing_mark(c: CanvasItem, w, e) -> void:
 		for j in MARK_CRACK_KINKS:
 			var bend := ((_hash(seed_ + i, j) % 9) - 4) * 0.08
 			var to := at + Vector2.from_angle(a + bend) * r * k * 0.9 * (j + 1) / MARK_CRACK_KINKS
-			c.draw_line(from.round(), to.round(), Color(MARK_CRACK, 0.85), 1.0)
+			Pixels.stroke(c, from, to, Color(MARK_CRACK, 0.85))
 			from = to
 	var blink: bool = (w.steps / MARK_BLINK_STEPS) % 2 == 0
 	_dashed_ring(c, at, r, w.steps * Config.STEP * MARK_TURN, Color(MARK_RING, 0.95 if blink else 0.65))
@@ -1272,21 +1265,9 @@ func _landing_mark(c: CanvasItem, w, e) -> void:
 		c.draw_rect(Rect2((spot + Vector2(0.0, fall - 6.0)).round(), Vector2.ONE), Color(Sprites.PALETTE[DUST[i % DUST.size()]], 0.8))
 
 
-## A ring of dashes at radius r round at, turned by turn radians.
+## A ring of dashes (whole pixels, Pixels.dashed_ring) at radius r round at, turned by turn radians.
 static func _dashed_ring(c: CanvasItem, at: Vector2, r: float, turn: float, colour: Color) -> void:
-	c.draw_multiline(ring_dashes(at, r, turn, MARK_DASHES), colour, 1.0)
-
-
-## The dashes of a ring at radius r round at, turned by turn radians, as the ends of its lines (draw_multiline): each
-## of the dashes covers DASH of its place on the ring, in DASH_LINES straight lines.
-static func ring_dashes(at: Vector2, r: float, turn: float, dashes: int) -> PackedVector2Array:
-	var out := PackedVector2Array()
-	var line := TAU / dashes * DASH / DASH_LINES
-	for i in dashes * DASH_LINES:
-		var a := turn + TAU / dashes * (i / DASH_LINES) + line * (i % DASH_LINES)
-		out.append(at + Vector2.from_angle(a) * r)
-		out.append(at + Vector2.from_angle(a + line) * r)
-	return out
+	Pixels.dashed_ring(c, at, r, colour, MARK_DASHES, turn)
 
 
 ## A little turning ring of smoke pixels at at, radius r.
@@ -1298,25 +1279,28 @@ static func _wisp(c: CanvasItem, w, at: Vector2, r: float, colour: Color, i: int
 		c.draw_rect(Rect2(p.round(), Vector2(size, size)), colour)
 
 
-## A charger's band: soft and see-through with its edge (where safe begins) the clearest part, filling toward its end
-## as the wind-up runs out; chevrons sliding along it toward the end; dust at its feet while it paws, and behind it
-## while it charges.
+## A charger's band, in whole pixels (Pixels.area): see-through as a checkerboard with its edge (where safe begins) a
+## solid line, the clearest part; the checkerboard's other half is laid from the charger toward the band's end as the
+## wind-up runs out, so the band fills solid; chevrons slide along it toward the end; dust at its feet while it paws,
+## and behind it while it charges. The band's pictures are made when it is laid and kept, the fill's every LANE_STEP
+## pixels it grows; under the charge itself the band's back end follows the charger LANE_STEP pixels at a time.
 func _charge_mark(c: CanvasItem, w, e, blink: bool) -> void:
-	var band := charge_band(e)
-	if band.is_empty():
+	if charge_band(e).is_empty():
 		return
-	var k: float = 1.0 if e.move == "charge" else clampf(1.0 - e.move_t / e.T.charge.warn, 0.0, 1.0) # 0 when lined up, 1 as it goes
-	c.draw_colored_polygon(band, Color(LANE, LANE_FAINT))
-	var filled := charge_band(e, k)
-	if not filled.is_empty():
-		c.draw_colored_polygon(filled, Color(LANE, LANE_FULL - LANE_FAINT))
-	band.append(band[0])
-	c.draw_polyline(band, Color(LANE, LANE_EDGE if blink else LANE_EDGE * 0.7), 1.0)
+	var edge := Color(LANE, LANE_EDGE if blink else LANE_EDGE * 0.7)
+	var end: Vector2 = e.charge_end()
+	var length: float = e.pos.distance_to(end)
+	if e.move == "charge":
+		var back: float = minf(ceilf(length / LANE_STEP) * LANE_STEP, length + LANE_STEP)
+		Pixels.area(c, lane(end - e.aim * back, end, e.aim, e.lane_half()), Color(LANE, LANE_FILL), edge, -1)
+	else:
+		var k: float = clampf(1.0 - e.move_t / e.T.charge.warn, 0.0, 1.0) # 0 when lined up, 1 as it goes
+		Pixels.area(c, charge_band(e), Color(LANE, LANE_FILL), edge)
+		Pixels.area(c, charge_band(e, floorf(k * length / LANE_STEP) * LANE_STEP / length), Color(LANE, LANE_FILL), Color(LANE, 0.0), 1)
 	var side: Vector2 = e.aim.orthogonal()
+	var mark: Array = Pixels.chevron_picture(e.aim, CHEVRON_SIZE)
 	for tip in chevrons(e):
-		var back: Vector2 = tip - e.aim * CHEVRON_SIZE
-		c.draw_line(tip.round(), (back + side * CHEVRON_SIZE).round(), Color(LANE, CHEVRON), 1.0)
-		c.draw_line(tip.round(), (back - side * CHEVRON_SIZE).round(), Color(LANE, CHEVRON), 1.0)
+		c.draw_texture(mark[0], tip.round() - mark[1], Color(LANE, CHEVRON))
 	var seed_ := _hash(int(e.move_to.x), int(e.move_to.y))
 	if e.move == "warn":
 		for i in PAW_DUST:
@@ -1355,26 +1339,26 @@ static func chevrons(e) -> PackedVector2Array:
 ## of its line, round at both ends (every point within lane_half of the line it runs). share: only the first part of
 ## it, from the charger, for the fill that grows as the wind-up runs out. Empty for a band shorter than LANE_LEAST.
 static func charge_band(e, share := 1.0) -> PackedVector2Array:
-	var r: float = e.lane_half()
 	var a: Vector2 = e.pos
 	var b: Vector2 = a.lerp(e.charge_end(), share)
-	var along: Vector2 = e.aim
-	var out := PackedVector2Array()
 	if a.distance_to(b) < LANE_LEAST:
-		return out
+		return PackedVector2Array()
+	return lane(a, b, e.aim, e.lane_half())
+
+
+## A band r each side of the line from a to b (along: its direction), round at both ends.
+static func lane(a: Vector2, b: Vector2, along: Vector2, r: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
 	for i in LANE_ROUND + 1: # round the far end, from one side to the other
 		out.append(b + along.rotated(-PI / 2.0 + PI * i / LANE_ROUND) * r)
-	for i in LANE_ROUND + 1: # and back round the charger
+	for i in LANE_ROUND + 1: # and back round the near one
 		out.append(a + along.rotated(PI / 2.0 + PI * i / LANE_ROUND) * r)
 	return out
 
 
-## A dashed line from a to b.
+## A dashed line from a to b, in whole pixels.
 static func _dashes(c: CanvasItem, a: Vector2, b: Vector2, colour: Color) -> void:
-	var to: Vector2 = b - a
-	for d in int(to.length() / (RUSH_DASH * 2.0)):
-		var from: Vector2 = a + to.normalized() * RUSH_DASH * 2.0 * d
-		c.draw_line(from.round(), (from + to.normalized() * RUSH_DASH).round(), colour, 1.0)
+	Pixels.dashes(c, a, b, colour, int(RUSH_DASH), int(RUSH_DASH))
 
 
 ## A charger pawing the ground before it charges shuffles a pixel back and forth along its line.
@@ -1390,13 +1374,36 @@ func _edge_arrows(c: CanvasItem, w) -> void:
 	if w.phase != "night":
 		return
 	for arrow in edge_arrows(w, cam):
-		c.draw_colored_polygon(arrow, Color(Sprites.PALETTE[EDGE_ARROW_COLOUR], EDGE_ARROW_ALPHA))
-		c.draw_polyline(PackedVector2Array([arrow[0], arrow[1], arrow[2], arrow[0]]), Color(Sprites.PALETTE["k"], EDGE_ARROW_ALPHA), 1.0)
+		_arrow(c, "arrow_edge", arrow, Color(Sprites.PALETTE[EDGE_ARROW_COLOUR], EDGE_ARROW_ALPHA))
 	var to = way_mark(w, cam)
 	if to != null: # on the road at dawn: where the next outpost is, while it is out of sight
 		var on: bool = (w.steps / COMING_BLINK_STEPS) % 2 == 0
-		c.draw_colored_polygon(to, Color(Sprites.PALETTE[WAY_COLOUR], 1.0 if on else 0.6))
-		c.draw_polyline(PackedVector2Array([to[0], to[1], to[2], to[0]]), Sprites.PALETTE["k"], 1.0)
+		_arrow(c, "arrow_coming", to, Color(Sprites.PALETTE[WAY_COLOUR], 1.0 if on else 0.6))
+
+
+## An arrow (a triangle, tip first, as edge_arrows, way_mark and coming_arrow give them) is painted as a sprite with
+## the shared outline, its tip on the triangle's tip: the one drawn pointing up (name) or up and to the right
+## (name + "_d"), turned to the nearest of the eight ways. The sprites are white inside, tinted here.
+static func _arrow(c: CanvasItem, name: String, arrow: PackedVector2Array, colour: Color) -> void:
+	if not _arrows.has(name):
+		var ways := []
+		for way in 8: # 0 right, 2 down, 4 left, 6 up
+			var img: Image = Sprites.image(name + "_d" if way % 2 == 1 else name)
+			if way % 2 == 1:
+				if way == 1 or way == 3:
+					img.flip_y()
+				if way == 3 or way == 5:
+					img.flip_x()
+			elif way == 2:
+				img.flip_y()
+			elif way != 6:
+				img.rotate_90(CLOCKWISE if way == 0 else COUNTERCLOCKWISE)
+			var to := Vector2.from_angle(way * PI / 4.0).round()
+			ways.append([ImageTexture.create_from_image(img), ((to + Vector2.ONE) / 2.0 * (Vector2(img.get_size()) - Vector2.ONE)).floor()])
+		_arrows[name] = ways
+	var out: Vector2 = arrow[0] - (arrow[1] + arrow[2]) / 2.0
+	var kept: Array = _arrows[name][posmod(roundi(out.angle() / (PI / 4.0)), 8)]
+	c.draw_texture(kept[0], arrow[0] - kept[1], colour)
 
 
 ## The arrows on the view's edge, in screen pixels, for the enemies out of sight: past the field's edge on one
@@ -1518,9 +1525,7 @@ func _coming_at(c: CanvasItem, w, f: Vector2) -> void:
 		var drift := float((w.steps + i * 7) % 30) / 30.0
 		var p: Vector2 = spot - out * (2.0 + drift * 14.0) + along * (((h % 41) - 20.0) * COMING_BAND.x / 45.0)
 		c.draw_rect(Rect2(p.round(), Vector2.ONE * (2.0 if h % 3 == 0 else 1.0)), Color(Sprites.PALETTE[COMING_SMOKE_KEY if h % 2 == 0 else SPLIT_SMOKE], 0.8 * (1.0 - drift)))
-	var arrow := coming_arrow(w, f)
-	c.draw_colored_polygon(arrow, Color(colour, 1.0 if on else 0.6))
-	c.draw_polyline(PackedVector2Array([arrow[0], arrow[1], arrow[2], arrow[0]]), Sprites.PALETTE["k"], 1.0)
+	_arrow(c, "arrow_coming", coming_arrow(w, f), Color(colour, 1.0 if on else 0.6))
 
 
 ## What flies is painted above everything that stands, bobbing.

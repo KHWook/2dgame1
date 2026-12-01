@@ -46,7 +46,7 @@ const RATE_WORDS := "too many runs" # what the server says when a run comes with
 const ONLINE := "온라인"
 const OFFLINE := "오프라인"
 const CONNECTING := "연결 중"
-const SWITCHED_OFF := "기록 올리기 꺼짐"
+const SWITCHED_OFF := "기록 올리기 끔"
 
 signal took_save # the online save (or a device link) replaced this device's store: the screens read it again
 

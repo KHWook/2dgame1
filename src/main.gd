@@ -459,7 +459,7 @@ func _gear_act(did: String) -> void:
 		elif cost.is_empty():
 			view.told(GearView.AT_MOST, false)
 		else:
-			view.told(GearView.SHORT_SHARDS if meta.shards < cost.shards else GearView.SHORT_COPIES, false)
+			view.told(Ui.short_of(Ui.SHARD_WORD if meta.shards < cost.shards else GearView.SPARE_WORD), false)
 	elif did.begins_with(ChestScreen.TAKEN):
 		meta.take_chest(did.substr(ChestScreen.TAKEN.length()))
 		if meta.last_chests.is_empty():

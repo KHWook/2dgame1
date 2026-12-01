@@ -29,6 +29,7 @@ const Foes := preload("res://src/sim/foes.gd")
 const Climb := preload("res://src/sim/climb.gd")
 const TerrainTest := preload("res://tools/terrain_test.gd")
 const BossPainter := preload("res://src/art/boss_painter.gd")
+const ArtTest := preload("res://tools/art_test.gd")
 const Sfx := preload("res://src/audio/sfx.gd")
 const Numbers := preload("res://src/art/numbers.gd")
 
@@ -141,6 +142,7 @@ static func run() -> Array:
 	out.append_array(_hp_bars())
 	out.append_array(_hp_cap())
 	out.append_array(GearTest.rules()) # the equipment's scenes, in a file of their own
+	out.append_array(ArtTest.run()) # how telegraphs and tiers are drawn, in a file of their own
 	return out
 
 
@@ -1934,7 +1936,7 @@ static func _tier_looks() -> Array:
 				var key: String = grid[y][x]
 				if a.get_pixel(x, y).a != b.get_pixel(x, y).a:
 					wrong += 1
-				elif Sprites.TIER_KEEP.has(key):
+				elif Sprites.TIER_KEEP.has(key) and not Sprites.tier_colours(name).has(key): # a tier may name white: its eyes' glint
 					kept += 0 if a.get_pixel(x, y) == b.get_pixel(x, y) else 1
 				elif a.get_pixel(x, y) != b.get_pixel(x, y) or key in ["e", "i", "l"]: # eyes may keep their colour
 					changed += 1
@@ -2629,9 +2631,9 @@ static func _keeper_words() -> Array:
 	_expect(out, "불씨 술사 ends in a vowel", ["를", "가"].map(func(p): return Looks.particle("불씨 술사", p)), ["를", "가"])
 	_expect(out, "로 after ㄹ, 이 after it", [Looks.particle("슬라임 왕", "로"), Looks.particle("슬라임 왕", "가"), Looks.particle("횃불", "로")], ["으로", "이", "로"])
 	_expect(out, "a word not ending in Korean reads as ending in a vowel", [Looks.particle("Bot", "를"), Looks.particle("", "가")], ["를", "가"])
-	_expect(out, "the bat's hint names the woodcutter", Looks.hint("bat", "woodcutter"), "박쥐: 나무꾼을 쫓아온다, 빛 밖에서는 더 빠르다")
-	_expect(out, "the bat's hint names the mage", Looks.hint("bat", "mage"), "박쥐: 불씨 술사를 쫓아온다, 빛 밖에서는 더 빠르다")
-	_expect(out, "the bat's hint names the knight", Looks.hint("bat"), "박쥐: 기사를 쫓아온다, 빛 밖에서는 더 빠르다")
+	_expect(out, "the bat's hint names the woodcutter", Looks.hint("bat", "woodcutter"), "박쥐: 나무꾼을 쫓는다. 빛 밖에서 더 빠르다")
+	_expect(out, "the bat's hint names the mage", Looks.hint("bat", "mage"), "박쥐: 불씨 술사를 쫓는다. 빛 밖에서 더 빠르다")
+	_expect(out, "the bat's hint names the knight", Looks.hint("bat"), "박쥐: 기사를 쫓는다. 빛 밖에서 더 빠르다")
 	_expect(out, "every particle after {who} is put in its form", Looks.say("{who}를 {who}가 {who}는 {who}와 {who}로 {who}의", "woodcutter"), "나무꾼을 나무꾼이 나무꾼은 나무꾼과 나무꾼으로 나무꾼의")
 	_expect(out, "the keeper's side is named for the character", [Looks.side_name("keeper", "woodcutter"), Looks.side_name("keeper", "mage"), Looks.side_name("torch", "mage")], ["나무꾼의 힘", "불씨 술사의 힘", "횃불의 힘"])
 	for who in Config.CHARACTERS:
@@ -2777,7 +2779,7 @@ static func _auto_attack() -> Array:
 	var top: int = World.max_level("swift")
 	for who in Config.CHARACTERS:
 		_expect(out, "only swift's last level attacks by itself (%s)" % who, range(1, top + 1).map(func(n): return World.upgrade("swift", n, who).get("auto_attack", false)), range(1, top + 1).map(func(n): return n == top))
-		_expect(out, "swift's card says so at its last level (%s)" % who, range(1, top + 1).map(func(n): return "최대: " in World.upgrade("swift", n, who).text), range(1, top + 1).map(func(n): return n == top))
+		_expect(out, "swift's card says so at its last level (%s)" % who, range(1, top + 1).map(func(n): return "저절로" in World.upgrade("swift", n, who).text), range(1, top + 1).map(func(n): return n == top))
 	for who in Config.CHARACTERS:
 		var near := Vector2(14.0, 0.0) if who != "mage" else Vector2(60.0, 0.0) # in its reach: a blow's, or an ember's
 		for n in [top - 1, top]:

@@ -35,10 +35,55 @@ const RULES := [
 		"bad": "draw_string(font, Vector2.ZERO, \"hi\")", "good": "hud.text = \"hi\"",
 	},
 	{
+		"id": "A8", "where": "^res://src/", "except": "",
+		"re": "\\b(draw_line|draw_dashed_line|draw_arc|draw_circle|draw_polyline|draw_polyline_colors|draw_multiline|draw_multiline_colors|draw_polygon|draw_colored_polygon|draw_primitive)\\s*\\(",
+		"msg": "A smooth line, arc, circle or polygon is drawn at the window's size, not in the art's pixels (it came back twice: the effects, then the telegraphs).",
+		"fix": "Draw whole pixels with src/art/pixels.gd (ring, dashed_ring, disc, stroke, dashes, area), or a sprite.",
+		"bad": "c.draw_arc(at, r, 0.0, TAU, 32, colour, 1.0)", "good": "Pixels.ring(c, at, r, colour)",
+	},
+	{
 		"id": "C5", "where": "^res://(src|tools)/", "except": "^res://tools/checks\\.gd$",
 		"re": "(?i)#.*\\b(hack|for now|workaround|kludge|temp fix)\\b",
 		"msg": "A comment that excuses a shortcut.", "fix": "Fix the cause, or record the tradeoff in docs/DECISIONS.md and add a check.",
 		"bad": "x += 1 # workaround for the jitter", "good": "x += 1",
+	},
+	# T1-T5: the words on screen (docs/PRINCIPLES.md, T; the table of old and new words is in docs/DECISIONS.md). The
+	# same thing was written three ways on one screen ("Lv.2", "2단계", "+3"), so the losing forms are banned here.
+	# They are looked for in every line of src/, comments too: a comment that quotes the game quotes it as it is.
+	{
+		"id": "T1", "where": "^res://src/", "except": "",
+		"re": "Lv\\.",
+		"msg": "A level written \"Lv.N\".",
+		"fix": "An upgrade's or a camp item's level is \"N단계\" (Ui.LEVEL, Ui.TAG_LEVEL); only equipment is \"+N\" (GearView.LEVEL).",
+		"bad": "name.text = u.name + \" Lv.%d\" % level", "good": "name.text = u.name + Ui.LEVEL % level",
+	},
+	{
+		"id": "T2", "where": "^res://src/", "except": "",
+		"re": "(세요|[습합입됩줍옵겁]니다|[어아해에예네]요)[\\s.!?,)\"]",
+		"msg": "Words to the player in another speech level than the rest.",
+		"fix": "해라체 everywhere: \"골라라\", \"적어라\", \"돌려라\", \"…한다\".",
+		"bad": "const ROTATE := \"가로로 돌려 주세요\"", "good": "const ROTATE := \"가로로 돌려라\"",
+	},
+	{
+		"id": "T3", "where": "^res://src/", "except": "",
+		"re": "클리어|켜짐|꺼짐|입음|입기|입지 않|같은 것|같은 장비|캐릭터|덮는 힘|숙련%d|숙련\\d|조각 %d개|◀ 지도|닫기|베라[\\s.,\"]|[A-Za-z] / [A-Za-z]+ [가-힣]",
+		"msg": "A word the game says another way: one meaning, one word.",
+		"fix": "완료 (not 클리어); a setting is 켬/끔, the torch's time \"남은 불\"; equipment is 착용; a second one is 여분; who keeps the torch is 지기; \"불 덮기\"; \"숙련 N\" and \"불씨 조각 N\" (Ui.MASTERY, Ui.SHARDS); every way back is 돌아가기 (Ui.BACK_WORD); 베어라; a line of keys joins one act's keys with a space and the pairs with \" · \" (Ui.HINT_GAP).",
+		"bad": "const CLEARED := \"클리어\"", "good": "const CLEARED := \"완료\"",
+	},
+	{
+		"id": "T4", "where": "^res://src/", "except": "^res://src/gear_(view|screen)\\.gd$",
+		"re": "강화",
+		"msg": "\"강화\" outside the equipment screen: it means raising an item (+N) and nothing else.",
+		"fix": "What a run picks up is 힘 (\"새 힘\", \"횃불의 힘\", \"지기의 힘\"); what the camp sells is 단련.",
+		"bad": "held_head.text = \"고른 강화\"", "good": "held_head.text = \"고른 힘\"",
+	},
+	{
+		"id": "T5", "where": "^res://src/", "except": "",
+		"re": "단단한 몸|마른 불쏘시개|먼 불꽃|큰 불꽃|바싹 마른 나무|가벼운 장작|수호의 불씨|불씨 줍기|첫 불씨|불씨 도끼|불씨 옮기기|마른 장작 하나|빨리 걷|걷는 빠르기|간격이 \\d+% 짧|천천히 탄다|밀쳐 내|체력을? \\d+을? (더 )?채",
+		"msg": "A name that was renamed because it read as another's twin, or a number said the long way.",
+		"fix": "The names are in docs/DECISIONS.md's table (밥심, 미리 지핀 불, 멀리 쏘기, 번지는 불, ...). Numbers are a noun and a signed amount: \"걷기 +N%\", \"베기 간격 -N%\", \"연료 소모 -N%\", \"체력 N 회복\", \"밀친다\".",
+		"bad": "\"text\": \"빈손으로 걷는 빠르기 +2%\"", "good": "\"text\": \"빈손 걷기 +2%\"",
 	},
 ]
 
@@ -192,7 +237,17 @@ const ART_RULES := {
 	"A9": { "msg": "An obstacle does not read as one: it blocks the way but looks like ground, or like an actor.",
 		"fix": "Draw it lighter or darker than its ground on the whole (lit tops, dark feet, a glow), and without the actors' outline 'k'.",
 		"bad": [["2342", "3423"], ["kggk", "kggk"]], "good": ["gWgW", "WggW"] },
+	"A10": { "msg": "Colour says the tier, on every kind: tier 2 is the amber ramp, tier 3 the red one with yellow eyes, and no kind's own body is either.",
+		"fix": "Give the kind's keys roles of the shared ramps in Sprites.TIER_ROLES (its most used colour light, main or shade; its eyes eye, or its white glint glint), and draw its tier-1 body in a colour that is neither ramp's.",
+		# the grid, then per case the tier's map: a body off the ramp, a body on its dark step, too little of it on the ramp, no eyes where the ramp marks them
+		"grid": ["kkkkk", "kgegk", "kgGgk", "kkkkk"],
+		"bad": [[{ "g": "#63b3a6", "G": "#d9782a", "e": "#fff6c0" }, 0], [{ "g": "#8f4a1f", "G": "#d9782a", "e": "#fff6c0" }, 0],
+			[{ "g": "#f2584a", "G": "#bd2f3b", "e": "#ffffff" }, 1]],
+		"good": [[{ "g": "#ffb347", "G": "#d9782a", "e": "#fff6c0" }, 0], [{ "g": "#f2584a", "G": "#bd2f3b", "e": "#ffe04a" }, 1]],
+		"bad_base": { "g": Color("#ef4b5a") }, "good_base": { "g": Color("#9fdc55") } },
 }
+const TIER_SHARE := 0.85 # A10: at least this share of a tier picture's coloured pixels are its ramp's colours (the rest: a kind's own mark)
+const BASE_APART := 0.15 # A10: a kind's own body colour is at least this far (in RGB, 0 to 1 a channel) from each ramp's main and shade
 
 
 static func luma(c: Color) -> float:
@@ -222,6 +277,12 @@ static func actors() -> Array:
 		for f in Looks.FRAMES:
 			out.append(f % kind)
 	return out + Sprites.tier_names() + PICKUPS
+
+
+## What is not on the field but is drawn as a thing all the same, so wears the same outline (A5 only: it stands on
+## no ground): the journey map's nodes and the arrows on the view's edge.
+static func outlined() -> Array:
+	return Sprites.names().filter(func(n): return n.begins_with("node_") or n.begins_with("arrow_"))
 
 
 ## The walkable ground of each place (Painter.LOOKS): its colour, its clearing's earth, its bogs' mud; and what the
@@ -354,7 +415,66 @@ static func body_problems(sprite: String, grid: Array, tier: Dictionary, ground_
 	return out
 
 
-## A5, A6 and A7 over the game's sprites.
+## A10 for one tier's picture: its grid, the colour map it is painted with and the ramp of its tier
+## (Sprites.TIER_RAMPS). Its body (the most used colour, as A7 counts it) is one of the ramp's body steps; TIER_SHARE
+## of its coloured pixels (the outline and unpainted white aside) are the ramp's; and where the ramp marks the tier
+## by its eyes (it has a glint), some pixel is the eyes' colour.
+static func tier_problems(sprite: String, grid: Array, colours: Dictionary, ramp: Dictionary, palette: Dictionary = Sprites.PALETTE) -> Array:
+	var count := {}
+	for row in grid:
+		for key in row:
+			if not key in [".", "_", OUTLINE] and (colours.has(key) or not Sprites.TIER_KEEP.has(key)):
+				count[key] = count.get(key, 0) + 1
+	var body := ""
+	var total := 0
+	var on_ramp := 0
+	var eyes := 0
+	for key in count:
+		if body == "" or count[key] > count[body]:
+			body = key
+		total += count[key]
+		var colour := _colour(key, colours, palette)
+		if ramp.values().any(func(v): return Color(v).is_equal_approx(colour)):
+			on_ramp += count[key]
+		if Color(ramp.eye).is_equal_approx(colour):
+			eyes += count[key]
+	if body == "":
+		return []
+	var out := []
+	var head := "%s [A10] %s" % [sprite, ART_RULES.A10.msg]
+	if not Sprites.TIER_BODY.any(func(step): return Color(ramp[step]).is_equal_approx(_colour(body, colours, palette))):
+		out.append("%s Its body '%s' is not the ramp's %s. Fix: %s" % [head, body, ", ".join(Sprites.TIER_BODY), ART_RULES.A10.fix])
+	if float(on_ramp) / total < TIER_SHARE:
+		out.append("%s Only %d%% of it is the ramp's colours, at least %d%% must be. Fix: %s" % [head, roundi(100.0 * on_ramp / total), roundi(100.0 * TIER_SHARE), ART_RULES.A10.fix])
+	if ramp.has("glint") and eyes == 0:
+		out.append("%s It has no pixel in the eyes' colour %s. Fix: %s" % [head, ramp.eye, ART_RULES.A10.fix])
+	return out
+
+
+## A10 for a tiered kind's own (tier 1) frame: its body colour is not a tier's, BASE_APART or more from every ramp's
+## main and shade.
+static func base_problems(sprite: String, grid: Array, ramps: Array, palette: Dictionary = Sprites.PALETTE) -> Array:
+	var count := {}
+	for row in grid:
+		for key in row:
+			if not key in [".", "_", OUTLINE]:
+				count[key] = count.get(key, 0) + 1
+	var body := ""
+	for key in count:
+		if body == "" or count[key] > count[body]:
+			body = key
+	var out := []
+	for t in ramps.size():
+		for step in ["main", "shade"]:
+			var to := Color(ramps[t][step])
+			var c: Color = palette[body]
+			var apart := Vector3(c.r - to.r, c.g - to.g, c.b - to.b).length()
+			if body != "" and apart < BASE_APART:
+				out.append("%s [A10] %s Its own body '%s' is %.2f from tier %d's %s, at least %.2f must be. Fix: %s" % [sprite, ART_RULES.A10.msg, body, apart, t + 2, step, BASE_APART, ART_RULES.A10.fix])
+	return out
+
+
+## A5, A6, A7 and A10 over the game's sprites.
 static func art() -> Array:
 	var out := []
 	var ground_colours := grounds()
@@ -364,6 +484,14 @@ static func art() -> Array:
 		var grid := Sprites.rows(sprite)
 		out.append_array(outline_problems(sprite, grid))
 		out.append_array(body_problems(sprite, grid, Sprites.tier_colours(sprite), ground_colours))
+	for sprite in outlined():
+		out.append_array(outline_problems(sprite, Sprites.rows(sprite)))
+	for kind in Sprites.TIERS:
+		for frame in Sprites.TIER_FRAMES:
+			var grid := Sprites.rows(frame % kind)
+			out.append_array(base_problems(frame % kind, grid, Sprites.TIER_RAMPS))
+			for t in Sprites.TIERS[kind].size():
+				out.append_array(tier_problems(Sprites.tiered(frame % kind, t + 2), grid, Sprites.TIERS[kind][t], Sprites.TIER_RAMPS[t]))
 	for id in Painter.LOOKS:
 		var look: Dictionary = Painter.LOOKS[id]
 		for s in look.scenery:
@@ -402,4 +530,15 @@ static func art_selftest() -> Array:
 			fails.append("[A9] missed an obstacle that reads as ground or as an actor: %s" % [bad])
 	if not obstacle_problems("good", _grid_image(ART_RULES.A9.good, TEST_PALETTE), ground, "test ground", TEST_PALETTE.k).is_empty():
 		fails.append("[A9] flagged an obstacle that stands out from its ground")
+	var rule: Dictionary = ART_RULES.A10
+	for bad in rule.bad:
+		if tier_problems("bad", rule.grid, bad[0], Sprites.TIER_RAMPS[bad[1]], TEST_PALETTE).is_empty():
+			fails.append("[A10] missed a tier that is not its ramp: %s" % [bad])
+	for good in rule.good:
+		if not tier_problems("good", rule.grid, good[0], Sprites.TIER_RAMPS[good[1]], TEST_PALETTE).is_empty():
+			fails.append("[A10] flagged a tier in its ramp: %s" % [good])
+	if base_problems("bad", rule.grid, Sprites.TIER_RAMPS, rule.bad_base.merged(TEST_PALETTE)).is_empty():
+		fails.append("[A10] missed a kind whose own body is tier 3's red")
+	if not base_problems("good", rule.grid, Sprites.TIER_RAMPS, rule.good_base.merged(TEST_PALETTE)).is_empty():
+		fails.append("[A10] flagged a kind whose own body is no tier's colour")
 	return fails
