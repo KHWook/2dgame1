@@ -5,9 +5,11 @@
 ## tab to the front; ↑ ↓ (W S) or a tap moves the focus between the rows, turning the page at its first and last row;
 ## Page Up and Page Down or the page buttons turn the page (the focus goes to its first row); Enter or Space, or a tap
 ## on the row already in focus, buys its next level (the first tap only shows it, so a stray tap spends nothing); Esc
-## or the back button goes back. Right of the tabs, a button to the equipment (src/gear_screen.gd): one tap, or → past
-## the last tab and then Enter (← ↑ ↓ come back off it); right of the back button, one to the leaderboard and the device link
-## (src/board_screen.gd): one tap, or → from the back button and Enter. Like the other screens it hears nothing for WAIT seconds after it opens, and a tap
+## or the back button goes back. On the line of buttons, from the right (src/frame.gd): the way to the leaderboard and
+## the device link (src/board_screen.gd), and left of it the way to the equipment (src/gear_screen.gd). Each is one tap;
+## by keys, → from the back button goes to the equipment's and → again to the leaderboard's, Enter takes it, ← comes
+## back and ↑ goes back to the rows. They are ways to other screens, so they sit with the back button, not with the
+## tabs (docs/DECISIONS.md). Like the other screens it hears nothing for WAIT seconds after it opens, and a tap
 ## counts only when it is let go where it landed.
 ## This is the camp's state and what its input means; src/ui.gd draws it at tab_rect(), row_rect(), PAGE_UP,
 ## PAGE_DOWN and BACK, src/main.gd feeds it and does the buying (src/meta.gd).
@@ -15,26 +17,27 @@ extends RefCounted
 
 const Config := preload("res://src/sim/config.gd")
 const Chooser := preload("res://src/chooser.gd")
+const Frame := preload("res://src/frame.gd")
 
 const WAIT := Chooser.WAIT
 const SHARED := "shared" # the first tab: the items every keeper shares
 const PER_PAGE := 5 # rows on a page: as many as fit, a thumb tall, between the tabs and the back button
-const LEFT := 16.0 # the rows' and the tabs' left edge
-const ROW := Vector2(394.0, 30.0)
-const TOP := 54.0 # the first row's top edge; the heading, the shards and the tabs are above it
+const LEFT := Frame.LEFT # the rows' and the tabs' left edge
+const ROW := Vector2(394.0, 30.0) # its inside (24) holds an icon at twice its size, today's 9x9 and the 11x11 to come (Frame.ICON_ROOM)
+const TOP := Frame.TOP # the first row's top edge; the title, the shards and the tabs are above it
 const GAP := 5.0
 const PAD := 2.0 # a row or a tab answers this far past its drawn edge (less than half the gap, so none overlap)
-const TAB_TOP := 26.0
-const TAB := Vector2(89.0, 24.0)
+const TAB_TOP := Frame.TABS_TOP
+const TAB := Vector2(89.0, Frame.TAB_TALL)
 const TAB_GAP := 5.0
 const PAGE_UP := Rect2(418.0, 54.0, 46.0, 52.0) # beside the rows: the page before, and (PAGE_DOWN) the page after
 const PAGE_DOWN := Rect2(418.0, 172.0, 46.0, 52.0)
-const RIGHT := 464.0 # the screen's right edge of what the camp draws (the page buttons' and the shards')
-const BACK := Rect2(192.0, 234.0, 96.0, 24.0)
-const GEAR := Rect2(396.0, 26.0, 68.0, 24.0) # the way to the equipment, on the tabs' line right of the last tab
-## The way to the leaderboard and the device link (src/board_screen.gd): right of the back button, one tap; or → from
-## the back button and Enter (← comes back to it).
-const BOARD := Rect2(368.0, 234.0, 96.0, 24.0)
+const RIGHT := Frame.RIGHT # the screen's right edge of what the camp draws (the page buttons' and the shards')
+const BACK := Frame.BACK
+## The ways to other screens, from the right end of the line of buttons: the leaderboard and the device link
+## (src/board_screen.gd; the same place as the map's: Journey.BOARD), and the equipment (src/gear_screen.gd).
+const BOARD := Rect2(368.0, 230.0, 96.0, 24.0) # Frame.right_button(0)
+const GEAR := Rect2(264.0, 230.0, 96.0, 24.0) # Frame.right_button(1)
 const TO_BOARD := "board"
 const BOARD_SPOT := -103
 const BUY_KEYS := Chooser.START_KEYS
@@ -56,8 +59,8 @@ var open := false
 var tab := 0 # the tab in front, from 0 (tabs())
 var focus := 0 # the item in focus, from 0 (of items(), over all its pages); items().size() is the back button
 var page := 0 # the page shown, from 0: the focus's while it is on an item
-var on_gear := false # the focus is on the equipment button (→ past the last tab)
-var on_board := false # the focus is on the leaderboard's button (→ from the back button)
+var on_gear := false # the focus is on the equipment button (→ from the back button)
+var on_board := false # the focus is on the leaderboard's button (→ from the equipment's)
 var quiet := 0.0
 var _down := -1 # what a press began on: an item, items().size() for the back button, -2 - i for tab i, UP_SPOT or
 				# DOWN_SPOT for a page button; -1 for nothing
@@ -177,24 +180,25 @@ func key(keycode: int) -> String:
 		return ""
 	if LEAVE_KEYS.has(keycode):
 		return _act(items().size())
-	if on_gear:
+	if on_gear or on_board: # the line of buttons: back, the equipment, the leaderboard
 		if BUY_KEYS.has(keycode):
-			return TO_GEAR
-		on_gear = NEXT_TAB_KEYS.has(keycode) # ← ↑ ↓ come back off the button, to where the focus was
-		return ""
-	if on_board:
-		if BUY_KEYS.has(keycode):
-			return TO_BOARD
-		on_board = not (PREV_TAB_KEYS.has(keycode) or PREV_KEYS.has(keycode)) # ← ↑ come back to the back button
+			return TO_GEAR if on_gear else TO_BOARD
+		if NEXT_TAB_KEYS.has(keycode): # → from the equipment's to the leaderboard's, where it stops
+			on_gear = false
+			on_board = true
+		elif PREV_TAB_KEYS.has(keycode): # ← from the leaderboard's to the equipment's, and from there to the back button
+			on_gear = on_board
+			on_board = false
+		elif PREV_KEYS.has(keycode): # ↑ back to the back button, the rows above it
+			on_gear = false
+			on_board = false
 		return ""
 	if NEXT_TAB_KEYS.has(keycode) and focus == items().size():
-		on_board = true
+		on_gear = true
 		return ""
 	if BUY_KEYS.has(keycode):
 		return _act(focus)
-	if NEXT_TAB_KEYS.has(keycode) and tab == tabs().size() - 1:
-		on_gear = true
-	elif NEXT_TAB_KEYS.has(keycode):
+	if NEXT_TAB_KEYS.has(keycode):
 		_turn_to(mini(tab + 1, tabs().size() - 1))
 	elif PREV_TAB_KEYS.has(keycode):
 		_turn_to(maxi(tab - 1, 0))

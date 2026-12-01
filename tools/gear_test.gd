@@ -775,9 +775,13 @@ static func screens() -> Array:
 	_expect(out, "a tap on the camp's equipment button", _tap(camp, Camp.GEAR.get_center()), Camp.TO_GEAR)
 	for i in Camp.tabs().size():
 		camp.key(KEY_RIGHT)
-	_expect(out, "→ past the camp's last tab, then Enter", [camp.on_gear, camp.key(KEY_ENTER)], [true, Camp.TO_GEAR])
+	_expect(out, "→ past the camp's last tab stays on the tabs: the equipment is not one of them", [camp.on_gear, camp.tab], [false, Camp.tabs().size() - 1])
+	for i in camp.items().size() + 1:
+		camp.key(KEY_DOWN)
+	camp.key(KEY_RIGHT)
+	_expect(out, "→ from the camp's back button, then Enter", [camp.on_gear, camp.key(KEY_ENTER)], [true, Camp.TO_GEAR])
 	camp.key(KEY_LEFT)
-	_expect(out, "← off the equipment button", [camp.on_gear, camp.tab], [false, Camp.tabs().size() - 1])
+	_expect(out, "← off the equipment button, back to the back button", [camp.on_gear, camp.focus, camp.key(KEY_ENTER)], [false, camp.items().size(), Camp.LEAVE])
 	var camp_spots := { "gear": Camp.GEAR, "back": Camp.BACK, "up": Camp.PAGE_UP, "down": Camp.PAGE_DOWN }
 	for i in Camp.tabs().size():
 		camp_spots["tab %d" % i] = Camp.tab_rect(i)

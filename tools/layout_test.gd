@@ -9,6 +9,10 @@
 ##   it are hidden, and the field is dimmed at one strength.
 ## - An ending's ways on: the camp and the map beside the two again buttons, all thumb-sized, apart and in the box,
 ##   each handed to the touch controls.
+## - The frame (src/frame.gd): every menu screen (the map, the camp, the equipment, the chests, the leaderboard, the
+##   choosing screen) has its title, its counter, its way back and its line of keys in the frame's places, in one
+##   look; the ways on are the frame's buttons from the right; every button's words are in one style and name no
+##   key; the tab in front and the thing in focus are marked differently.
 ## The view is the same 480x270 at every scale (desktop's whole-pixel one, a phone's: Touch.stretch_for), so these
 ## hold at all of them.
 extends RefCounted
@@ -27,6 +31,12 @@ const Sprites := preload("res://src/art/sprites.gd")
 const Realm := preload("res://src/sim/realm.gd")
 const Climb := preload("res://src/sim/climb.gd")
 const Main := preload("res://src/main.gd")
+const Frame := preload("res://src/frame.gd")
+const Camp := preload("res://src/camp.gd")
+const Chooser := preload("res://src/chooser.gd")
+const GearScreen := preload("res://src/gear_screen.gd")
+const ChestScreen := preload("res://src/chest_screen.gd")
+const BoardScreen := preload("res://src/board_screen.gd")
 
 const RECORDS := "user://layout_test_records.json"
 const META := "user://layout_test_meta.json"
@@ -50,6 +60,7 @@ static func run() -> Array:
 	out.append_array(_hud(ui))
 	out.append_array(_screens(ui))
 	out.append_array(_end_ways(ui))
+	out.append_array(_frame(ui))
 	out.append_array(_hints_once(ui))
 	out.append_array(_flow())
 	ui.free()
@@ -331,8 +342,8 @@ static func _end_ways(ui) -> Array:
 			for j in range(i + 1, keys.size()):
 				if a.grow(Touch.TARGET_PAD).intersects(t[keys[j]].grow(Touch.TARGET_PAD)):
 					out.append("%s: %s and %s touch" % [what, keys[i], keys[j]])
-		_expect(out, what + ": their words", [ui.camp_end_words.text, ui.map_end_words.text],
-			[Ui.END_CAMP_TOUCH, Ui.END_MAP_TOUCH] if touching else [Ui.END_CAMP_KEYS, Ui.END_MAP_KEYS])
+		_expect(out, what + ": their words, with no key in them", [ui.camp_end_words.text, ui.map_end_words.text], [Ui.END_CAMP, Ui.END_MAP])
+		_expect(out, what + ": the keys on the line under them, not on a phone", [ui.end_keys.visible, ui.end_keys.text], [not touching, Ui.END_KEYS + Ui.END_KEYS_MAP])
 		var style_a: StyleBoxFlat = ui.second_box.get_theme_stylebox("panel")
 		var style_b: StyleBoxFlat = ui.camp_end_box.get_theme_stylebox("panel")
 		_expect(out, what + ": the new ones look like the second button", [style_b.bg_color, style_b.border_color], [style_a.bg_color, style_a.border_color])
@@ -340,6 +351,100 @@ static func _end_ways(ui) -> Array:
 	ui.frame(w, 0.1)
 	_expect(out, "without the map (--region, --char) an ending has only its two buttons", ui.targets(w).keys(), ["restart", "retry"])
 	ui.touch = false
+	return out
+
+
+## One frame for every menu screen (src/frame.gd, docs/DECISIONS.md): each screen's title, counter, way back and line
+## of keys are where the frame puts them and look as the frame says; the ways on are the frame's buttons from the
+## right; the line of keys fits its line with keys and on a phone, names Esc exactly where there is a way back, and
+## joins no keys with "/"; every button's words are BIG and gold (a setting switched off: muted) and name no key; the
+## tab in front is filled, and only what the keys are on has the gold edge.
+static func _frame(ui) -> Array:
+	var out := []
+	var w = World.new(1, "knight", "forest")
+	var gv = ui.gear_view
+	var bv = ui.board_view
+	ui.maps_back = true
+	ui.chest_region = "forest"
+	_expect(out, "the ways on that the state files place by hand are the frame's buttons from the right",
+		[Journey.BOARD, Camp.BOARD, Camp.GEAR, ChestScreen.TAKE, Chooser.LONG, Journey.TO_MAP, Camp.BACK, GearScreen.BACK, BoardScreen.BACK],
+		[Frame.right_button(0), Frame.right_button(0), Frame.right_button(1), Frame.right_button(0), Frame.right_button(0), Frame.BACK, Frame.BACK, Frame.BACK, Frame.BACK])
+	# screen -> [the flag, its title, its counter or null, its way back or null, its line of keys, its ways on: [button, place]]
+	var screens := {
+		"the map": ["mapping", ui.map_title, ui.map_shards, null, ui.map_hint, [[bv.map_button, Frame.right_button(0)]]],
+		"the camp": ["camping", ui.camp_title, ui.camp_shards, ui.camp_leave, ui.camp_hint, [[bv.camp_button, Frame.right_button(0)], [gv.camp_button, Frame.right_button(1)]]],
+		"the equipment": ["gearing", gv.title, gv.shards, gv.back, gv.hint, []],
+		"the chests": ["chesting", gv.chest_title, null, null, gv.chest_hint, [[gv.chest_take, Frame.right_button(0)]]],
+		"the leaderboard": ["boarding", bv.title, null, bv.buttons["back"], bv.hint, [[bv.buttons["upload"], BoardScreen.UPLOAD]]],
+		"the choosing screen": ["choosing", ui.choose_title, null, ui.to_map, ui.choose_hint, [[ui.choose_long, Frame.right_button(0)]]],
+	}
+	for what in screens:
+		var s: Array = screens[what]
+		ui.journey.show("forest", {})
+		ui.camp.show()
+		ui.gear.show("knight")
+		ui.chests.show({ "items": ["wind_cloak", "spear", "feather"], "clear": true, "first": true }, 1, 2)
+		ui.board_screen.show()
+		ui.chooser.show("knight", [], true)
+		for touching in [false, true]:
+			ui.touch = touching
+			ui.set(s[0], true)
+			for i in 8: # past every screen's wait: its buttons listen
+				ui.frame(w, 0.1)
+			var where: String = what + (" on a phone" if touching else "")
+			var title: Label = s[1]
+			_expect(out, where + ": its title is the frame's (place, size, colour)", [title.visible, title.position, title.get_theme_font_size("font_size"), title.get_theme_color("font_color")], [true, Frame.TITLE, Ui.HUGE, Ui.WARM])
+			if s[2] != null:
+				var counter: Label = s[2]
+				_expect(out, where + ": its counter is the frame's (the shards, written one way, BIG and gold, ending at the right edge)",
+					[counter.visible, counter.text, counter.position.y, counter.position.x + counter.size.x, counter.get_theme_font_size("font_size"), counter.get_theme_color("font_color")],
+					[true, Ui.SHARDS % [Ui.SHARD_WORD, ui.meta.shards], Frame.COUNTER_TOP, Frame.RIGHT, Ui.BIG, Ui.GOLD])
+			if s[3] != null:
+				var back: PanelContainer = s[3]
+				_expect(out, where + ": its way back is the frame's first button, by its one name", [back.visible, Rect2(back.position, back.size), (back.get_child(0) as Label).text], [true, Frame.BACK, Ui.BACK_WORD])
+			var hint: Label = s[4]
+			var keys: Rect2 = text_rect(hint)
+			_expect(out, where + ": its line of keys is on the frame's last line, muted", [hint.visible, hint.position, hint.get_theme_color("font_color")], [true, Frame.HINT.position, Ui.MUTED])
+			if hint.text == "" or keys.end.x > Frame.HINT.end.x or " / " in hint.text:
+				out.append("%s: its line of keys is empty, wider than the frame's line, or joins keys with \"/\": \"%s\" (%s wide of %s)" % [where, hint.text, keys.size.x, Frame.HINT.size.x])
+			if not touching:
+				_expect(out, where + ": Esc is in its line of keys exactly when it has a way back (\"%s\")" % hint.text, hint.text.ends_with("Esc " + Ui.BACK_WORD), s[3] != null)
+			for way in s[5]:
+				var b: PanelContainer = way[0]
+				_expect(out, where + ": a way on is one of the frame's buttons, from the right (\"%s\")" % (b.get_child(0) as Label).text, [b.visible, Rect2(b.position, b.size)], [true, way[1]])
+			ui.set(s[0], false)
+			ui.frame(w, 0.1)
+	ui.touch = false
+	# one look for every button: its words BIG, gold (a setting switched off: muted), and no key in them
+	ui.winning = false
+	w.phase = "dead"
+	ui.frame(w, 0.1)
+	var buttons: Array = [ui.camp_leave, ui.camp_up, ui.camp_down, ui.map_go, ui.map_less, ui.map_more, ui.to_map, ui.choose_long, ui.reroll,
+		ui.first_box, ui.second_box, ui.camp_end_box, ui.map_end_box, ui.guide_left, ui.guide_right,
+		gv.back, gv.raise_button, gv.camp_button, gv.chest_take, bv.map_button, bv.camp_button, bv.page_up, bv.page_down] + bv.buttons.values() + bv.box_buttons.values()
+	var key_first := RegEx.create_from_string("^(Esc|Enter|[A-Z]) ")
+	for b in buttons:
+		var l: Label = b.get_child(0)
+		if l.get_theme_font_size("font_size") != Ui.BIG or not (l.get_theme_color("font_color") in [Ui.GOLD, Ui.MUTED]) or key_first.search(l.text) != null:
+			out.append("the button \"%s\" is not in the one look of a button (BIG, gold, no key in its words): size %d, %s" % [l.text, l.get_theme_font_size("font_size"), l.get_theme_color("font_color")])
+	w.phase = "night"
+	# chosen and in focus are two marks: the tab in front is filled; only what the keys are on is gold-edged
+	ui.gearing = true
+	ui.gear.show("knight")
+	for zone in ["row", "who", "slot"]:
+		ui.gear.zone = zone
+		for i in 8:
+			ui.frame(w, 0.1)
+		var who_style: StyleBoxFlat = gv.who_tabs[0].get_theme_stylebox("panel")
+		var other_style: StyleBoxFlat = gv.who_tabs[1].get_theme_stylebox("panel")
+		var slot_style: StyleBoxFlat = gv.slot_tabs[0].get_theme_stylebox("panel")
+		var row_style: StyleBoxFlat = gv.rows[ui.gear.row].style
+		_expect(out, "the equipment, the keys on %s: the tabs in front are filled, the others not" % zone, [who_style.bg_color, slot_style.bg_color, other_style.bg_color], [Ui.TAB_ON, Ui.TAB_ON, Ui.CARD_BACK])
+		_expect(out, "the equipment, the keys on %s: only that has the gold edge (the character's tab, the slot's, the row)" % zone,
+			[who_style.border_color == Ui.GOLD, slot_style.border_color == Ui.GOLD, row_style.border_color == Ui.GOLD], [zone == "who", zone == "slot", zone == "row"])
+	ui.gearing = false
+	ui.maps_back = false
+	ui.frame(w, 0.1)
 	return out
 
 

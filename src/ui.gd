@@ -29,6 +29,7 @@ const GearView := preload("res://src/gear_view.gd")
 const BoardScreen := preload("res://src/board_screen.gd")
 const BoardView := preload("res://src/board_view.gd")
 const Meta := preload("res://src/meta.gd")
+const Frame := preload("res://src/frame.gd")
 const Juice := preload("res://src/art/juice.gd")
 
 signal chosen(slot: int) # a card was clicked: main.gd presses that slot's key for the next step
@@ -40,7 +41,7 @@ signal rerolled # the reroll button was clicked: main.gd presses "reroll" for th
 ## font is drawn without smoothing: at any whole-number window scale its pixels land on the game's pixel grid.
 const INK := Color("#1a1423") # outlines
 const CREAM := Color("#f3ead2") # plain words
-const MUTED := Color("#b4a993") # what labels a number: "점수", "새벽까지", how to press
+const MUTED := Color("#b4a993") # what labels a number: "점수", "새벽까지"; every line of keys (frame_hint)
 ## The clock's words on the heart's climb at dawn, while the torch is carried up the road (src/sim/climb.gd).
 const CLIMB_WORD := "새벽"
 const CLIMB_TO := "횃불을 들고 위쪽 초소로 ▲"
@@ -68,7 +69,9 @@ const PANEL := Color(0.1, 0.08, 0.14, 0.9) # behind the boxes in the middle of t
 const PAUSE_PANEL := Color(0.08, 0.06, 0.11, 1.0) # the pause list covers the HUD, so nothing shows through it
 const PANEL_EDGE := Color("#4a3d5c")
 const ENDINGS := { "out": "횃불이 꺼졌다", "dead": "쓰러졌다", "clear": "여정 완료" }
-const LEVEL := " Lv.%d" # after a name from level 2: Roman numerals read as bars ("||") in the pixel font
+## One way to write a level (docs/DECISIONS.md, the wording table): an upgrade's and a camp item's is "N단계", after
+## the name it belongs to from level 2 on; only equipment is "+N" (src/gear_view.gd), which is a raise, not a level.
+const LEVEL := " %d단계"
 const DAWN_SOON_SECONDS := 10.0
 const BOSS_NAME_WIDTH := 70.0 # room for a boss's name left of its bar
 const BOSS_NAME_GAP := 4.0
@@ -106,6 +109,8 @@ const FLY_TIME := 0.5
 const FLY_ARC := 24.0 # pixels the flight bows up
 const FLASH_TIME := 0.7 # the tile's ring after the icon lands
 const TOLD_TIME := 3.2 # seconds the line naming what was taken stays
+const TOLD_NEW := " 받았다!" # after the name of what was just taken (an upgrade's first level, a filler)
+const TOLD_LEVEL := " %d단계!" # and after one that rose a level, as the camp says of what it sold (bought)
 const TOLD_GAP := 3.0 # under every panel along the top (the HUD's left one is the lowest), so it covers none of them
 const TOLD_WIDTH := 240.0 # the line under the name wraps here: the box stays clear of the HUD's panels and the touch buttons
 const HINT_WIDTH := 240.0 # the most a hint's box measures across: clear of the touch sword and dash buttons
@@ -140,16 +145,16 @@ const INTRO_TITLE := "횃불 지기"
 const GUIDE_PAGES := [
 	{ "title": INTRO_TITLE, "lead": "밤마다 횃불을 지켜 새벽까지 버텨라", "rows": [
 		[["keeper_down_a", "→", "log", "→", "flame_l_a"], "", ""],
-		[["flame_m_a"], "횃불", "밤새 타서 줄어든다. 꺼지면 끝이다"],
-		[["log"], "장작", "주워서 횃불에 가져가면 불이 다시 산다"],
+		[["flame_m_a"], "횃불", "밤새 줄어든다. 꺼지면 끝이다"],
+		[["log"], "장작", "주워서 횃불에 넣으면 불이 산다"],
 		[["icon_bright"], "새벽", "버티면 다음 밤. 밤마다 더 어려워진다"],
 	] },
 	{ "title": "어둠에서 오는 것들", "lead": "칼로 베어서 쫓아내라", "rows": [
 		[["slime_a"], "슬라임", "횃불에 붙어 불을 덮는다. 먼저 베어라"],
-		[["bat_a"], "박쥐", "너를 쫓는다. 빛 밖에서 더 빠르다"],
-		[["moth_a"], "불나방", "불에 뛰어들어 연료를 태운다. 닿기 전에 베어라"],
+		[["bat_a"], "박쥐", "지기를 쫓는다. 빛 밖에서 더 빠르다"],
+		[["moth_a"], "불나방", "횃불에 뛰어들어 연료를 태운다. 먼저 베어라"],
 		[["spitter_a"], "두꺼비", "멀리서 독을 뱉는다. 점선에서 비켜라"],
-		[["drummer_a"], "도깨비", "북을 쳐 적을 빠르게 한다. 불을 떠나 먼저 베어라"],
+		[["drummer_a"], "도깨비", "북을 쳐 적을 빠르게 한다. 먼저 베어라"],
 		[["shade_a"], "어둠", "빛 밖은 캄캄하다. 적은 눈빛으로만 보인다"],
 		[["icon_spark"], "힘", "해 질 녘과 한밤중에 횃불이 셋 중 하나를 준다"],
 	] },
@@ -157,9 +162,9 @@ const GUIDE_PAGES := [
 ]
 const GUIDE_KEYS := [
 	[["pad_knob"], "이동", "WASD · 방향키"],
-	[["sword"], "베기", "Space · J · X (장작을 들었으면 내려놓고 베기)"],
-	[["icon_dash"], "돌진", "Shift · K (돌진 힘을 얻은 뒤)"],
-	[["pause_bars"], "멈춤", "P · Esc     이 설명 다시 보기 H"],
+	[["sword"], "베기", "Space · J · X (장작은 내려놓고 벤다)"],
+	[["icon_dash"], "돌진", "Shift · K (돌진 힘을 받은 뒤)"],
+	[["pause_bars"], "멈춤", "P · Esc (H 이 설명 다시 보기)"],
 ]
 ## Under the controls, what the game is made with that is not ours (README.md says the same).
 const GUIDE_CREDITS := "효과음: ElevenLabs   글꼴: Galmuri (SIL OFL)"
@@ -167,13 +172,18 @@ const GUIDE_CREDITS := "효과음: ElevenLabs   글꼴: Galmuri (SIL OFL)"
 const GUIDE_TOUCH := [
 	[["pad_knob"], "이동", "왼쪽 아무 데나 누르고 끌기"],
 	[["sword"], "베기", "오른쪽 아무 데나 누르기"],
-	[["pause_bars"], "멈춤", "오른쪽 위 버튼, 그 옆 ?는 이 설명"],
+	[["pause_bars"], "멈춤", "오른쪽 위 버튼 (그 옆 ?는 이 설명)"],
 ]
+## A line of keys says "keys what they do", the pairs set apart by " · " (HINT_GAP); the keys of one act stand side by
+## side with a space, never "/" (checks.gd T1). The arrows stand for W A S D too, Enter for Space, Esc for Backspace.
+## Every such line is MUTED and, on a menu screen, on the frame's last line (frame_hint).
+const HINT_GAP := " · "
+const BACK_WORD := "돌아가기" # the one name of every way back (checks.gd T1): the frame's first button, Esc in the lines of keys
 const GUIDE_TURN_KEYS := "← → 넘기기 · Enter 시작"
 const GUIDE_TURN_TOUCH := "옆으로 밀거나 눌러서 넘기기"
 const GUIDE_NEXT := "다음 ▶"
 const GUIDE_START := "시작"
-const GUIDE_BACK := "돌아가기"
+const GUIDE_BACK := BACK_WORD
 const GUIDE_DOT := "●"
 const GUIDE_DOT_OFF := "○"
 const GUIDE_BOX := Rect2(80.0, 8.0, 320.0, 204.0) # the page's panel: clear of where the controls page draws the stick and the buttons
@@ -181,8 +191,10 @@ const GUIDE_WAITING := 0.35 # how solid the buttons are while the guide does not
 ## The short lines under the cards, the end and the pause screen: for keys, and for a phone (src/touch.gd).
 ## The choosing screen (src/chooser.gd): a card per character, dealt in like the offer, the one in focus lifted.
 const CHOOSE_TITLE := "누가 횃불을 지킬까"
-const CHOOSE_KEYS := "1 · 2 · 3 키, ← → 와 Enter, 또는 클릭으로 고르기"
-const CHOOSE_TOUCH := "카드를 눌러 고르기"
+const CHOOSE_KEYS := "← → 고르기 · Enter 시작 · 1 2 3 바로 시작"
+const CHOOSE_KEY_LONG := " · L 긴 밤" # after CHOOSE_KEYS once the long night can be chosen
+const CHOOSE_KEY_BACK := " · Esc 돌아가기" # and where the map is behind the screen (maps_back)
+const CHOOSE_TOUCH := "카드를 눌러 시작"
 const CHOOSE_PORTRAIT := 3.0 # the character's picture on its card, this many times its size
 const CHOOSE_PIPS := 5 # pips per bar
 const CHOOSE_PIP := Vector2(9.0, 4.0)
@@ -190,31 +202,36 @@ const CHOOSE_PIP_OFF := Color("#3a3350")
 const CHOOSE_BAR_NAME := 26.0 # the width kept for a bar's name, so the pips line up
 const CHOOSE_HP := "체력"
 const HP_WORDS := "체력 %d/%d" # after the health bar (Painter.HUD_HP)
+const FUEL_LEFT := "남은 불 %s" # after the fuel bar: how long the torch lasts (a word of its own: not one that reads as a setting switched off)
+const MASTERY := "숙련 %d" # a region's mastery level, written the same wherever it is said
+const MASTERY_AFTER := " 숙련 %d" # and after a region's name
 const BOSS_HP := "%d/%d"
-const PICK_KEYS := CHOOSE_KEYS # the offer answers the same keys as the choosing screen (src/picker.gd)
-const PICK_TOUCH := "카드를 눌러 고르기"
-const REROLL_KEYS := "R 다시 뽑기 · %d번 남음"
-const REROLL_TOUCH := "다시 뽑기 · %d번 남음"
+const PICK_KEYS := "← → 고르기 · Enter 받기 · 1 2 3 바로 받기 · R 다시 뽑기" # the offer's keys (src/picker.gd)
+const PICK_TOUCH := "카드를 눌러 받기"
+const REROLL_WORDS := "다시 뽑기 · %d번" # the reroll button: how many are left (its key is in PICK_KEYS)
 const REROLL_OFF := 0.4 # how solid the reroll button is when it would do nothing
 const TAG_RARE := "희귀 · "
 const TAG_COMBO := "결합 · "
 const TAG_OWN := "전용 · " # an upgrade only this character is offered (a row with only)
 const COMBO_HINT := "+ %s = %s" # on an ingredient: the other one, and what the two combine into
 const COMBO_HELD := " · 결합" # after a combined upgrade's name on the pause screen
+const TAG_NEW := "새 힘" # an upgrade not held yet
+const TAG_LEVEL := "%d/%d단계" # one held: the level this card brings it to, of how many it has
 const TAG_FILLER := "덤"
 const FILLER_SIDE := "지금 한 번, 칸 밖"
 const FREE_SLOT := " · 칸 밖" # after the side of an upgrade that takes no slot
 const SLOTS := "%d / %d칸"
 const NONE_HELD := "아직 없다"
 const SLOT_PIP := Vector2(7.0, 7.0) # a slot on the pause screen
-const AGAIN_KEYS := "R 다시 하기"
-const AGAIN_TOUCH := "다시 하기"
-const RETRY_KEYS := "T 같은 시드로 다시"
-const RETRY_TOUCH := "같은 시드로 다시"
-const END_CAMP_KEYS := "C 야영지" # an ending's way to spend what the run earned (src/main.gd's to_camp)
-const END_CAMP_TOUCH := "야영지"
-const END_MAP_KEYS := "Esc 지도" # and back to the journey's map (to_map)
-const END_MAP_TOUCH := "지도"
+## The buttons under an ending and a win say what they do; their keys are on the line under them (END_KEYS and
+## the rest), which a phone does not show. No button names its key (the review's C16).
+const AGAIN := "다시 하기"
+const RETRY := "같은 시드로"
+const END_CAMP := "야영지" # an ending's way to spend what the run earned (src/main.gd's to_camp)
+const END_MAP := "지도" # and back to the journey's map (to_map)
+const END_KEYS := "R 다시 하기 · T 같은 시드로"
+const END_KEYS_MAP := " · C 야영지 · Esc 지도" # after END_KEYS where the map is the root (maps_back)
+const WIN_KEYS := "Enter 계속 지키기 · R 새 판"
 const WIN_TITLE := "새벽을 지켜 냈다!"
 const WIN_LINE := "%s · %d번째 새벽 · 점수 %d"
 const WON_RUN := "%d번째 새벽을 지켜 낸 판"
@@ -222,20 +239,18 @@ const WON_RUN := "%d번째 새벽을 지켜 낸 판"
 const FINALE_TITLE := "여정의 끝"
 const FINALE_LINE := "밤의 군주가 쓰러지고 횃불이 다시 타오른다. 긴 밤이 끝났다"
 const LANTERN := "등불 %d%%" # the fuel bar's words while the torch is swallowed: the lantern left
-const GO_ON_KEYS := "Enter 계속 지키기"
-const GO_ON_TOUCH := "계속 지키기"
-const NEW_KEYS := "R 새 판"
-const NEW_TOUCH := "새 판"
+const GO_ON := "계속 지키기"
+const NEW := "새 판"
 const GOAL_FIRST := "%d번째 새벽까지 지키면 이긴다 · "
 const GOAL_LEFT := "새벽이 왔다! 승리까지 %d번 · "
 const JOURNEY_FIRST := "%d번째 밤의 보스를 쓰러뜨리면 여정 완료 · "
 const JOURNEY_LEFT := "새벽이 왔다! 여정 완료까지 %d밤 · "
 const OPENED := "새로 열렸다: %s"
 const LONG_NAME := "긴 밤"
-const LONG_KEYS := "L 긴 밤 · %d번째 새벽까지: %s"
-const LONG_TOUCH := "긴 밤 · %d번째 새벽까지: %s"
-const LONG_ON := "켜짐"
-const LONG_OFF := "꺼짐"
+## A setting is "켬" or "끔" (the long night here, the leaderboard's upload); "꺼지다" is kept for the torch.
+const LONG_WORDS := "긴 밤: %s" # the long night's button: on or off (how far it goes is said at dusk: GOAL_FIRST)
+const ON := "켬"
+const OFF := "끔"
 const LOCKED := "%d번째 밤의 새벽을 맞으면 열린다"
 const LOCKED_SHADE := Color(0.22, 0.2, 0.3) # a locked character's picture
 const WINS := "×%d"
@@ -245,8 +260,8 @@ const BOARD_WINS := "승리   %s"
 const BUTTON := Vector2(64.0, 18.0) # the least an end box's button measures: a thumb finds it
 const BUTTON_FIRST := Color(0.3, 0.22, 0.2, 0.97) # the fill of the first of the two, the one Enter or R takes: lighter than CARD_BACK
 const END_WIDTH := 280.0 # the width an end box's upgrades wrap at: with its edges the box stays right of the HUD's left panel
-const PAUSE_KEYS := "P / Esc 계속하기 · H 설명 보기 · N 피해 숫자"
-const PAUSE_TOUCH := "눌러서 계속하기 · ? 설명 보기"
+const PAUSE_KEYS := "P Esc 계속하기 · H 설명 · N 피해 숫자 · M 음악"
+const PAUSE_TOUCH := "눌러서 계속하기 · ? 설명"
 const SEED := "시드 %d"
 const SEED_GAP := 10.0 # pixels kept between the seed and the title it shares a line with
 const INTRO_NAME := 34.0 # the width kept for a line's name, so what follows lines up
@@ -260,35 +275,54 @@ const PAUSE_GAP := 4.0 # between a line's icon, name, words and combo_hint, and 
 const PAUSE_EDGE := 4.0 # pixels of the view the pause box leaves free above and below it together
 ## The journey's map (src/journey.gd) and the camp (src/camp.gd): a full-screen panel each.
 const MAP_TITLE := "어디로 갈까"
-const MAP_KEYS := "← → 고르기 · Enter 가기"
-const MAP_TOUCH := "눌러서 보고, 한 번 더 누르거나 가기"
+const MAP_KEYS := "← → 고르기 · ↑ ↓ 숙련 · Enter 가기"
+const MAP_TOUCH := "눌러서 고르기 · 한 번 더 눌러 가기"
 const MAP_NAMES := { "camp": "야영지", "endless": "끝없는 밤" }
-const MAP_INFO := Rect2(64.0, 136.0, 352.0, 108.0)
+const MAP_INFO := Rect2(64.0, 124.0, 352.0, 102.0)
 const MAP_INFO_MARGIN := 6.0 # the info panel's inner margin
 const MAP_GAP := 6.0 # between a line of the info panel and the mastery buttons (tools/touch_test.gd holds it)
 const MAP_DOT := 2.0 # the path's dots: this big, this far apart
 const MAP_DOT_STEP := 6.0
 const MAP_LOCKED := Color(0.45, 0.45, 0.5, 1.0) # a locked node's picture
 const MAP_GO := "가기 ▶"
-const MAP_GO_LOCKED := "잠김"
 const MAP_ANY_BOSS := "판마다 다른 보스"
+const MAP_MASTERY_ON := "숙련 %d: 적이 세고 많다 · %s +%d%%"
+const MAP_MASTERY_OFF := "숙련 0: 처음 그대로"
+const MAP_MASTERY_NONE := "완료할 때마다 숙련이 오른다 (최대 %d)"
 const CAMP_TITLE := "야영지"
-const CAMP_KEYS := "← → 탭 · Enter 사기 · Esc"
-const CAMP_TOUCH := "두 번 눌러 사기"
+const CAMP_KEYS := "↑ ↓ 고르기 · ← → 탭 · PgUp PgDn 쪽 · Enter 사기 · Esc 돌아가기"
+const CAMP_TOUCH := "눌러서 고르기 · 한 번 더 눌러 사기"
 const CAMP_SHARED := "모두"
-const CAMP_BACK := "돌아가기"
+const CAMP_BACK := BACK_WORD
 const CAMP_NOTE_TIME := 1.6
-const SHARD_WORD := "불씨 조각"
-const TO_MAP := "◀ 지도"
+## What a camp row says its item does: what its next level does after CAMP_NEXT, with what the level bought does
+## before it (CAMP_NOW_NEXT) where the row has the room; CAMP_MOST before its last level's once that is bought.
+const CAMP_NEXT := "다음: %s"
+const CAMP_NOW_NEXT := "지금: %s  →  다음: %s"
+const CAMP_MOST := "최대: %s"
+const CAMP_TEXT_ROOM := 296.0 # the width a row keeps for that line, between its icon and its cost
+const SHARD_WORD := "불씨 조각" # the currency, always by its whole name (never "조각" alone: 불씨 is the spark that flies)
+const SHARDS := "%s %d" # the counter: SHARD_WORD and how many, with no counting word, wherever it is written
+const NAV := "%s ▶" # a button that goes to another screen (the equipment, the leaderboard), as "가기 ▶" does
 const CAMP_LOCKED_TAB := "·잠김"
 const CAMP_LOCKED_ROW := "잠김: %s%s 열린 뒤에 살 수 있다"
-const CAMP_LOCKED_NOTE := "아직 열리지 않은 캐릭터"
+const CAMP_LOCKED_NOTE := "아직 열리지 않은 지기"
 const CAMP_AFTER_ROW := "잠김: %s%s 먼저 완료하라" # an item whose row names a region to clear first (Config.CAMP's after)
-const CAMP_AFTER_NOTE := "아직 잠긴 물건"
+const CAMP_AFTER_NOTE := "아직 잠긴 단련"
+const AT_MOST := "이미 최대" # a level or a raise asked for past the last (the camp, the equipment)
+const SHORT := "%s%s 모자라다" # and one there is not enough for: what is short, and its particle
 const CAMP_PAGE := "%d/%d"
 const CAMP_UP := "▲"
 const CAMP_DOWN := "▼"
 const CAMP_PAGE_OFF := 0.35 # a page button with no page that way
+## One look for every button and every tab (the review's C16). A button's words are BIG and gold; a tab's are SMALL.
+## What is chosen and what the keys are on are two different marks: the tab in front is filled (TAB_ON) with cream
+## words, the others dark with muted words; whatever the focus is on (a tab, a row, a card, a button) has the gold
+## edge, two pixels, and a glow. A button that would do nothing now is faint (BUTTON_OFF) and says nothing else:
+## why is on a line beside it.
+const TAB_ON := Color("#5c3f22")
+const BUTTON_OFF := 0.4
+const GLOW := 0.45 # how strong the gold glow round the thing in focus is
 
 static var _fonts := {} # size -> its pixel font, loaded the first time it is asked for
 
@@ -307,6 +341,7 @@ var choose_title: Label
 var choose_hint: Label
 var choose_long: PanelContainer # the long night's button, drawn where it answers (Chooser.LONG)
 var choose_long_label: Label
+var choose_box: PanelContainer # the screen's own ground, as every menu screen has
 var choose_cards: Array = [] # per character, in Chooser.ids() order: { card, style, key_style, focus }
 var choose_age := 0.0 # real seconds since the choosing screen opened
 var guide = Guide.new() # what the first screen's input does; main.gd feeds it
@@ -370,7 +405,6 @@ var camp_leave: PanelContainer
 var camp_up: PanelContainer # the page buttons (Camp.PAGE_UP, Camp.PAGE_DOWN) and the page shown between them
 var camp_down: PanelContainer
 var camp_page: Label
-var camp_leave_style: StyleBoxFlat
 var shards_line: Label
 
 var hint_box: PanelContainer
@@ -427,6 +461,7 @@ var camp_end_words: Label # "야영지" and "지도" after those two under an en
 var camp_end_box: PanelContainer
 var map_end_words: Label
 var map_end_box: PanelContainer
+var end_keys: Label # the keys of those buttons, on a line under them (not on a phone)
 var end_seed: Label
 
 var pause_box: PanelContainer
@@ -522,10 +557,8 @@ func setup(the_painter, the_records, overlay: Node2D, slot: int, w) -> void:
 	for i in Config.NIGHT.offer_size:
 		offers.append(_card(i))
 	press = _label(row, SMALL, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
-	reroll = _panel(row, CARD_BACK, 1.0)
-	reroll_label = _label(reroll, SMALL, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	reroll_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	(reroll.get_theme_stylebox("panel") as StyleBoxFlat).border_color = CARD_EDGE
+	reroll = make_button(row, Rect2(Vector2.ZERO, Picker.REROLL), "", false, 1.0)
+	reroll_label = reroll.get_child(0)
 	foot =_label(lines, BIG, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
 	held_head = _label(lines, SMALL, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 	held_head.text = "고른 힘"
@@ -538,6 +571,7 @@ func setup(the_painter, the_records, overlay: Node2D, slot: int, w) -> void:
 	opened_line = _label(lines, SMALL, FRESH, HORIZONTAL_ALIGNMENT_CENTER)
 	shards_line = _label(lines, SMALL, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	board = _label(lines, SMALL, CARD_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	board.add_theme_constant_override("line_spacing", 1) # the records, a list: its lines a pixel closer than a sentence's, so the fullest ending fits with its line of keys
 	end_buttons = HBoxContainer.new()
 	end_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	end_buttons.add_theme_constant_override("separation", 12)
@@ -550,6 +584,7 @@ func setup(the_painter, the_records, overlay: Node2D, slot: int, w) -> void:
 	camp_end_words = camp_end_box.get_child(0)
 	map_end_box = _end_button(false)
 	map_end_words = map_end_box.get_child(0)
+	end_keys = _label(lines, SMALL, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 	end_seed = _seed_label(box)
 	box.visible = false
 
@@ -571,7 +606,6 @@ func setup(the_painter, the_records, overlay: Node2D, slot: int, w) -> void:
 	pause_box.add_child(pause_lines)
 	pause_title = _label(pause_lines, HUGE, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
 	pause_title.text = "일시정지"
-	pause_keys = _label(pause_lines, SMALL, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	pause_heads = HBoxContainer.new()
 	pause_heads.add_theme_constant_override("separation", 16)
 	pause_lines.add_child(pause_heads)
@@ -579,6 +613,7 @@ func setup(the_painter, the_records, overlay: Node2D, slot: int, w) -> void:
 	pause_list.custom_minimum_size = Vector2(PAUSE_WIDTH, 0.0)
 	pause_list.add_theme_constant_override("separation", 1)
 	pause_lines.add_child(pause_list)
+	pause_keys = _label(pause_lines, SMALL, MUTED, HORIZONTAL_ALIGNMENT_CENTER) # the line of keys, last as on every screen
 	pause_seed = _seed_label(pause_box)
 	pause_box.visible = false
 
@@ -619,34 +654,19 @@ func setup(the_painter, the_records, overlay: Node2D, slot: int, w) -> void:
 	coach_label = _label(self, SMALL, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	coach_label.visible = false
 
-	choose_title = _label(self, HUGE, WARM, HORIZONTAL_ALIGNMENT_CENTER)
-	choose_title.text = CHOOSE_TITLE
-	choose_title.size = Vector2(Painter.VIEW.x, 18.0)
-	choose_title.position = Vector2(0.0, Chooser.TOP - 22.0)
-	choose_hint = _label(self, SMALL, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	choose_hint.size = Vector2(Painter.VIEW.x, 12.0)
-	choose_hint.position = Vector2(0.0, Chooser.TOP + Chooser.CARD.y + 4.0)
+	choose_box = frame_ground(self)
+	choose_title = frame_title(self, CHOOSE_TITLE)
+	choose_hint = frame_hint(self)
 	for i in Chooser.ids().size():
 		choose_cards.append(_char_card(i, Chooser.ids()[i]))
-	move_child(choose_hint, -1) # over the lifted card, never under it
-	choose_long = _panel(self, CARD_BACK, 1.0)
-	choose_long.position = Chooser.LONG.position
-	choose_long.custom_minimum_size = Chooser.LONG.size
-	choose_long_label = _label(choose_long, SMALL, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	choose_long_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	choose_long.visible = false
-	choose_title.visible = false
-	choose_hint.visible = false
+	choose_long = make_button(self, Chooser.LONG, "")
+	choose_long_label = choose_long.get_child(0)
+	to_map = make_button(self, Journey.TO_MAP, BACK_WORD)
+	for n in [choose_box, choose_title, choose_hint, choose_long, to_map]:
+		n.visible = false
 
 	_map_build()
 	_camp_build()
-	to_map = _guide_button()
-	var to_map_label: Label = to_map.get_child(0)
-	to_map_label.add_theme_font_override("font", font(SMALL))
-	to_map_label.add_theme_font_size_override("font_size", SMALL)
-	to_map_label.text = TO_MAP
-	to_map.position = Journey.TO_MAP.position
-	to_map.size = Journey.TO_MAP.size
 
 	gear_view = GearView.new()
 	add_child(gear_view)
@@ -744,16 +764,13 @@ func set_paused(on: bool, w) -> void:
 func frame(w, delta: float) -> void:
 	clock_time += delta
 	press.text = PICK_TOUCH if touch else PICK_KEYS
-	if winning:
-		first_words.text = GO_ON_TOUCH if touch else GO_ON_KEYS
-		second_words.text = NEW_TOUCH if touch else NEW_KEYS
-	else:
-		first_words.text = AGAIN_TOUCH if touch else AGAIN_KEYS
-		second_words.text = RETRY_TOUCH if touch else RETRY_KEYS
-	camp_end_words.text = END_CAMP_TOUCH if touch else END_CAMP_KEYS
-	map_end_words.text = END_MAP_TOUCH if touch else END_MAP_KEYS
+	first_words.text = GO_ON if winning else AGAIN
+	second_words.text = NEW if winning else RETRY
+	camp_end_words.text = END_CAMP
+	map_end_words.text = END_MAP
 	camp_end_box.visible = maps_back and not winning
 	map_end_box.visible = camp_end_box.visible
+	end_keys.text = WIN_KEYS if winning else END_KEYS + (END_KEYS_MAP if camp_end_box.visible else "")
 	winbox.frame(delta)
 	pause_keys.text = PAUSE_TOUCH if touch else PAUSE_KEYS
 	_top(w, delta)
@@ -816,7 +833,7 @@ func _hide_hud() -> void:
 ## the line for what is on its way.
 func _top(w, delta: float) -> void:
 	var night: bool = w.phase == "night"
-	night_label.text = ("%s%s · 밤 %d/%d" % [w.R.name, " 숙련%d" % w.mastery if w.mastery > 0 else "", w.night, w.R.nights]) if w.region != "" else "%d번째 밤" % w.night
+	night_label.text = ("%s%s · 밤 %d/%d" % [w.R.name, MASTERY_AFTER % w.mastery if w.mastery > 0 else "", w.night, w.R.nights]) if w.region != "" else "%d번째 밤" % w.night
 	score_label.text = str(w.score)
 	pop = maxf(0.0, pop - delta / POP_TIME)
 	var right := Painter.VIEW.x - 4.0
@@ -886,7 +903,7 @@ func _top(w, delta: float) -> void:
 	var bar: Rect2 = Painter.fuel_bar(w)
 	fuel_time.position = Vector2(bar.end.x + Painter.HUD_FUEL_TEXT, bar.position.y + bar.size.y / 2.0 - 7.0)
 	var smothered: bool = Painter.smothered(w)
-	fuel_time.text = ("꺼짐 " + _clock(Painter.fuel_left(w)) + (" 덮였다!" if smothered else "")) if w.fuel > 0.0 else "꺼졌다"
+	fuel_time.text = (FUEL_LEFT % _clock(Painter.fuel_left(w)) + (" 덮였다!" if smothered else "")) if w.fuel > 0.0 else "꺼졌다"
 	if w.dark:
 		fuel_time.text = LANTERN % roundi(w.lantern * 100.0)
 	fuel_time.size = Vector2(_width(fuel_time) + 2.0, 12.0)
@@ -960,11 +977,12 @@ func _offer(w, delta: float) -> void:
 	row.visible = cards_on and not end_up
 	reroll.visible = picking
 	if picking:
-		reroll_label.text = (REROLL_TOUCH if touch else REROLL_KEYS) % w.rerolls
+		reroll_label.text = REROLL_WORDS % w.rerolls
 		reroll_label.add_theme_color_override("font_color", GOLD if w.can_reroll() else MUTED)
 		reroll.modulate.a = 1.0 if w.can_reroll() else REROLL_OFF
 	for n in [foot, held_head, held_flow, opened_line, board, end_buttons, end_seed]:
 		n.visible = end_up
+	end_keys.visible = end_up and not touch
 	shards_line.visible = end_up and not winning
 	subheading.visible = not end_up
 	if end_up:
@@ -1030,11 +1048,10 @@ func targets(w) -> Dictionary:
 ## One of the two buttons under an ending or a win: a small edged box with its words, in end_buttons. Both are
 ## steady, so that neither reads as switched off; the first is told apart by a gold edge and a lighter fill.
 func _end_button(first: bool) -> PanelContainer:
-	var b := _panel(end_buttons, BUTTON_FIRST if first else CARD_BACK, 3.0)
-	(b.get_theme_stylebox("panel") as StyleBoxFlat).border_color = GOLD if first else CARD_EDGE
-	b.custom_minimum_size = BUTTON
-	var l := _label(b, SMALL, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var b := make_button(end_buttons, Rect2(Vector2.ZERO, BUTTON), "", false, 2.0)
+	var style: StyleBoxFlat = b.get_theme_stylebox("panel")
+	style.bg_color = BUTTON_FIRST if first else CARD_BACK
+	style.border_color = GOLD if first else CARD_EDGE
 	return b
 
 
@@ -1076,11 +1093,7 @@ func _cards(w, delta: float) -> void:
 		card.position = pos.round() if k >= 1.0 and f == 0.0 and taken < 0 else pos
 		card.scale = size
 		card.modulate = tint
-		var style: StyleBoxFlat = o.style
-		style.border_color = o.edge.lerp(GOLD, f)
-		style.set_border_width_all(2 if f > 0.5 else 1)
-		style.shadow_color = Color(GOLD, 0.45 * f)
-		style.shadow_size = int(round(5.0 * f))
+		style_focus(o.style, f, 5.0, o.edge)
 		o.key_style.bg_color = o.edge.lerp(GOLD, f)
 
 
@@ -1135,7 +1148,7 @@ func _fill_cards(w) -> void:
 		var icon: Texture2D = painter.icon(id, true, w.character)
 		o.icon.texture = icon
 		o.icon.custom_minimum_size = icon.get_size() * CARD_ICON
-		o.name.text = u.name + (LEVEL % next if next > 1 else "")
+		o.name.text = u.name # its level is in the tag over it, once
 		var rare: bool = u.get("rare", false)
 		var combo: bool = u.has("needs")
 		o.edge = COMBO if combo else RARE if rare else CARD_EDGE
@@ -1146,7 +1159,7 @@ func _fill_cards(w) -> void:
 			o.side.add_theme_color_override("font_color", MUTED)
 		else:
 			var most := World.max_level(id)
-			o.tag.text = (TAG_COMBO if combo else TAG_RARE if rare else TAG_OWN if u.has("only") else "") + ("새 힘" if next == 1 else ("%d단계 · 마지막" % next if next >= most else "%d단계 · 최대 %d" % [next, most]))
+			o.tag.text = (TAG_COMBO if combo else TAG_RARE if rare else TAG_OWN if u.has("only") else "") + (TAG_NEW if next == 1 else TAG_LEVEL % [next, most])
 			o.tag.add_theme_color_override("font_color", COMBO if combo else RARE if rare else FRESH if next == 1 else GOLD)
 			o.side.text = Looks.side_name(Looks.side(id), w.character) + ("" if World.takes_slot(id) else FREE_SLOT)
 			o.side.add_theme_color_override("font_color", SIDE_COLOUR[Looks.side(id)])
@@ -1243,7 +1256,7 @@ func _fill_end(w) -> void:
 	else:
 		heading.text = ENDINGS[w.phase]
 		heading.add_theme_color_override("font_color", GOLD if w.phase == "clear" else RED if w.phase == "dead" else Color("#ff9a3c"))
-		var where: String = (w.R.name + (" 숙련%d" % w.mastery if w.mastery > 0 else "") + " · ") if w.region != "" else ""
+		var where: String = (w.R.name + (MASTERY_AFTER % w.mastery if w.mastery > 0 else "") + " · ") if w.region != "" else ""
 		foot.text = where + "%s · %d번째 밤 · 점수 %d" % [Config.CHARACTERS[w.character].name, w.night, w.score] + (" · 새 기록!" if records.place == 1 else (" · %d위" % records.place if records.place > 1 else ""))
 		foot.add_theme_color_override("font_color", GOLD if records.place == 1 else CREAM)
 		shards_line.text = shards_text(w.shards())
@@ -1282,10 +1295,10 @@ static func shards_text(award: Dictionary) -> String:
 	if award.clear > 0:
 		parts.append("여정 완료 %d" % award.clear)
 	if award.get("mastery", 0) > 0:
-		parts.append("숙련 %d" % award.mastery)
+		parts.append(MASTERY % award.mastery)
 	if award.get("camp", 0) > 0:
 		parts.append("%s %d" % [Config.CAMP.gleaning.name, award.camp])
-	return "%s +%d  (%s)" % [SHARD_WORD, award.total, " · ".join(parts)]
+	return "%s +%d (%s)" % [SHARD_WORD, award.total, HINT_GAP.join(parts)]
 
 
 ## A label for the run's seed: small and quiet, lying over a box's lines in its top right corner, beside the title in
@@ -1430,7 +1443,7 @@ func _fill_told(w, id: String) -> void:
 	var u: Dictionary = Config.FILLERS[id] if filler else World.upgrade(id, level, w.character)
 	told_icon.texture = painter.icon(id, true, w.character)
 	told_icon.custom_minimum_size = told_icon.texture.get_size() * CARD_ICON
-	told_name.text = u.name + (LEVEL % level if level > 1 else "") + ("  받았다!" if filler else "  얻었다!" if level == 1 else "  강해졌다!")
+	told_name.text = u.name + (TOLD_LEVEL % level if level > 1 else TOLD_NEW)
 	told_text.text = _wrap(told_text, w.card_text(u), TOLD_WIDTH)
 
 
@@ -1600,7 +1613,6 @@ static func _width(label: Label) -> float:
 	return label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x
 
 
-## A label in the palette, with the dark outline every word has.
 ## The guide: the page that is up, its dots, and its buttons (the right one breathing once it listens).
 func _guide_frame(delta: float) -> void:
 	guide.frame(delta)
@@ -1639,20 +1651,20 @@ func _guide_frame(delta: float) -> void:
 func _choose_frame(delta: float) -> void:
 	chooser.frame(delta)
 	choose_age = choose_age + delta if choosing else 0.0
-	choose_title.visible = choosing
-	choose_hint.visible = choosing
+	for n in [choose_box, choose_title, choose_hint]:
+		n.visible = choosing and not intro
 	choose_long.visible = choosing and chooser.long_open
 	to_map.visible = choosing and maps_back
-	to_map.modulate.a = 1.0 if chooser.listening() else GUIDE_WAITING
 	for i in choose_cards.size():
 		choose_cards[i].card.visible = choosing
 	if not choosing:
 		return
-	choose_hint.text = CHOOSE_TOUCH if touch else CHOOSE_KEYS
 	var ready: bool = chooser.listening()
-	choose_long_label.text = (LONG_TOUCH if touch else LONG_KEYS) % [Config.UNLOCKS.long.night, LONG_ON if chooser.long else LONG_OFF]
+	choose_hint.text = CHOOSE_TOUCH if touch else CHOOSE_KEYS + (CHOOSE_KEY_LONG if chooser.long_open else "") + (CHOOSE_KEY_BACK if maps_back else "")
+	style_button(to_map, false, ready)
+	style_button(choose_long, false, ready)
+	choose_long_label.text = LONG_WORDS % (ON if chooser.long else OFF)
 	choose_long_label.add_theme_color_override("font_color", GOLD if chooser.long else MUTED)
-	(choose_long.get_theme_stylebox("panel") as StyleBoxFlat).border_color = GOLD if chooser.long else CARD_EDGE
 	choose_long.size = Chooser.LONG.size
 	for i in choose_cards.size():
 		var c: Dictionary = choose_cards[i]
@@ -1670,8 +1682,6 @@ func _choose_frame(delta: float) -> void:
 		c.crown.visible = won > 0
 		c.wins.visible = won > 0
 		c.wins.text = WINS % won
-	choose_hint.modulate.a = (0.75 + 0.25 * sin(clock_time * INTRO_BLINK)) if ready else GUIDE_WAITING
-	choose_title.modulate.a = clampf(choose_age / FADE, 0.0, 1.0)
 	for i in choose_cards.size():
 		var c: Dictionary = choose_cards[i]
 		var card: PanelContainer = c.card
@@ -1689,10 +1699,7 @@ func _choose_frame(delta: float) -> void:
 		var shade := 1.0 if f > 0.5 else UNFOCUSED
 		card.modulate = Color(shade, shade, shade, clampf(k * 2.5, 0.0, 1.0))
 		var style: StyleBoxFlat = c.style
-		style.border_color = CARD_EDGE.lerp(GOLD, f)
-		style.set_border_width_all(2 if f > 0.5 else 1)
-		style.shadow_color = Color(GOLD, 0.45 * f)
-		style.shadow_size = int(round(5.0 * f))
+		style_focus(style, f, 5.0)
 		c.key_style.bg_color = CARD_EDGE.lerp(GOLD, f)
 
 
@@ -1792,13 +1799,94 @@ func _guide_row(parent: Node, line: Array) -> void:
 
 
 func _guide_button() -> PanelContainer:
-	var b := _panel(self, CARD_BACK, 2.0)
-	var back: StyleBoxFlat = b.get_theme_stylebox("panel")
-	back.border_color = CARD_EDGE
-	var l := _label(b, BIG, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var b := make_button(self, Rect2(), "")
 	b.visible = false
 	return b
+
+
+## A button, in the one look every button has (TAB_ON's note): its words BIG and gold in the middle of a dark box
+## with the cards' edge, at r under parent. As a tab its words are SMALL. style_button and style_tab give it its
+## look each frame.
+static func make_button(parent: Node, r: Rect2, words: String, as_tab := false, margin := 2.0) -> PanelContainer:
+	var b := PanelContainer.new()
+	var back := StyleBoxFlat.new()
+	back.bg_color = CARD_BACK
+	back.border_color = CARD_EDGE
+	back.set_border_width_all(1)
+	back.set_corner_radius_all(3)
+	back.set_content_margin_all(margin)
+	b.add_theme_stylebox_override("panel", back)
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(b)
+	var l := make_label(b, SMALL if as_tab else BIG, MUTED if as_tab else GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.text = words
+	b.position = r.position
+	b.size = r.size
+	b.custom_minimum_size = r.size
+	return b
+
+
+## The gold edge and glow of whatever the focus is on, f of the way there (0 none, 1 all), on a button's, a row's or
+## a card's box; glow is how far the glow reaches at 1.
+static func style_focus(style: StyleBoxFlat, f: float, glow := 3.0, edge := CARD_EDGE) -> void:
+	style.border_color = edge.lerp(GOLD, f)
+	style.set_border_width_all(2 if f > 0.5 else 1)
+	style.shadow_color = Color(GOLD, GLOW * f)
+	style.shadow_size = int(round(glow * f))
+
+
+## A button this frame: in focus or not, and faint while it would do nothing (the screen is not listening yet, or
+## there is nothing for it to do).
+static func style_button(b: PanelContainer, focused: bool, live := true) -> void:
+	style_focus(b.get_theme_stylebox("panel"), 1.0 if focused else 0.0)
+	b.modulate.a = 1.0 if live else BUTTON_OFF
+
+
+## A tab this frame: the one in front filled, with cream words; the one the keys are on gold-edged.
+static func style_tab(b: PanelContainer, front: bool, focused: bool, live := true) -> void:
+	var style: StyleBoxFlat = b.get_theme_stylebox("panel")
+	style.bg_color = TAB_ON if front else CARD_BACK
+	style_focus(style, 1.0 if focused else 0.0)
+	(b.get_child(0) as Label).add_theme_color_override("font_color", CREAM if front else MUTED)
+	b.modulate.a = 1.0 if live else BUTTON_OFF
+
+
+## The frame's parts (src/frame.gd), made under parent: a screen's ground, its title, its counter, its line of keys.
+static func frame_ground(parent: Node) -> PanelContainer:
+	var p := PanelContainer.new()
+	var back := StyleBoxFlat.new()
+	back.bg_color = PAUSE_PANEL
+	back.border_color = PANEL_EDGE
+	back.set_border_width_all(1)
+	back.set_corner_radius_all(3)
+	p.add_theme_stylebox_override("panel", back)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.position = Vector2.ZERO
+	p.custom_minimum_size = Frame.VIEW
+	parent.add_child(p)
+	return p
+
+
+static func frame_title(parent: Node, words: String) -> Label:
+	var l := make_label(parent, HUGE, WARM)
+	l.text = words
+	l.position = Frame.TITLE
+	return l
+
+
+static func frame_counter(parent: Node) -> Label:
+	var l := make_label(parent, BIG, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+	l.size = Vector2(220.0, 14.0)
+	l.position = Vector2(Frame.RIGHT - l.size.x, Frame.COUNTER_TOP)
+	return l
+
+
+static func frame_hint(parent: Node, colour := MUTED) -> Label:
+	var l := make_label(parent, SMALL, colour)
+	l.position = Frame.HINT.position
+	l.size = Frame.HINT.size
+	return l
 
 
 ## The first night's coaching (src/coach.gd): words over a bobbing arrow above what to go to, on the HUD's layer.
@@ -1819,6 +1907,11 @@ func _coach_frame(w) -> void:
 
 
 func _label(parent: Node, size: int, colour: Color, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
+	return make_label(parent, size, colour, align)
+
+
+## A label in the palette, with the dark outline every word has.
+static func make_label(parent: Node, size: int, colour: Color, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
 	var l := Label.new()
 	l.horizontal_alignment = align
 	var f := font(size)
@@ -1919,16 +2012,9 @@ func _panel(parent: Node, colour := Color(0.1, 0.08, 0.14, 0.82), margin := 4.0)
 
 ## A node of the map: its picture in a framed square, a lock or a cleared flag over it, its name under it.
 func _map_build() -> void:
-	map_box = _panel(self, PAUSE_PANEL, 0.0)
-	map_box.position = Vector2.ZERO
-	map_box.custom_minimum_size = Painter.VIEW
-	map_title = _label(self, HUGE, WARM, HORIZONTAL_ALIGNMENT_CENTER)
-	map_title.text = MAP_TITLE
-	map_title.size = Vector2(Painter.VIEW.x, 18.0)
-	map_title.position = Vector2(0.0, 8.0)
-	map_shards = _label(self, SMALL, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
-	map_shards.size = Vector2(150.0, 12.0)
-	map_shards.position = Vector2(Painter.VIEW.x - 156.0, 10.0)
+	map_box = frame_ground(self)
+	map_title = frame_title(self, MAP_TITLE)
+	map_shards = frame_counter(self)
 	var ids: Array = Journey.ids()
 	for i in ids.size() - 1: # the path: dots from each node to the next
 		var a: Vector2 = Journey.node_rect(i).get_center()
@@ -1988,31 +2074,21 @@ func _map_build() -> void:
 	map_info.position = MAP_INFO.position
 	map_info.custom_minimum_size = MAP_INFO.size
 	var info := VBoxContainer.new()
-	info.add_theme_constant_override("separation", 3)
+	info.add_theme_constant_override("separation", 4)
 	map_info.add_child(info)
 	map_info_name = _label(info, BIG, WARM)
 	map_info_facts = _label(info, SMALL, MUTED)
 	map_info_text = _label(info, SMALL, CREAM)
 	map_info_best = _label(info, SMALL, GOLD)
 	map_info_note = _label(info, SMALL, MUTED)
-	map_go = _guide_button()
+	map_go = make_button(self, Journey.GO, MAP_GO)
 	map_go_label = map_go.get_child(0)
-	map_go.position = Journey.GO.position
-	map_go.size = Journey.GO.size
-	map_less = _guide_button()
-	map_less.get_child(0).text = "◀"
-	map_less.position = Journey.LESS.position
-	map_less.size = Journey.LESS.size
-	map_more = _guide_button()
-	map_more.get_child(0).text = "▶"
-	map_more.position = Journey.MORE.position
-	map_more.size = Journey.MORE.size
+	map_less = make_button(self, Journey.LESS, "◀")
+	map_more = make_button(self, Journey.MORE, "▶")
 	map_mastery = _label(self, SMALL, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	map_mastery.size = Vector2(Journey.MORE.position.x - Journey.LESS.end.x, 12.0)
 	map_mastery.position = Vector2(Journey.LESS.end.x, Journey.LESS.get_center().y - 7.0)
-	map_hint = _label(self, SMALL, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	map_hint.size = Vector2(Painter.VIEW.x, 12.0)
-	map_hint.position = Vector2(0.0, Painter.VIEW.y - 20.0)
+	map_hint = frame_hint(self)
 	_map_show(false)
 
 
@@ -2036,9 +2112,8 @@ func _map_frame(w, delta: float) -> void:
 	_map_show(mapping)
 	if not mapping:
 		return
-	map_shards.text = "%s %d" % [SHARD_WORD, meta.shards if meta != null else 0]
+	map_shards.text = SHARDS % [SHARD_WORD, meta.shards if meta != null else 0]
 	map_hint.text = MAP_TOUCH if touch else MAP_KEYS
-	map_hint.modulate.a = (0.75 + 0.25 * sin(clock_time * INTRO_BLINK)) if journey.listening() else GUIDE_WAITING
 	var ids: Array = Journey.ids()
 	for i in ids.size():
 		var id: String = ids[i]
@@ -2057,11 +2132,7 @@ func _map_frame(w, delta: float) -> void:
 		node.flag.visible = meta != null and Config.REGIONS.has(id) and meta.cleared(id)
 		node.icon.modulate = MAP_LOCKED if locked else Color.WHITE
 		node.name.add_theme_color_override("font_color", MUTED if locked else (GOLD if f > 0.5 else CREAM))
-		var style: StyleBoxFlat = node.style
-		style.border_color = CARD_EDGE.lerp(GOLD, f)
-		style.set_border_width_all(2 if f > 0.5 else 1)
-		style.shadow_color = Color(GOLD, 0.45 * f)
-		style.shadow_size = int(round(5.0 * f))
+		style_focus(node.style, f, 5.0)
 	var id: String = ids[journey.focus]
 	map_info_name.text = place_name(id)
 	var info := place_info(id, meta, records)
@@ -2070,23 +2141,22 @@ func _map_frame(w, delta: float) -> void:
 	map_info_best.text = info[2]
 	var locked: bool = journey.locked.has(id)
 	map_info_best.add_theme_color_override("font_color", RED if locked else GOLD)
-	map_go_label.text = MAP_GO_LOCKED if locked else MAP_GO
 	map_info_note.text = ""
 	var most: int = journey.mastery_most.get(id, -1)
 	for n in [map_less, map_more, map_mastery]:
 		n.visible = most >= 0 and not locked
 	if most >= 0 and not locked:
 		var level: int = journey.chosen()
-		map_mastery.text = "숙련 %d" % level if most > 0 else "숙련 0"
-		map_less.modulate.a = 1.0 if level > 0 else GUIDE_WAITING
-		map_more.modulate.a = 1.0 if level < most else GUIDE_WAITING
+		map_mastery.text = MASTERY % level
+		style_button(map_less, false, level > 0 and journey.listening())
+		style_button(map_more, false, level < most and journey.listening())
 		if level > 0:
-			map_info_note.text = "숙련 %d: 적이 세고 많다 · 조각 +%d%%" % [level, roundi(Config.MASTERY.shards * level * 100.0)]
+			map_info_note.text = MAP_MASTERY_ON % [level, SHARD_WORD, roundi(Config.MASTERY.shards * level * 100.0)]
 		elif most == 0:
-			map_info_note.text = "완료할 때마다 숙련이 오른다 (최대 %d)" % Config.MASTERY.most
+			map_info_note.text = MAP_MASTERY_NONE % Config.MASTERY.most
 		else:
-			map_info_note.text = "숙련 0: 처음 그대로 (↑ ↓ 또는 ◀ ▶로 바꾸기)"
-	map_go.modulate.a = GUIDE_WAITING if locked or not journey.listening() else 0.75 + 0.25 * sin(clock_time * INTRO_BLINK)
+			map_info_note.text = MAP_MASTERY_OFF
+	style_button(map_go, false, not locked and journey.listening()) # faint for a locked place: why is on the line beside it
 
 
 ## How wide the map's line about a place may be: from the info panel's margin to the mastery buttons, a gap short.
@@ -2102,15 +2172,15 @@ static func place_info(id: String, store, recs) -> Array:
 		for item in Config.CAMP:
 			most += Config.CAMP[item].levels.size()
 			have += store.level(item) if store != null else 0
-		return ["%s %d개" % [SHARD_WORD, store.shards if store != null else 0], "불씨 조각으로 판마다 함께 가는 힘을 산다", "산 것 %d / %d단계" % [have, most]]
+		return [SHARDS % [SHARD_WORD, store.shards if store != null else 0], "불씨 조각으로 단련을 산다. 모든 판에 남는다", "단련 %d/%d단계" % [have, most]]
 	if id == Journey.ENDLESS:
 		var best: int = recs.best() if recs != null else 0
-		return ["끝이 없다 · 3번째 밤마다 보스", "지금까지의 밤 그대로. 버틸 수 있는 데까지 버텨라", ("최고 기록 %d점" % best) if best > 0 else "아직 기록이 없다"]
+		return ["끝이 없다 · 3번째 밤마다 보스", "단련도 장비도 없이, 버틸 수 있는 데까지 버텨라", ("최고 %d점" % best) if best > 0 else "아직 기록이 없다"]
 	var reg: Dictionary = Config.REGIONS[id]
 	var bosses := [MAP_ANY_BOSS] # a turn of the run's boss order (World.boss_order): another every run
 	if reg.bosses[reg.nights].has("kinds"):
 		bosses = reg.bosses[reg.nights].kinds.map(func(kind): return Config.ENEMY_TYPES[kind].name)
-	var facts := "밤 %d번 · 마지막 밤에 %s · 완료하면 %s %d" % [reg.nights, ", ".join(bosses), SHARD_WORD, reg.clear_shards]
+	var facts := "밤 %d번 · 마지막 밤에 %s · 완료하면 %s +%d" % [reg.nights, ", ".join(bosses), SHARD_WORD, reg.clear_shards]
 	if store != null and not store.unlocked(id):
 		var after: String = Config.REGIONS[reg.after].name
 		return [facts, reg.text, "잠김: %s%s 먼저 완료하라" % [after, Looks.particle(after, "를")]]
@@ -2119,7 +2189,7 @@ static func place_info(id: String, store, recs) -> Array:
 	if b.cleared:
 		best = "완료! 최고 %d점" % b.score
 	elif b.score > 0:
-		best = "최고: %d번째 밤까지 버팀 · %d점" % [b.night, b.score]
+		best = "최고 %d점 · %d번째 밤까지" % [b.score, b.night]
 	return [facts, reg.text, best]
 
 
@@ -2127,26 +2197,12 @@ static func place_info(id: String, store, recs) -> Array:
 ## its levels as pips, what its next level does and costs, and a back button. The rows are made for the most any tab
 ## has and filled for the tab in front.
 func _camp_build() -> void:
-	camp_box = _panel(self, PAUSE_PANEL, 0.0)
-	camp_box.position = Vector2.ZERO
-	camp_box.custom_minimum_size = Painter.VIEW
-	camp_title = _label(self, HUGE, WARM)
-	camp_title.text = CAMP_TITLE
-	camp_title.size = Vector2(160.0, 18.0)
-	camp_title.position = Vector2(Camp.row_rect(0).position.x, 5.0)
-	camp_shards = _label(self, BIG, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
-	camp_shards.size = Vector2(200.0, 14.0)
-	camp_shards.position = Vector2(Camp.RIGHT - 200.0, 7.0)
+	camp_box = frame_ground(self)
+	camp_title = frame_title(self, CAMP_TITLE)
+	camp_shards = frame_counter(self)
 	for i in Camp.tabs().size():
 		var t: String = Camp.tabs()[i]
-		var b := _guide_button()
-		var label: Label = b.get_child(0)
-		label.add_theme_font_override("font", font(SMALL))
-		label.add_theme_font_size_override("font_size", SMALL)
-		label.text = CAMP_SHARED if t == Camp.SHARED else Config.CHARACTERS[t].name
-		b.position = Camp.tab_rect(i).position
-		b.size = Camp.tab_rect(i).size
-		camp_tabs.append(b)
+		camp_tabs.append(make_button(self, Camp.tab_rect(i), CAMP_SHARED if t == Camp.SHARED else Config.CHARACTERS[t].name, true))
 	var most := 0
 	var most_levels := 0
 	for t in Camp.tabs():
@@ -2200,28 +2256,14 @@ func _camp_build() -> void:
 		var cost := _label(cost_row, BIG, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 		cost.custom_minimum_size = Vector2(34.0, 0.0)
 		camp_rows.append({ "frame": frame, "style": style, "icon": icon, "name": name, "pips": pips, "text": text, "cost": cost, "shard": shard, "focus": 0.0 })
-	camp_leave = _guide_button()
-	camp_leave_style = camp_leave.get_theme_stylebox("panel")
-	camp_leave.get_child(0).text = CAMP_BACK
-	camp_leave.position = Camp.BACK.position
-	camp_leave.size = Camp.BACK.size
-	camp_up = _guide_button()
-	camp_up.get_child(0).text = CAMP_UP
-	camp_up.position = Camp.PAGE_UP.position
-	camp_up.size = Camp.PAGE_UP.size
-	camp_down = _guide_button()
-	camp_down.get_child(0).text = CAMP_DOWN
-	camp_down.position = Camp.PAGE_DOWN.position
-	camp_down.size = Camp.PAGE_DOWN.size
+	camp_leave = make_button(self, Camp.BACK, CAMP_BACK)
+	camp_up = make_button(self, Camp.PAGE_UP, CAMP_UP)
+	camp_down = make_button(self, Camp.PAGE_DOWN, CAMP_DOWN)
 	camp_page = _label(self, SMALL, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 	camp_page.size = Vector2(Camp.PAGE_UP.size.x, 12.0)
 	camp_page.position = Vector2(Camp.PAGE_UP.position.x, (Camp.PAGE_UP.end.y + Camp.PAGE_DOWN.position.y) / 2.0 - 7.0)
-	camp_hint = _label(self, SMALL, MUTED)
-	camp_hint.size = Vector2(Camp.BACK.position.x - Camp.row_rect(0).position.x - 4.0, 12.0)
-	camp_hint.position = Vector2(Camp.row_rect(0).position.x, Camp.BACK.position.y + 6.0)
-	camp_note = _label(self, SMALL, GOLD) # in the hint's place while it shows (right of the back button: the leaderboard's)
-	camp_note.size = camp_hint.size
-	camp_note.position = camp_hint.position
+	camp_hint = frame_hint(self)
+	camp_note = frame_hint(self, GOLD) # in the hint's place while it shows
 	_camp_show(false)
 
 
@@ -2247,7 +2289,7 @@ func bought(key: String, ok: bool, locked := false) -> void:
 		camp_note.text = "%s %d단계!" % [Meta.row(key).name, meta.level(key)]
 		camp_note.add_theme_color_override("font_color", FRESH)
 	else:
-		camp_note.text = "이미 최대" if meta.cost(key) < 0 else "%s%s 모자라다" % [SHARD_WORD, Looks.particle(SHARD_WORD, "가")]
+		camp_note.text = AT_MOST if meta.cost(key) < 0 else short_of(SHARD_WORD)
 		camp_note.add_theme_color_override("font_color", RED)
 
 
@@ -2256,7 +2298,7 @@ func _camp_frame(delta: float) -> void:
 	_camp_show(camping)
 	if not camping:
 		return
-	camp_shards.text = "%s %d" % [SHARD_WORD, meta.shards]
+	camp_shards.text = SHARDS % [SHARD_WORD, meta.shards]
 	camp_hint.text = CAMP_TOUCH if touch else CAMP_KEYS
 	if camp_note_age >= 0.0:
 		camp_note_age += delta
@@ -2268,21 +2310,16 @@ func _camp_frame(delta: float) -> void:
 	var tab_id: String = Camp.tabs()[camp.tab]
 	var shut: bool = tab_id != Camp.SHARED and records != null and not records.is_open(tab_id) # a character not open yet
 	for i in camp_tabs.size():
-		var front: bool = camp.tab == i
 		var t: String = Camp.tabs()[i]
 		camp_tabs[i].get_child(0).text = (CAMP_SHARED if t == Camp.SHARED else Config.CHARACTERS[t].name) + ("" if t == Camp.SHARED or records == null or records.is_open(t) else CAMP_LOCKED_TAB)
-		var style: StyleBoxFlat = camp_tabs[i].get_theme_stylebox("panel")
-		style.border_color = GOLD if front else CARD_EDGE
-		style.set_border_width_all(2 if front else 1)
-		camp_tabs[i].get_child(0).add_theme_color_override("font_color", GOLD if front else MUTED)
+		style_tab(camp_tabs[i], camp.tab == i, false, camp.listening()) # the keys' focus is on a row: ← → turn the tab under it
 	var paged: bool = camp.pages() > 1
 	camp_up.visible = paged
 	camp_down.visible = paged
 	camp_page.visible = paged
 	camp_page.text = CAMP_PAGE % [camp.page + 1, camp.pages()]
-	var waiting: float = 1.0 if camp.listening() else GUIDE_WAITING
-	camp_up.modulate.a = waiting * (1.0 if camp.page > 0 else CAMP_PAGE_OFF)
-	camp_down.modulate.a = waiting * (1.0 if camp.page < camp.pages() - 1 else CAMP_PAGE_OFF)
+	style_button(camp_up, false, camp.listening() and camp.page > 0)
+	style_button(camp_down, false, camp.listening() and camp.page < camp.pages() - 1)
 	var keys: Array = camp.shown()
 	var first: int = camp.page * Camp.PER_PAGE # the item the page's first row shows
 	for i in camp_rows.size():
@@ -2303,7 +2340,7 @@ func _camp_frame(delta: float) -> void:
 			r.pips[k].visible = k < rows.size()
 			r.pips[k].color = GOLD if k < n else CHOOSE_PIP_OFF
 		var cost: int = meta.cost(key)
-		r.text.text = rows[-1].text + " · 최대" if n >= rows.size() else ("다음: " if n > 0 else "") + rows[n].text
+		r.text.text = camp_words(rows, n, r.text.get_theme_font("font"))
 		r.cost.text = str(cost) if cost >= 0 else "최대"
 		r.shard.visible = cost >= 0
 		r.cost.add_theme_color_override("font_color", (GOLD if meta.shards >= cost else RED) if cost >= 0 else FRESH)
@@ -2318,13 +2355,22 @@ func _camp_frame(delta: float) -> void:
 			var place: String = Config.REGIONS[waits].name
 			r.text.text = CAMP_AFTER_ROW % [place, Looks.particle(place, "를")]
 			r.cost.add_theme_color_override("font_color", MUTED)
-		var style: StyleBoxFlat = r.style
-		style.border_color = CARD_EDGE.lerp(GOLD, f)
-		style.set_border_width_all(2 if f > 0.5 else 1)
-		style.shadow_color = Color(GOLD, 0.45 * f)
-		style.shadow_size = int(round(4.0 * f))
+		style_focus(r.style, f, 4.0)
 		r.frame.modulate = Color.WHITE if f > 0.5 else Color(0.85, 0.85, 0.85, 1.0)
-	var back_on: bool = camp.focus == camp.items().size() and not camp.on_board
-	camp_leave_style.border_color = GOLD if back_on else CARD_EDGE
-	camp_leave_style.set_border_width_all(2 if back_on else 1)
-	camp_leave.modulate.a = 1.0 if camp.listening() else GUIDE_WAITING
+	style_button(camp_leave, camp.focus == camp.items().size() and not (camp.on_board or camp.on_gear), camp.listening())
+
+
+## "X가 모자라다": what there is not enough of, with the particle it takes.
+static func short_of(what: String) -> String:
+	return SHORT % [what, Looks.particle(what, "가")]
+
+
+## What a camp row says of an item at level n of rows (its levels): CAMP_NEXT, CAMP_NOW_NEXT where both fit in
+## CAMP_TEXT_ROOM in font, CAMP_MOST.
+static func camp_words(rows: Array, n: int, font_: Font) -> String:
+	if n >= rows.size():
+		return CAMP_MOST % rows[-1].text
+	var both: String = CAMP_NOW_NEXT % [rows[n - 1].text, rows[n].text] if n > 0 else ""
+	if both != "" and font_.get_string_size(both, HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL).x <= CAMP_TEXT_ROOM:
+		return both
+	return CAMP_NEXT % rows[n].text

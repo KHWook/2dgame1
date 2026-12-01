@@ -11,18 +11,19 @@
 extends RefCounted
 
 const Config := preload("res://src/sim/config.gd")
+const Frame := preload("res://src/frame.gd")
 
 const WAIT := 0.6 # seconds after it opens before it hears anything
-const CARD := Vector2(126.0, 194.0) # as tall as the card with the most words (the touch test lays each out)
+const CARD := Vector2(126.0, 188.0) # as tall as the card with the most words (the touch test lays each out)
 const GAP := 10.0
-const TOP := 30.0 # the cards' top edge; the heading is above it, the keys to press below
+const TOP := 34.0 # the cards' top edge (the card in focus lifts and grows 10 pixels up, clear of the title); the title is above it, the line of buttons and the keys to press below
 const PAD := 4.0 # a card answers this far past its drawn edge
 const PICK_KEYS := [KEY_1, KEY_2, KEY_3]
 const START_KEYS := [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]
 const NEXT_KEYS := [KEY_RIGHT, KEY_D]
 const BACK_KEYS := [KEY_LEFT, KEY_A]
 const LONG_KEY := KEY_L
-const LONG := Rect2(160.0, 244.0, 160.0, 16.0) # the long night's button, under the line of keys
+const LONG := Rect2(368.0, 230.0, 96.0, 24.0) # the long night's button, the last of the line of buttons (Frame.right_button(0))
 
 var open := false
 var focus := 0 # the card in focus, from 0
