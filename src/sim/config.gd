@@ -21,7 +21,7 @@ const HEART := 20
 const PLAYER := {
 	"start": Vector2(240.0, 165.0), "speed": 80.0, "carry_speed": 58.0, "radius": 6.0, "hp": 100, "hurt_hp": 20,
 	"invuln": 1.2, "hurt_time": 0.25, "hurt_knock": 140.0,
-	"attack_time": 0.34, "attack_hit_at": 0.12, "attack_hit_until": 0.21, "reach": 22.0, "arc": 0.3, "aim_slack": 10.0, "grab": 9.0,
+	"attack_time": 0.36, "attack_hit_at": 0.12, "attack_hit_until": 0.22, "reach": 22.0, "arc": 0.3, "aim_slack": 10.0, "grab": 9.0,
 	"dash_speed": 250.0, "dash_time": 0.14, # the dash upgrade: how fast and how long; you cannot be hurt during it
 	"attack": "swing", "damage": 20, "push": 1.0, "carry": 1, "carry_slow": 0.0, "log_bonus": 0.0,
 }
@@ -666,10 +666,10 @@ const CAMP_CHARACTERS := {
 		"dry_wood": { "name": "나무 보는 눈", "levels": [
 			{ "cost": 50, "text": "장작 연료 +2", "value": 2.0 }, { "cost": 120, "text": "장작 연료 +4", "value": 4.0 }] },
 		"wide_chop": { "name": "넓은 도끼날", "levels": [
-			{ "cost": 45, "text": "찍기 반경 +3", "value": 3.0 }, { "cost": 110, "text": "찍기 반경 +6", "value": 6.0 }] },
+			{ "cost": 45, "text": "찍기 반경 +2", "value": 2.0 }, { "cost": 110, "text": "찍기 반경 +4", "value": 4.0 }] },
 		"quick_chop": { "name": "손에 익은 도끼", "levels": [
-			{ "cost": 50, "text": "도끼질 간격 -6%", "value": 0.94 },
-			{ "cost": 130, "text": "도끼질 간격 -12%", "value": 0.88 }] },
+			{ "cost": 50, "text": "도끼질 간격 -5%", "value": 0.95 },
+			{ "cost": 130, "text": "도끼질 간격 -10%", "value": 0.9 }] },
 		"ember_axe": { "name": "숯 도끼", "levels": [
 			{ "cost": 150, "text": "도끼 처치마다 연료 +2", "value": 2.0 }] },
 		"log_guard": { "name": "장작 방패", "levels": [
@@ -906,7 +906,7 @@ const GEAR := {
 		"down": "맞은 뒤 무적 -20%", "invuln": 0.8,
 		"special": "돌진 끝에 곁의 적을 밀친다", "shove": { "reach": 30.0, "push": 1.6 } },
 	"glass_charm": { "name": "유리 부적", "slot": "trinket", "rarity": 3,
-		"up": "피해 +50%%, 공격 간격 -%s%%", "values": [0.97, 0.95, 0.93, 0.91, 0.89, 0.87], "shown": [3, 5, 7, 9, 11, 13], "damage_share": 0.5,
+		"up": "피해 +35%%, 공격 간격 -%s%%", "values": [0.97, 0.95, 0.93, 0.91, 0.89, 0.87], "shown": [3, 5, 7, 9, 11, 13], "damage_share": 0.35,
 		"down": "받는 피해 +50%", "hurt_share": 0.5,
 		"special": "쓰러질 타격을 버틴다 (밤마다 1번)" },
 }

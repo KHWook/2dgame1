@@ -466,17 +466,18 @@ static func _feather() -> Array:
 
 
 ## The gear's numbers are shares of each keeper's own (docs/DECISIONS.md), so one item is the same trade for every
-## keeper: "피해 +50%" is half again its own blow (the knight's 20 -> 30, the woodcutter's 30 -> 45, the mage's ember
-## 20 -> 30), "최대 체력 ±20%" a heart's worth on each (whole hearts, at least one), "받는 피해 +50%" a hit that costs
-## 30, and the fang necklace heals a fifth of the most hp the keeper has then (the camp's vigor too), a whole hp.
+## keeper: the glass charm's "피해 +35%" is a third more of its own blow (the knight's 20 -> 27, the woodcutter's
+## 30 -> 41, the mage's ember 20 -> 27), the heavy axe's "피해 +50%" half again the woodcutter's (30 -> 45), "최대 체력
+## ±20%" a heart's worth on each (whole hearts, at least one), "받는 피해 +50%" a hit that costs 30, and the fang
+## necklace heals a fifth of the most hp the keeper has then (the camp's vigor too), a whole hp.
 static func _shares() -> Array:
 	var out := []
-	var blows := { "knight": 30, "woodcutter": 45, "mage": 30 }
+	var blows := { "knight": 27, "woodcutter": 41, "mage": 27 }
 	for who in Config.CHARACTERS:
 		var base = _world(who)
 		var g = _world(who, { "glass_charm": 0 })
 		var blow: int = g.stats.bolt.damage if g.stats.attack == "shoot" else g.stats.damage
-		_expect(out, "the glass charm: the %s's blow is half again its own" % who, blow, blows[who])
+		_expect(out, "the glass charm: the %s's blow is a third more than its own" % who, blow, blows[who])
 		_expect(out, "the glass charm: a hit costs the %s 30" % who, g.stats.hurt_hp + g.stats.hurt_more, 30)
 		for item in [["wind_cloak", -HEART], ["iron_mail", HEART]]:
 			var c = _world(who, { item[0]: 0 })
