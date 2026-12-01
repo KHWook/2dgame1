@@ -20,6 +20,10 @@ const PAD := 6.0 # the buttons answer this far past their drawn edges
 const RIGHT := Rect2(246.0, 236.0, 84.0, 24.0)
 const LEFT := Rect2(150.0, 236.0, 84.0, 24.0)
 const START_KEYS := [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]
+## On the last page, once the first night's step guide (src/coach.gd) has been finished or skipped: the button (and
+## key) that closes the guide and starts the step guide again.
+const REPLAY := Rect2(180.0, 128.0, 120.0, 24.0)
+const REPLAY_KEYS := [KEY_G]
 const NEXT_KEYS := [KEY_RIGHT, KEY_D]
 const BACK_KEYS := [KEY_LEFT, KEY_A]
 
@@ -28,12 +32,14 @@ var page := 0
 var quiet := 0.0 # real seconds until it listens again
 var read := false # read once before (on disk): the start button shows on every page
 var returning := false # opened during a run, to look again: its button says "돌아가기"
+var replayable := false # the step guide is over, so the last page offers it again
 var _down = null # where a press that began while it was listening began; null otherwise
 
 
 ## Opens on the first page and stops listening for WAIT seconds.
-func show(read_before: bool, during_run: bool) -> void:
+func show(read_before: bool, during_run: bool, replayable_ := false) -> void:
 	open = true
+	replayable = replayable_
 	page = 0
 	quiet = WAIT
 	read = read_before
@@ -58,6 +64,11 @@ func start_shown() -> bool:
 	return read or returning or last()
 
 
+## Whether the step guide's "again" button shows: on the last page, once there is something to start again.
+func replay_shown() -> bool:
+	return replayable and last()
+
+
 func start_rect() -> Rect2:
 	return RIGHT if last() else LEFT
 
@@ -67,7 +78,8 @@ func press(pos: Vector2) -> void:
 	_down = pos if listening() else null
 
 
-## The press let go at pos. Returns what it did: "start" (the guide closed), "next", "back", or "".
+## The press let go at pos. Returns what it did: "start" (the guide closed), "replay" (closed, and the step guide
+## starts again), "next", "back", or "".
 func release(pos: Vector2) -> String:
 	if _down == null or not listening():
 		_down = null
@@ -76,6 +88,9 @@ func release(pos: Vector2) -> String:
 	_down = null
 	if absf(slide.x) >= SWIPE and absf(slide.x) > absf(slide.y):
 		return _turn(1 if slide.x < 0.0 else -1)
+	if replay_shown() and REPLAY.grow(PAD).has_point(pos):
+		_close()
+		return "replay"
 	if start_shown() and start_rect().grow(PAD).has_point(pos):
 		return _close()
 	if not last(): # the next button, or a tap anywhere else, turns the page; on the last page only start closes
@@ -89,6 +104,9 @@ func key(keycode: int) -> String:
 		return ""
 	if START_KEYS.has(keycode):
 		return _close()
+	if replay_shown() and REPLAY_KEYS.has(keycode):
+		_close()
+		return "replay"
 	if NEXT_KEYS.has(keycode):
 		return _turn(1)
 	if BACK_KEYS.has(keycode):

@@ -18,6 +18,8 @@ const Records := preload("res://src/records.gd")
 const Sprites := preload("res://src/art/sprites.gd")
 const Guide := preload("res://src/guide.gd")
 const Coach := preload("res://src/coach.gd")
+const Result := preload("res://src/result.gd")
+const ResultView := preload("res://src/result_view.gd")
 const Chooser := preload("res://src/chooser.gd")
 const Picker := preload("res://src/picker.gd")
 const Winbox := preload("res://src/winbox.gd")
@@ -68,7 +70,7 @@ const LINE_SPACING := 2 # pixels between the lines of a wrapped text: the pixel 
 const PANEL := Color(0.1, 0.08, 0.14, 0.9) # behind the boxes in the middle of the screen
 const PAUSE_PANEL := Color(0.08, 0.06, 0.11, 1.0) # the pause list covers the HUD, so nothing shows through it
 const PANEL_EDGE := Color("#4a3d5c")
-const ENDINGS := { "out": "횃불이 꺼졌다", "dead": "쓰러졌다", "clear": "여정 완료" }
+const ENDINGS := { "out": "횃불이 꺼졌다", "dead": "쓰러졌다", "clear": "여정 완료!" } # the phases that end a run, and the result screen's title for each
 ## One way to write a level (docs/DECISIONS.md, the wording table): an upgrade's and a camp item's is "N단계", after
 ## the name it belongs to from level 2 on; only equipment is "+N" (src/gear_view.gd), which is a raise, not a level.
 const LEVEL := " %d단계"
@@ -223,21 +225,11 @@ const FREE_SLOT := " · 칸 밖" # after the side of an upgrade that takes no sl
 const SLOTS := "%d / %d칸"
 const NONE_HELD := "아직 없다"
 const SLOT_PIP := Vector2(7.0, 7.0) # a slot on the pause screen
-## The buttons under an ending and a win say what they do; their keys are on the line under them (END_KEYS and
-## the rest), which a phone does not show. No button names its key (the review's C16).
-const AGAIN := "다시 하기"
-const RETRY := "같은 시드로"
-const END_CAMP := "야영지" # an ending's way to spend what the run earned (src/main.gd's to_camp)
-const END_MAP := "지도" # and back to the journey's map (to_map)
-const END_KEYS := "R 다시 하기 · T 같은 시드로"
-const END_KEYS_MAP := " · C 야영지 · Esc 지도" # after END_KEYS where the map is the root (maps_back)
+## The buttons under a win say what they do; their keys are on the line under them (WIN_KEYS), which a phone does
+## not show. No button names its key (the review's C16). An ending has a screen of its own (src/result_view.gd).
 const WIN_KEYS := "Enter 계속 지키기 · R 새 판"
 const WIN_TITLE := "새벽을 지켜 냈다!"
 const WIN_LINE := "%s · %d번째 새벽 · 점수 %d"
-const WON_RUN := "%d번째 새벽을 지켜 낸 판"
-## The journey's end (a region with finale cleared: the night lord beaten), on the end box: its title and its line.
-const FINALE_TITLE := "여정의 끝"
-const FINALE_LINE := "밤의 군주가 쓰러지고 횃불이 다시 타오른다. 긴 밤이 끝났다"
 const LANTERN := "등불 %d%%" # the fuel bar's words while the torch is swallowed: the lantern left
 const GO_ON := "계속 지키기"
 const NEW := "새 판"
@@ -257,7 +249,7 @@ const WINS := "×%d"
 const BOARD_WON := " · 승리" # after a record that reached its goal
 const BOARD_LONG := " · 긴 밤" # after one played as the long night that did not (its goal was further)
 const BOARD_WINS := "승리   %s"
-const BUTTON := Vector2(64.0, 18.0) # the least an end box's button measures: a thumb finds it
+const BUTTON := Vector2(64.0, 18.0) # the least a button of the win box measures: a thumb finds it
 const BUTTON_FIRST := Color(0.3, 0.22, 0.2, 0.97) # the fill of the first of the two, the one Enter or R takes: lighter than CARD_BACK
 const END_WIDTH := 280.0 # the width an end box's upgrades wrap at: with its edges the box stays right of the HUD's left panel
 const PAUSE_KEYS := "P Esc 계속하기 · H 설명 · N 피해 숫자 · M 음악"
@@ -268,7 +260,15 @@ const INTRO_NAME := 34.0 # the width kept for a line's name, so what follows lin
 const INTRO_BLINK := 3.0 # radians per second the button that goes on breathes
 const INTRO_SCRIM := 0.7
 const SCREEN_SCRIM := INTRO_SCRIM # how dark the field is under every screen (front_screen)
-const COACH_ABOVE := 9.0 # pixels above the thing the coaching arrow's tip stays
+const COACH_ABOVE := 9.0 # pixels above the thing the step guide's arrow's tip stays
+const COACH_BOX := Vector2(150.0, 32.0) # the least the step guide's line measures, along the bottom
+const COACH_OVER := 3.0 # between it and the offer's box, while an offer is up
+const COACH_BOTTOM := 4.0 # from the bottom of the screen to its bottom
+const COACH_GAP := 6.0 # between its count and its words
+const MAP_FIRST := "지역을 골라 밤을 지켜라" # beside the map's title, the first time it is seen (records: told)
+const CAMP_FIRST := "불씨 조각으로 단련한다" # and beside the camp's
+const FIRST_GAP := 12.0 # from a title to that line
+const GUIDE_REPLAY := "따라 하기 다시" # the guide's last page: the first night's step guide (src/coach.gd) once more
 const COACH_BOB := 1.5
 const PAUSE_WIDTH := 456.0 # how wide a line of the pause list is: the box it makes just fits across the view
 const PAUSE_GAP := 4.0 # between a line's icon, name, words and combo_hint, and between one side's lines and the next's
@@ -356,8 +356,20 @@ var guide_right: PanelContainer
 var guide_right_label: Label
 var guide_left: PanelContainer
 var guide_left_label: Label
+var coach_box: PanelContainer # the step guide's line along the bottom: its count, its words, how it is done
+var coach_count: Label
 var coach_label: Label
+var coach_how: Label
 var coach_arrow: TextureRect
+var guide_replay: PanelContainer # the guide's "again" button for the step guide (Guide.REPLAY)
+var resulting := false # set by main.gd: the result screen is up (src/result.gd)
+var result = Result.new() # what the result screen's input does; main.gd feeds it
+var result_view # src/result_view.gd: draws it
+var result_world = null # the world the result is of: the one frame() was last given
+var map_first := false # set by main.gd: the map is seen for the first time, and says what it is for
+var camp_first := false # and the camp
+var map_first_label: Label
+var camp_first_label: Label
 var pause_keys: Label
 var touch := false # set by main.gd: the touch controls are showing, so the words say tap instead of keys
 var meta # set by main.gd: src/meta.gd, the shards and the journey's progress
@@ -405,7 +417,6 @@ var camp_leave: PanelContainer
 var camp_up: PanelContainer # the page buttons (Camp.PAGE_UP, Camp.PAGE_DOWN) and the page shown between them
 var camp_down: PanelContainer
 var camp_page: Label
-var shards_line: Label
 
 var hint_box: PanelContainer
 var hint_icon: TextureRect
@@ -450,17 +461,12 @@ var cards_bottom := 0.0 # the cards' bottom edge in row, which the reroll button
 var foot: Label
 var held_head: Label
 var held_flow: HFlowContainer
-var board: Label
 var opened_line: Label # what this run opened (records.fresh)
-var end_buttons: HBoxContainer # the two buttons under an ending or a win, each a label in its box
-var first_words: Label # "다시 하기" under an ending, "계속 지키기" under a win
+var end_buttons: HBoxContainer # the two buttons under a win, each a label in its box
+var first_words: Label # "계속 지키기"
 var first_box: PanelContainer
-var second_words: Label # "같은 시드로 다시" under an ending, "새 판" under a win
+var second_words: Label # "새 판"
 var second_box: PanelContainer
-var camp_end_words: Label # "야영지" and "지도" after those two under an ending, when the map is the root (maps_back)
-var camp_end_box: PanelContainer
-var map_end_words: Label
-var map_end_box: PanelContainer
 var end_keys: Label # the keys of those buttons, on a line under them (not on a phone)
 var end_seed: Label
 
@@ -569,9 +575,6 @@ func setup(the_painter, the_records, overlay: Node2D, slot: int, w) -> void:
 	held_flow.custom_minimum_size = Vector2(END_WIDTH, 0.0)
 	lines.add_child(held_flow)
 	opened_line = _label(lines, SMALL, FRESH, HORIZONTAL_ALIGNMENT_CENTER)
-	shards_line = _label(lines, SMALL, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	board = _label(lines, SMALL, CARD_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-	board.add_theme_constant_override("line_spacing", 1) # the records, a list: its lines a pixel closer than a sentence's, so the fullest ending fits with its line of keys
 	end_buttons = HBoxContainer.new()
 	end_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	end_buttons.add_theme_constant_override("separation", 12)
@@ -580,10 +583,6 @@ func setup(the_painter, the_records, overlay: Node2D, slot: int, w) -> void:
 	first_words = first_box.get_child(0)
 	second_box = _end_button(false)
 	second_words = second_box.get_child(0)
-	camp_end_box = _end_button(false)
-	camp_end_words = camp_end_box.get_child(0)
-	map_end_box = _end_button(false)
-	map_end_words = map_end_box.get_child(0)
 	end_keys = _label(lines, SMALL, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 	end_seed = _seed_label(box)
 	box.visible = false
@@ -645,14 +644,27 @@ func setup(the_painter, the_records, overlay: Node2D, slot: int, w) -> void:
 	guide_right_label = guide_right.get_child(0)
 	guide_left = _guide_button()
 	guide_left_label = guide_left.get_child(0)
+	guide_replay = make_button(self, Guide.REPLAY, GUIDE_REPLAY)
+	guide_replay.visible = false
 	guide_box.visible = false
 	coach_arrow = TextureRect.new()
 	coach_arrow.texture = Sprites.alone("coach_arrow")
 	coach_arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	coach_arrow.visible = false
 	add_child(coach_arrow)
-	coach_label = _label(self, SMALL, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	coach_label.visible = false
+	coach_box = _panel(self, PAUSE_PANEL, 4.0)
+	(coach_box.get_theme_stylebox("panel") as StyleBoxFlat).border_color = GOLD
+	var coach_row := HBoxContainer.new()
+	coach_row.add_theme_constant_override("separation", int(COACH_GAP))
+	coach_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	coach_box.add_child(coach_row)
+	coach_count = _label(coach_row, SMALL, MUTED)
+	var coach_lines := VBoxContainer.new()
+	coach_lines.add_theme_constant_override("separation", 0)
+	coach_row.add_child(coach_lines)
+	coach_label = _label(coach_lines, BIG, GOLD)
+	coach_how = _label(coach_lines, SMALL, MUTED)
+	coach_box.visible = false
 
 	choose_box = frame_ground(self)
 	choose_title = frame_title(self, CHOOSE_TITLE)
@@ -674,6 +686,9 @@ func setup(the_painter, the_records, overlay: Node2D, slot: int, w) -> void:
 	board_view = BoardView.new()
 	add_child(board_view)
 	board_view.build(self)
+	result_view = ResultView.new()
+	add_child(result_view)
+	result_view.build(self)
 
 	flier = TextureRect.new()
 	flier.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -764,13 +779,10 @@ func set_paused(on: bool, w) -> void:
 func frame(w, delta: float) -> void:
 	clock_time += delta
 	press.text = PICK_TOUCH if touch else PICK_KEYS
-	first_words.text = GO_ON if winning else AGAIN
-	second_words.text = NEW if winning else RETRY
-	camp_end_words.text = END_CAMP
-	map_end_words.text = END_MAP
-	camp_end_box.visible = maps_back and not winning
-	map_end_box.visible = camp_end_box.visible
-	end_keys.text = WIN_KEYS if winning else END_KEYS + (END_KEYS_MAP if camp_end_box.visible else "")
+	result_world = w
+	first_words.text = GO_ON
+	second_words.text = NEW
+	end_keys.text = WIN_KEYS
 	winbox.frame(delta)
 	pause_keys.text = PAUSE_TOUCH if touch else PAUSE_KEYS
 	_top(w, delta)
@@ -789,6 +801,9 @@ func frame(w, delta: float) -> void:
 	_camp_frame(delta)
 	gear_view.frame(delta)
 	board_view.frame(delta)
+	result_view.frame(delta)
+	if coach.finished and not records.was_told(Coach.TOLD):
+		records.tell(Coach.TOLD)
 	_coach_frame(w)
 	_flight(w, delta)
 	_told(w, delta)
@@ -811,11 +826,11 @@ func frame(w, delta: float) -> void:
 
 
 ## The screen in front, or "" when none is: the leaderboard, the equipment, the chests, the camp, the map, the guide
-## (over any of the rest, as H brings it over the pause), the choosing screen, the pause. A screen hides everything
-## under it (the HUD, the offer, an ending, the pause under the guide) and dims the field at SCREEN_SCRIM; the boxes
-## over the field (the offer, an ending, the win) are not screens and leave the HUD showing (docs/DECISIONS.md).
+## (over any of the rest, as H brings it over the pause), the choosing screen, a run's result, the pause. A screen
+## hides everything under it (the HUD, the offer, the pause under the guide) and dims the field at SCREEN_SCRIM; the
+## boxes over the field (the offer, the win) are not screens and leave the HUD showing (docs/DECISIONS.md).
 func front_screen() -> String:
-	for s in [["board", boarding], ["gear", gearing], ["chests", chesting], ["camp", camping], ["map", mapping], ["guide", intro], ["choose", choosing], ["pause", paused]]:
+	for s in [["board", boarding], ["gear", gearing], ["chests", chesting], ["camp", camping], ["map", mapping], ["guide", intro], ["choose", choosing], ["result", resulting], ["pause", paused]]:
 		if s[1]:
 			return s[0]
 	return ""
@@ -825,7 +840,7 @@ func front_screen() -> String:
 ## Painter.hud_shown).
 func _hide_hud() -> void:
 	for n in [night_label, omen_label, score_word, score_label, gain_label, combo_label, clock_word, clock, fuel_time, hp_label,
-			coming_label, lord_name, lord_hp, told_box, hint_box, coach_label, coach_arrow] + boss_names + boss_hps:
+			coming_label, lord_name, lord_hp, told_box, hint_box, coach_box, coach_arrow] + boss_names + boss_hps:
 		n.visible = false
 
 
@@ -947,11 +962,11 @@ static func coming_line(who: String, does: String) -> String:
 	return "%s%s %s" % [who, Looks.particle(who, "가"), does]
 
 
-## The box in the middle: the offer while you pick (and the taken card playing out just after), how it ended, or,
-## while the win box is up (winning), what the run that just won has kept.
+## The box in the middle: the offer while you pick (and the taken card playing out just after), or, while the win box
+## is up (winning), what the run that just won has kept. An ending has its own screen (src/result_view.gd).
 func _offer(w, delta: float) -> void:
 	var picking: bool = w.phase == "pick" and not winning # the offer of the night after the win waits under its box
-	var end_up: bool = ENDINGS.has(w.phase) or winning
+	var end_up: bool = winning
 	if picking:
 		var key := ",".join(w.offer) + "/%d/%d/%s/%d" % [w.picks.size(), w.night, w.character, w.rerolls]
 		if key != offer_key:
@@ -980,10 +995,9 @@ func _offer(w, delta: float) -> void:
 		reroll_label.text = REROLL_WORDS % w.rerolls
 		reroll_label.add_theme_color_override("font_color", GOLD if w.can_reroll() else MUTED)
 		reroll.modulate.a = 1.0 if w.can_reroll() else REROLL_OFF
-	for n in [foot, held_head, held_flow, opened_line, board, end_buttons, end_seed]:
+	for n in [foot, held_head, held_flow, opened_line, end_buttons, end_seed]:
 		n.visible = end_up
 	end_keys.visible = end_up and not touch
-	shards_line.visible = end_up and not winning
 	subheading.visible = not end_up
 	if end_up:
 		_fill_end(w)
@@ -1030,22 +1044,15 @@ static func dusk_words(w) -> String:
 	return GOAL_FIRST % w.goal if w.night == 1 else GOAL_LEFT % (w.goal - w.night + 1)
 
 
-## The buttons of the box in the middle, for a tap or a click (src/touch.gd): action -> where it is drawn. Under a
-## win "go_on" and "restart"; under an ending "restart" and the same seed again, "retry", and where the map is the
-## root (maps_back) the camp, "to_camp", and the map, "to_map".
-func targets(w) -> Dictionary:
+## The buttons of the win box, for a tap or a click (src/touch.gd): action -> where it is drawn, "go_on" and
+## "restart". An ending's buttons are its screen's own (src/result.gd), tapped as every screen's are.
+func targets(_w) -> Dictionary:
 	if winning:
 		return { "go_on": first_box.get_global_rect(), "restart": second_box.get_global_rect() }
-	if ENDINGS.has(w.phase):
-		var out := { "restart": first_box.get_global_rect(), "retry": second_box.get_global_rect() }
-		if camp_end_box.visible:
-			out["to_camp"] = camp_end_box.get_global_rect()
-			out["to_map"] = map_end_box.get_global_rect()
-		return out
 	return {}
 
 
-## One of the two buttons under an ending or a win: a small edged box with its words, in end_buttons. Both are
+## One of the two buttons under a win: a small edged box with its words, in end_buttons. Both are
 ## steady, so that neither reads as switched off; the first is told apart by a gold edge and a lighter fill.
 func _end_button(first: bool) -> PanelContainer:
 	var b := make_button(end_buttons, Rect2(Vector2.ZERO, BUTTON), "", false, 2.0)
@@ -1244,29 +1251,14 @@ static func combo_hint(w, id: String) -> String:
 	return "\n".join(lines)
 
 
-## The box under an ending or a win: the title, the keeper and score (and place, under an ending), what this run
-## opened, the upgrades held by name, the best runs (not under a win), and in the corner the run's seed.
+## The win box: the title, the keeper and the score, what this run opened, the upgrades held by name, and in the
+## corner the run's seed.
 func _fill_end(w) -> void:
 	heading.add_theme_font_size_override("font_size", HUGE)
-	if winning: # the win box: what the run has kept so far, and the two ways on
-		heading.text = WIN_TITLE
-		heading.add_theme_color_override("font_color", GOLD)
-		foot.text = WIN_LINE % [Config.CHARACTERS[w.character].name, w.goal, w.score]
-		foot.add_theme_color_override("font_color", CREAM)
-	else:
-		heading.text = ENDINGS[w.phase]
-		heading.add_theme_color_override("font_color", GOLD if w.phase == "clear" else RED if w.phase == "dead" else Color("#ff9a3c"))
-		var where: String = (w.R.name + (MASTERY_AFTER % w.mastery if w.mastery > 0 else "") + " · ") if w.region != "" else ""
-		foot.text = where + "%s · %d번째 밤 · 점수 %d" % [Config.CHARACTERS[w.character].name, w.night, w.score] + (" · 새 기록!" if records.place == 1 else (" · %d위" % records.place if records.place > 1 else ""))
-		foot.add_theme_color_override("font_color", GOLD if records.place == 1 else CREAM)
-		shards_line.text = shards_text(w.shards())
-	subheading.visible = w.won and not winning
-	subheading.text = WON_RUN % w.goal
-	if w.phase == "clear" and w.R.get("finale", false) and not winning: # the journey's end
-		heading.text = FINALE_TITLE
-		subheading.visible = true
-		subheading.text = FINALE_LINE
-	subheading.add_theme_color_override("font_color", GOLD)
+	heading.text = WIN_TITLE
+	heading.add_theme_color_override("font_color", GOLD)
+	foot.text = WIN_LINE % [Config.CHARACTERS[w.character].name, w.goal, w.score]
+	foot.add_theme_color_override("font_color", CREAM)
 	var opened: Array = records.fresh.map(func(id): return LONG_NAME if id == Records.LONG else Config.CHARACTERS[id].name)
 	opened_line.visible = not opened.is_empty()
 	opened_line.text = OPENED % ", ".join(opened)
@@ -1282,23 +1274,7 @@ func _fill_end(w) -> void:
 			for id in ids:
 				if Looks.side(id) == side:
 					held_flow.add_child(_held_item(w, id))
-	board.text = _board() if not winning else ""
-	board.visible = board.text != ""
 	_write_seed(end_seed, heading, w)
-
-
-## The shards a run earned, with where they came from: "불씨 조각 +65 (밤 25 · 점수 30 · 보스 10)", the clear's last.
-static func shards_text(award: Dictionary) -> String:
-	var parts := ["밤 %d" % award.nights, "점수 %d" % award.score]
-	if award.bosses > 0:
-		parts.append("보스 %d" % award.bosses)
-	if award.clear > 0:
-		parts.append("여정 완료 %d" % award.clear)
-	if award.get("mastery", 0) > 0:
-		parts.append(MASTERY % award.mastery)
-	if award.get("camp", 0) > 0:
-		parts.append("%s %d" % [Config.CAMP.gleaning.name, award.camp])
-	return "%s +%d (%s)" % [SHARD_WORD, award.total, HINT_GAP.join(parts)]
 
 
 ## A label for the run's seed: small and quiet, lying over a box's lines in its top right corner, beside the title in
@@ -1525,6 +1501,8 @@ func _hint_frame(w, delta: float) -> void:
 		bottom = coming_label.position.y - 2.0
 	elif boss_names[0].visible:
 		bottom = minf(bottom, Painter.boss_bar(Painter.bosses(w).size() - 1).position.y - 7.0) # above the top bar's name and hp
+	if coach_box.visible: # and over the step guide's line
+		bottom = minf(bottom, coach_box.position.y - 2.0)
 	var k := minf(hint_age / FADE, 1.0)
 	hint_box.position = Vector2(roundf((Painter.VIEW.x - hint_box.size.x) / 2.0), roundf(bottom - hint_box.size.y + (1.0 - k) * HINT_RISE))
 	var out := minf(1.0, hint_steps / (60.0 * FADE * 2.0))
@@ -1548,27 +1526,6 @@ func _behind(w, r: Rect2) -> float:
 		if r.grow(4.0).has_point(e.pos - cam):
 			solid = BEHIND_ENEMY
 	return solid
-
-
-## The best runs, one per line, the one that just ended marked; empty when there are none yet.
-func _board() -> String:
-	var lines := []
-	for i in mini(records.runs.size(), Records.SHOWN):
-		var r: Dictionary = records.runs[i]
-		var mark := "  ◀ 이번" if is_same(r, records.latest) else ""
-		var how: String = BOARD_WON if r.get("won", false) else BOARD_LONG if r.get("mode", "") == "long" else ""
-		var where: String = (Config.REGIONS[r.region].name + " · ") if r.get("region", "") != "" else ""
-		lines.append("%d위   %d점 · %s%s · %d번째 밤 · %s%s%s" % [i + 1, r.score, where, Config.CHARACTERS[r.char].name, r.night, _day(r.date), how, mark])
-	var won: Array = Config.CHARACTERS.keys().filter(func(id): return records.wins.get(id, 0) > 0)
-	if not won.is_empty():
-		lines.append(BOARD_WINS % " · ".join(won.map(func(id): return "%s %d" % [Config.CHARACTERS[id].name, records.wins[id]])))
-	return ("최고 기록\n" + "\n".join(lines)) if not lines.is_empty() else ""
-
-
-## A record's date as month and day, from the "YYYY-MM-DD hh:mm:ss" the clock gave.
-static func _day(date: String) -> String:
-	var parts := date.split(" ")[0].split("-")
-	return "%d월 %d일" % [int(parts[1]), int(parts[2])] if parts.size() == 3 else ""
 
 
 ## Seconds as m:ss, rounded up so the clock reads 0:00 only when the time is really out.
@@ -1619,8 +1576,10 @@ func _guide_frame(delta: float) -> void:
 	guide_box.visible = intro
 	guide_right.visible = intro
 	guide_left.visible = intro and guide.start_shown() and not guide.last()
+	guide_replay.visible = intro and guide.replay_shown()
 	if not intro:
 		return
+	style_button(guide_replay, false, guide.listening())
 	if guide_controls_touch != int(touch):
 		guide_controls_touch = int(touch)
 		for child in guide_controls.get_children():
@@ -1889,21 +1848,46 @@ static func frame_hint(parent: Node, colour := MUTED) -> Label:
 	return l
 
 
-## The first night's coaching (src/coach.gd): words over a bobbing arrow above what to go to, on the HUD's layer.
+## The step guide (src/coach.gd): its line in a box along the bottom (over the line for what is on its way and the
+## bosses' bars when those are up), faint while something is behind it, and a bobbing arrow in the field above what
+## to go to. Not under a screen, nor while a taken card plays out.
 func _coach_frame(w) -> void:
-	var show: Array = [] if intro or choosing or paused or taken >= 0 else coach.now(w)
-	coach_arrow.visible = not show.is_empty()
-	coach_label.visible = not show.is_empty()
+	var show: Dictionary = {} if front_screen() != "" or winning or taken >= 0 else coach.now(w)
+	coach_box.visible = not show.is_empty()
+	coach_arrow.visible = not show.is_empty() and show.at != null
 	if show.is_empty():
 		return
+	coach_count.text = show.count
+	coach_label.text = show.words
+	coach_how.text = (show.how_touch + HINT_GAP + Coach.SKIP_TOUCH) if touch else (show.how + HINT_GAP + Coach.SKIP_KEYS)
+	coach_box.custom_minimum_size = COACH_BOX
+	coach_box.reset_size()
+	coach_box.position = Vector2(roundf((Painter.VIEW.x - coach_box.size.x) / 2.0), roundf(coach_bottom(w) - coach_box.size.y))
+	if w.phase == "pick" and box.visible: # over the offer, whose cards and keys fill the middle and the bottom
+		coach_box.position.y = maxf(2.0, box.position.y - coach_box.size.y - COACH_OVER)
+	coach_box.modulate.a = _behind(w, Rect2(coach_box.position, coach_box.size)) if w.phase == "night" else 1.0
+	if show.at == null:
+		return
 	var bob := roundf(COACH_BOB * sin(clock_time * BOB_SPEED * 2.0))
-	var tip: Vector2 = show[1] - painter.cam - Vector2(0.0, COACH_ABOVE + bob)
+	var tip: Vector2 = show.at - painter.cam - Vector2(0.0, COACH_ABOVE + bob)
 	var tex: Texture2D = coach_arrow.texture
 	coach_arrow.position = (tip - Vector2(tex.get_width() / 2.0, tex.get_height())).round()
-	coach_label.text = show[0]
-	coach_label.size = Vector2(_width(coach_label) + 4.0, 12.0)
-	var at := Vector2(tip.x - coach_label.size.x / 2.0, tip.y - tex.get_height() - 13.0)
-	coach_label.position = at.clamp(Vector2(2.0, 2.0), Painter.VIEW - coach_label.size - Vector2(2.0, 2.0)).round()
+
+
+## The bottom edge of the step guide's line: the screen's, or just over the line for what is on its way, or over the
+## bosses' bars with their names.
+func coach_bottom(w) -> float:
+	var bottom := Painter.VIEW.y - COACH_BOTTOM
+	if coming_label.visible:
+		bottom = minf(bottom, coming_label.position.y - 2.0)
+	if boss_names[0].visible:
+		bottom = minf(bottom, Painter.boss_bar(Painter.bosses(w).size() - 1).position.y - 7.0)
+	return bottom
+
+
+## Where the step guide's line answers a tap or a click (it skips the guide), or an empty rectangle while it is not up.
+func coach_rect() -> Rect2:
+	return Rect2(coach_box.position, coach_box.size) if coach_box.visible else Rect2()
 
 
 func _label(parent: Node, size: int, colour: Color, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
@@ -2014,6 +1998,9 @@ func _panel(parent: Node, colour := Color(0.1, 0.08, 0.14, 0.82), margin := 4.0)
 func _map_build() -> void:
 	map_box = frame_ground(self)
 	map_title = frame_title(self, MAP_TITLE)
+	map_first_label = _label(self, SMALL, GOLD)
+	map_first_label.text = MAP_FIRST
+	map_first_label.visible = false
 	map_shards = frame_counter(self)
 	var ids: Array = Journey.ids()
 	for i in ids.size() - 1: # the path: dots from each node to the next
@@ -2110,9 +2097,11 @@ func _map_show(on: bool) -> void:
 func _map_frame(w, delta: float) -> void:
 	journey.frame(delta)
 	_map_show(mapping)
+	map_first_label.visible = mapping and map_first
 	if not mapping:
 		return
 	map_shards.text = SHARDS % [SHARD_WORD, meta.shards if meta != null else 0]
+	map_first_label.position = Vector2(Frame.LEFT + _width(map_title) + FIRST_GAP, Frame.COUNTER_TOP + 2.0)
 	map_hint.text = MAP_TOUCH if touch else MAP_KEYS
 	var ids: Array = Journey.ids()
 	for i in ids.size():
@@ -2199,6 +2188,9 @@ static func place_info(id: String, store, recs) -> Array:
 func _camp_build() -> void:
 	camp_box = frame_ground(self)
 	camp_title = frame_title(self, CAMP_TITLE)
+	camp_first_label = _label(self, SMALL, GOLD)
+	camp_first_label.text = CAMP_FIRST
+	camp_first_label.visible = false
 	camp_shards = frame_counter(self)
 	for i in Camp.tabs().size():
 		var t: String = Camp.tabs()[i]
@@ -2296,9 +2288,11 @@ func bought(key: String, ok: bool, locked := false) -> void:
 func _camp_frame(delta: float) -> void:
 	camp.frame(delta)
 	_camp_show(camping)
+	camp_first_label.visible = camping and camp_first
 	if not camping:
 		return
 	camp_shards.text = SHARDS % [SHARD_WORD, meta.shards]
+	camp_first_label.position = Vector2(Frame.LEFT + _width(camp_title) + FIRST_GAP, Frame.COUNTER_TOP + 2.0)
 	camp_hint.text = CAMP_TOUCH if touch else CAMP_KEYS
 	if camp_note_age >= 0.0:
 		camp_note_age += delta

@@ -29,6 +29,7 @@ var levels := {} # Config.CAMP id -> level bought, from 1 (an item not bought is
 var chars := {} # character id -> { Config.CAMP_CHARACTERS item -> level bought }
 var regions := {} # region id -> { "cleared", "night" (best nights kept), "score" (best), "clears" (how many), "mastery" (the level chosen for the next run) }
 var last_award := {} # what the run that just ended earned (World.shards()), {} until one has
+var last_first := false # that run cleared its region for the first time (so it opened the next): for the result screen
 var gear := {} # the equipment owned (Config.GEAR, src/sim/gear.gd): item id -> { "level" (0 to GEAR_RAISE.most), "copies" (spare ones, toward raising it) }; a starter is always owned and not here
 var worn := {} # what each character wears into a journey: character id -> { slot -> item id }; a slot not here: the starting weapon, or nothing
 var last_chests: Array = [] # the chest offers runs left that are not chosen yet (Gear.chests, each with its "region"), first first; saved as "chests"
@@ -152,9 +153,17 @@ func step(w) -> void:
 	_over = over
 
 
+## The player leaves a won run that has not ended (the win box's new run): it earns its shards as it stands, once.
+func close(w) -> void:
+	if not _over and saves:
+		add_run(w)
+	_over = true
+
+
 ## A run that ended: its shards (World.shards()) added, the region's best kept, saved. Returns the award.
 func add_run(w) -> Dictionary:
 	last_award = w.shards()
+	last_first = w.region != "" and w.phase == "clear" and not cleared(w.region)
 	for o in Gear.chests(w, w.region != "" and not cleared(w.region)): # before this run's clear is kept; after any still waiting
 		o.region = w.region
 		last_chests.append(o)

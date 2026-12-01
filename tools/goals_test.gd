@@ -14,12 +14,14 @@ const Config := preload("res://src/sim/config.gd")
 const Bot := preload("res://src/bot.gd")
 const Replay := preload("res://tools/replay_test.gd")
 const Main := preload("res://src/main.gd")
+const Result := preload("res://src/result.gd")
 const Music := preload("res://src/audio/music.gd")
 const Sfx := preload("res://src/audio/sfx.gd")
 const Juice := preload("res://src/art/juice.gd")
 const Painter := preload("res://src/art/painter.gd")
 const Ui := preload("res://src/ui.gd")
 const Records := preload("res://src/records.gd")
+const Meta := preload("res://src/meta.gd")
 const ReplayScript := preload("res://tests/replay_script.gd")
 
 const SEED := ReplayScript.SEED # the replay's: the bot (slot 1, the knight) is still standing after eight nights
@@ -91,6 +93,8 @@ static func _main(w):
 	main.world = w
 	main.records = Records.new(NO_FILE % "records", NO_FILE % "guide", NO_FILE % "character")
 	main.records.saves = false
+	main.meta = Meta.new(NO_FILE % "meta")
+	main.meta.saves = false
 	main.overlay = Node2D.new()
 	main.ui = Ui.new()
 	(Engine.get_main_loop() as SceneTree).root.add_child(main.ui)
@@ -105,7 +109,8 @@ static func _drop(main) -> void:
 
 ## While the win box is up the world is held, as under the pause, the guide, the choosing screen and a phone held
 ## upright; under those the box does not answer. Its answers, given to main.gd: "go_on" takes the box away and
-## records nothing; "restart" records the run as it stands, as won, and opens the choosing screen.
+## records nothing; "restart" records the run as it stands, as won, and shows its result (never the choosing screen
+## straight away: only the result's buttons lead on).
 static func _win_box() -> Array:
 	var out := []
 	_expect(out, "nothing up: the world steps; the win box up: it holds the world and answers", [Main.held_by(false, false, false, false, false), Main.held_by(false, false, false, false, true)], ["", "win"])
@@ -122,9 +127,9 @@ static func _win_box() -> Array:
 		main._set_winning(true)
 		_expect(out, "the win box goes up in main.gd, the Ui and the box itself", [main.winning, main.ui.winning, main.ui.winbox.open], [true, true, true])
 		main._win_answer(did)
-		_expect(out, "after %s: the box is gone; the choosing screen is up and the run recorded as won only for a new run" % did,
-			[main.winning, main.ui.winning, main.ui.winbox.open, main.choosing, main.records.runs.map(func(r): return [r.score, r.night, r.won])],
-			[false, false, false, did == "restart", [[500, 11, true]] if did == "restart" else []])
+		_expect(out, "after %s: the box is gone; the result is up (not the choosing screen) and the run recorded as won only for a new run" % did,
+			[main.winning, main.ui.winning, main.ui.winbox.open, main.choosing, main.resulting, main.ui.resulting, main.records.runs.map(func(r): return [r.score, r.night, r.won])],
+			[false, false, false, false, did == "restart", did == "restart", [[500, 11, true]] if did == "restart" else []])
 		_drop(main)
 	return out
 
@@ -186,11 +191,7 @@ static func _retry() -> Array:
 	for s in 900:
 		first.step(bot.frame(first))
 	_expect(out, "and, played alike for 900 steps, is the same world", Replay.digest(first), mark)
-	_expect(out, "T asks for it, and is no other key", [Main.KEYS.get(KEY_T, ""), Main.KEYS.values().count("retry")], ["retry", 1])
-	_expect(out, "at an ending a step's presses ask for the same run again (T, over R), a new one (R), or nothing",
-		[Main.asks_again({ "retry": true }, true, false), Main.asks_again({ "retry": true, "restart": true }, true, false), Main.asks_again({ "restart": true }, true, false), Main.asks_again({ "attack": true }, true, false)],
-		["retry", "retry", "restart", ""])
-	_expect(out, "they ask nothing while the run goes on, or of the demo bot", [Main.asks_again({ "retry": true, "restart": true }, false, false), Main.asks_again({ "retry": true, "restart": true }, true, true)], ["", ""])
+	_expect(out, "T asks the result screen for it, and is no key of the field", [Result.KEYS.get(KEY_T, ""), Main.KEYS.has(KEY_T)], [Result.RETRY, false])
 	return out
 
 

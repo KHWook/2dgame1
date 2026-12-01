@@ -1683,8 +1683,9 @@ static func _setup() -> Array:
 	return out
 
 
-## The first night's coaching (src/coach.gd): an arrow at the nearest log until one is carried, at the torch until it
-## is fed, at the first enemy that comes close until something is cut down; then nothing, and off. Off, never anything.
+## The first run's step guide (src/coach.gd): the first offer, moving, the nearest log, the torch, the first enemy
+## that comes close, then the dawn, each line gone once it is done, the count going up; the dawn ends it for good.
+## Off, never anything. Skipped, gone at once. It only reads: a world stepped with it is the world stepped without.
 static func _coaching() -> Array:
 	var out := []
 	var w = _night(Vector2(0.0, 40.0))
@@ -1692,28 +1693,61 @@ static func _coaching() -> Array:
 	w.logs = [w.player.pos + Vector2(30.0, 0.0), w.player.pos + Vector2(-60.0, 0.0)]
 	_play(w, 1)
 	c.step(w)
-	_expect(out, "off, it shows nothing", c.now(w), [])
-	c.on = true
+	_expect(out, "off, it shows nothing", c.now(w), {})
+	c.start()
+	w.phase = "pick"
+	_expect(out, "an offer up: take one", [c.now(w).id, c.now(w).count, c.now(w).at], ["pick", "1/6", null])
+	w.events = [{ "kind": "took", "id": "dash" }]
 	c.step(w)
-	_expect(out, "first it points at the nearest log", c.now(w), [Coach.HAUL, w.logs[0]])
+	_expect(out, "one taken: that line is gone", c.now(w), {})
+	w.phase = "night"
+	w.events = []
+	c.step(w)
+	_expect(out, "the night begins: move", [c.now(w).id, c.now(w).count], ["move", "2/6"])
+	w.player.pos += Vector2(Coach.MOVE_FAR, 0.0)
+	c.step(w)
+	_expect(out, "having moved, it points at the nearest log", [c.now(w).id, c.now(w).at], ["log", w.logs[0]])
 	w.player.pos = w.logs[0]
 	_play(w, 1)
 	c.step(w)
-	_expect(out, "carrying a log, it points at the torch", c.now(w), [Coach.FEED, Config.TORCH.pos])
+	_expect(out, "carrying a log, it points at the torch", [c.now(w).id, c.now(w).at, c.now(w).count], ["feed", Config.TORCH.pos, "4/6"])
 	w.player.pos = Config.TORCH.pos + Vector2(0.0, Config.TORCH.reach)
 	_play(w, 1)
 	c.step(w)
-	_expect(out, "once a log is fed, the hauling is done", [c.haul, c.now(w)], ["done", []])
+	_expect(out, "once a log is fed, the line waits for the first enemy", [c.done.has("feed"), c.now(w)], [true, {}])
 	var bat = _add(w, "bat", Vector2(Coach.NEAR - 5.0, 0.0))
 	_play(w, 1)
 	c.step(w)
-	_expect(out, "an enemy close: cut it", c.now(w), [Coach.FIGHT, bat.pos])
+	_expect(out, "an enemy close: cut it", [c.now(w).id, c.now(w).at], ["fight", bat.pos])
 	w.player.face = Vector2.RIGHT
 	w.player.pos = bat.pos - Vector2(14.0, 0.0)
 	for i in SWING: # the ui steps the coach after every world step, so it sees each step's events
 		_play(w, 1, "attack" if i == 0 else "")
 		c.step(w)
-	_expect(out, "something cut down: all done and off", [c.fight, c.on, c.now(w)], ["done", false, []])
+	_expect(out, "something cut down: keep the torch until dawn", [c.now(w).id, c.now(w).count, c.finished], ["dawn", "6/6", false])
+	w.events = [{ "kind": "dawn", "night": 1 }]
+	w.phase = "pick"
+	c.step(w)
+	_expect(out, "the dawn: all done, off, and finished for the records to keep", [c.on, c.finished, c.now(w)], [false, true, {}])
+	c.start()
+	_expect(out, "started again (the guide's button), it is on from its first line", [c.on, c.finished, c.done], [true, false, {}])
+	c.skip()
+	_expect(out, "skipped: gone at once, and finished", [c.on, c.finished, c.now(w)], [false, true, {}])
+	for id in Coach.STEPS:
+		if not (Coach.WORDS.has(id) and Coach.HOW_KEYS.has(id) and Coach.HOW_TOUCH.has(id)):
+			out.append("the step guide's %s has no line, or does not say how it is done with keys and on a phone" % id)
+	var plain = World.new(5, "knight", "forest")
+	var guided = World.new(5, "knight", "forest")
+	var c2 = Coach.new()
+	c2.start()
+	var bot_a = Bot.new(1)
+	var bot_b = Bot.new(1)
+	for i in 1500:
+		plain.step(bot_a.frame(plain))
+		guided.step(bot_b.frame(guided))
+		c2.step(guided)
+		c2.now(guided)
+	_expect(out, "a run with the step guide reading it is the same world as one without", Replay.digest(guided), Replay.digest(plain))
 	return out
 
 
