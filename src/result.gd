@@ -144,7 +144,7 @@ static func gather(w, store, recs, maps: bool, taken: Array = [], new_gear: Arra
 				next = id
 	var boss: bool = w.enemies.any(func(e): return e.T.get("boss", false) and not e.dead and not e.decoy)
 	return {
-		"phase": phase, "maps": maps, "region": w.region, "mastery": w.mastery, "character": w.character,
+		"phase": phase, "maps": maps, "region": w.region, "endless": w.endless, "mastery": w.mastery, "character": w.character,
 		"night": w.night, "score": w.score, "seed": w.seed_value, "place": recs.place, "won_run": w.won,
 		"award": store.last_award.duplicate(), "shards": store.shards, "chests": store.last_chests.size(),
 		"taken": taken.duplicate(), "new_gear": new_gear.duplicate(), "next": next,

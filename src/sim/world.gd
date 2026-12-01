@@ -6,8 +6,9 @@
 ## region's last night kept, its bosses dead). Reaching dawn starts the next night. R restarts from an ending; while
 ## picking, "reroll" draws the offer again (Config.BUILD.rerolls a run, and the camp's reroll more).
 ##
-## A run is endless (region "": the game with its night-goal win) or a journey through one of Config.REGIONS (no
-## win at goal: a region ends at its own clear). It starts from the camp's levels it is given (meta: Config.CAMP id
+## A run is endless (the game with its night-goal win: region "", the classic one, or a region's own endless,
+## Config.REGION_ENDLESS: its nights in order and on past its table, never cleared) or a journey through one of
+## Config.REGIONS (no win at goal: a region ends at its own clear). It starts from the camp's levels it is given (meta: Config.CAMP id
 ## -> level, and a character's own items under its id; {} for none), and a journey at a mastery level
 ## (Config.MASTERY, 0 for none; endless never has one). All are inputs like the seed: the same seed, keeper, region,
 ## meta and mastery give the same run. With no region and no meta, nothing here differs from the game without them.
@@ -48,9 +49,10 @@ const ENDINGS := ["out", "dead", "clear"] # the phases that end a run
 
 var seed_value: int
 var character := "knight" # who keeps the torch this run (Config.CHARACTERS); choose() changes it
-var region := "" # the journey's region (Config.REGIONS), "" for endless
+var region := "" # the run's region (Config.REGIONS), "" for the classic endless
+var endless := false # an endless run: region "" always, and a region's own endless (Config.REGION_ENDLESS)
 var meta := {} # the camp's levels this run starts with (Config.CAMP id -> level; a character's own under its id)
-var R := {} # the region's row, {} for endless
+var R := {} # the region's row, {} for the classic endless
 var mastery := 0 # the journey's mastery level (Config.MASTERY), 0 for none and always 0 endless
 var stats: Dictionary # Config.PLAYER with the character's stats over it: the player's numbers
 var rng
@@ -103,6 +105,7 @@ var map_size: Vector2 = Config.VIEW # the whole map in pixels: the camera never 
 var layout := "" # the region's layout this run (Config.TERRAIN's layouts), "" for endless
 var grove = null # where most of the wood falls (a Rect2: the forest's edge, a river's or a ridge's near side), null without
 var climb := {} # the heart's castle road (src/sim/climb.gd): its outposts and the way between them; {} elsewhere
+var throne := false # the heart's endless: every night in the throne room (the one-screen field, src/sim/terrain.gd)
 var travel := false # walking the road up to the next outpost at dawn (src/sim/climb.gd): no clock, no burning, few foes
 var _near: Array = [] # walls_near(), and what it was worked out for
 var _near_arena := Rect2()
@@ -131,26 +134,28 @@ var _light := 0.0 # light_radius() at _light_fuel
 var _light_fuel := NAN
 
 
-func _init(seed_value_: int = 1, character_: String = "knight", region_: String = "", meta_: Dictionary = {}, mastery_: int = 0) -> void:
+func _init(seed_value_: int = 1, character_: String = "knight", region_: String = "", meta_: Dictionary = {}, mastery_: int = 0, endless_ := false) -> void:
 	seed_value = seed_value_
 	character = character_
-	_run_inputs(region_, meta_, mastery_)
+	_run_inputs(region_, meta_, mastery_, endless_)
 	reset()
 
 
-func _run_inputs(region_: String, meta_: Dictionary, mastery_: int) -> void:
+func _run_inputs(region_: String, meta_: Dictionary, mastery_: int, endless_: bool) -> void:
 	region = region_
 	R = Config.REGIONS.get(region, {})
+	endless = endless_ or R.is_empty()
 	meta = meta_.duplicate(true)
-	if R.is_empty(): # gear is worn on journeys only (src/sim/gear.gd): endless stays the game it always was
+	if endless: # gear is worn on journeys only (src/sim/gear.gd): endless stays the game it always was
 		meta.erase("gear")
-	mastery = clampi(mastery_, 0, Config.MASTERY.most) if not R.is_empty() else 0
+	mastery = clampi(mastery_, 0, Config.MASTERY.most) if not endless else 0
 
 
-## Start a new run of another region ("" for endless) from other camp levels and mastery: the same seed and keeper.
-## Only before the run's first step, or from an ending (the journey's map, src/journey.gd, picks where it goes).
-func set_run(region_: String, meta_: Dictionary, mastery_: int = 0) -> void:
-	_run_inputs(region_, meta_, mastery_)
+## Start a new run of another region ("" for the classic endless; endless_ for that region's endless) from other camp
+## levels and mastery: the same seed and keeper. Only before the run's first step, or from an ending (the journey's
+## map, src/journey.gd, picks where it goes).
+func set_run(region_: String, meta_: Dictionary, mastery_: int = 0, endless_ := false) -> void:
+	_run_inputs(region_, meta_, mastery_, endless_)
 	reset()
 
 
@@ -881,13 +886,20 @@ func _end_or_offer() -> void:
 		phase = "dead"
 	elif travel: # no clock on the road: the night begins at the next outpost
 		Climb.walk(self)
+	elif finale_won and endless: # a region's endless: the lord fell, the torch is back and dawn comes at once
+		finale_won = false
+		_dawn()
 	elif finale_won:
 		_clear()
 	elif fuel <= 0.0 and not dark: # in the finale's dark the torch is gone: only the keeper's fall ends the night
 		phase = "out"
-	elif time >= N.length and last_night():
-		if not dawn_waits():
+	elif time >= N.length and (last_night() or Realm.finale_night(self)):
+		if dawn_waits():
+			pass
+		elif last_night():
 			_clear()
+		else:
+			_dawn()
 	elif time >= N.length:
 		_dawn()
 	elif picks_done < N.picks_at.size() and time >= N.length * N.picks_at[picks_done]:
@@ -911,18 +923,29 @@ func _second_wind() -> void:
 ## The night whose end the run is played for: endless's goal (the win), or a journey's last night (its clear). What
 ## the HUD counts toward (Painter.goal_pips, Ui.dusk_words).
 func goal_night() -> int:
-	return goal if R.is_empty() else R.nights
+	return goal if endless else R.nights
 
 
 ## Whether this is the journey's last night (never, endless).
 func last_night() -> bool:
-	return not R.is_empty() and night >= R.nights
+	return not endless and night >= R.nights
 
 
-## On the journey's last night, past its end: whether dawn waits because a boss of the night is still to come or
-## still standing. The night goes on (at its end's pace) until the last one falls.
+## Which of the region's nights tonight is, from 1: tonight's, but on a region's endless past its last night the
+## nights come round again (its boss calendar, Config.REGION_ENDLESS): the forest's 8th is its 3rd.
+func region_night() -> int:
+	return ((night - 1) % R.nights) + 1 if endless and not R.is_empty() else night
+
+
+## How many times a region's endless has come round past its last night: 0 on its first nights, and always 0 else.
+func round_of() -> int:
+	return (night - 1) / R.nights if endless and not R.is_empty() else 0
+
+
+## On the journey's last night (or the lord's, on the heart's endless), past its end: whether dawn waits because a boss
+## of the night is still to come or still standing. The night goes on (at its end's pace) until the last one falls.
 func dawn_waits() -> bool:
-	return last_night() and (not bosses_due.is_empty() or enemies.any(func(e): return e.T.get("boss", false) and not e.dead and not e.decoy))
+	return (last_night() or Realm.finale_night(self)) and (not bosses_due.is_empty() or enemies.any(func(e): return e.T.get("boss", false) and not e.dead and not e.decoy))
 
 
 ## The journey is over: its last night kept, every boss of it dead. Dawn's score, and the run ends there.
@@ -956,7 +979,7 @@ func shards() -> Dictionary:
 func _dawn() -> void:
 	score += Config.SCORE.dawn
 	events.append({ "kind": "dawn", "night": night })
-	if night == goal and not won and R.is_empty(): # a journey has no night-goal win: it ends at its own clear
+	if night == goal and not won and endless: # a journey has no night-goal win: it ends at its own clear
 		won = true
 		events.append({ "kind": "won", "night": night })
 	for e in enemies + born:
@@ -1613,10 +1636,10 @@ func surges_coming() -> Array:
 	return surges_due.filter(func(s): return s.from != null)
 
 
-## Whether bosses come tonight.
+## Whether bosses come tonight (a region's on its nights, and on its endless on those nights coming round again).
 func _boss_night() -> bool:
 	if not R.is_empty():
-		return R.bosses.has(night)
+		return R.bosses.has(region_night())
 	return night % Config.BOSS.every == 0
 
 
@@ -1627,9 +1650,9 @@ func boss_kinds() -> Array:
 	if not _boss_night():
 		return []
 	if not R.is_empty(): # a region's: its own kinds, or the run's boss order at its turn (turn)
-		var B: Dictionary = R.bosses[night]
+		var B: Dictionary = R.bosses[region_night()]
 		var order: Array = boss_order if not boss_order.is_empty() else Config.BOSS.kinds # drawn at its first boss night's dusk
-		return B.kinds if B.has("kinds") else [order[B.turn % order.size()]]
+		return B.kinds if B.has("kinds") else [order[(B.turn + round_of() * R.bosses.size()) % order.size()]] # on round after round
 	var count := 0
 	for r in Config.BOSS.counts:
 		if night >= r.from:
@@ -1645,7 +1668,7 @@ func _plan_bosses() -> Array:
 	var out := []
 	var kinds := boss_kinds()
 	for i in kinds.size():
-		var at: float = R.bosses[night].get("at", Config.BOSS.at) if not R.is_empty() else Config.BOSS.at # a region may bring its boss sooner
+		var at: float = R.bosses[region_night()].get("at", Config.BOSS.at) if not R.is_empty() else Config.BOSS.at # a region may bring its boss sooner
 		out.append({ "kind": kinds[i], "at": N.length * at + Config.BOSS.apart * i, "from": null })
 	return out
 
@@ -1656,10 +1679,14 @@ func bosses_coming() -> Array:
 
 
 ## What a boss of kind's hp and summons are multiplied by tonight (Config.BOSS.strength): gentle on the first boss
-## night (by its kind's opens as well), stronger on each one after it, up to most.
+## night (by its kind's opens as well), stronger on each one after it, up to most. A region's: the strength its night
+## names, more at a mastery level, and on its endless more each time its nights come round (Config.REGION_ENDLESS).
 func boss_strength(kind: String) -> float:
 	if not R.is_empty():
-		return (R.bosses[night].strength if R.bosses.has(night) else 1.0) * (1.0 + Config.MASTERY.boss_strength * mastery)
+		var E: Dictionary = Config.REGION_ENDLESS
+		var on: float = minf(E.boss_most, 1.0 + E.boss_grow * round_of())
+		var n := region_night()
+		return (R.bosses[n].strength if R.bosses.has(n) else 1.0) * (1.0 + Config.MASTERY.boss_strength * mastery) * on
 	var S: Dictionary = Config.BOSS.strength
 	var before: int = night / Config.BOSS.every - 1
 	return minf(S.most, S.first + S.grow * before) * (S.opens[kind] if before == 0 else 1.0)
@@ -1681,15 +1708,23 @@ func _boss(kind: String, at: Vector2):
 	return boss
 
 
-## This night's row of Config.NIGHTS; nights past the table use its last row.
+## This night's row of the run's table (night_table); nights past it use its last row, but a finale region's endless
+## (the heart's) only on the lord's nights: its other nights past the table use the row before it.
 func _night_row() -> Dictionary:
-	var table: Array = R.get("nights_table", Config.NIGHTS)
+	var table := night_table()
+	if night > table.size() and R.get("finale", false) and not Realm.finale_night(self):
+		return table[table.size() - 2]
 	return table[mini(night, table.size()) - 1]
 
 
-## How many nights past the end of Config.NIGHTS this one is.
+## The nights' rows this run goes through: the region's own (nights_table), or Config.NIGHTS.
+func night_table() -> Array:
+	return R.get("nights_table", Config.NIGHTS)
+
+
+## How many nights past the end of the table this one is (night_table: Config.NIGHTS for the classic endless).
 func _nights_past() -> int:
-	return maxi(0, night - Config.NIGHTS.size())
+	return maxi(0, night - night_table().size())
 
 
 ## Fuel the torch uses per second tonight, before upgrades.

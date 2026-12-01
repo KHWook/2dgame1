@@ -266,9 +266,10 @@ static func dash_ended(w, p) -> void:
 
 ## The chests a journey run ended with, one offer each: [{ items (GEAR_CHESTS.size ids), clear (the clear's offer),
 ## first (its first chest is the region's guaranteed item) }]. One for each boss killed (most GEAR_CHESTS.most), the
-## last the clear's when cleared; none for an endless run. first_clear: the region was not cleared before this run.
+## last the clear's when cleared; none for an endless run (a region's too). first_clear: the region was not cleared
+## before this run.
 static func chests(w, first_clear: bool) -> Array:
-	if w.region == "":
+	if w.endless:
 		return []
 	var count: int = mini(w.bosses_killed, Config.GEAR_CHESTS.most)
 	var cleared: bool = w.phase == "clear"

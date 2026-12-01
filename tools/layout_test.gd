@@ -110,38 +110,56 @@ static func _button(name: String, at: Vector2) -> Rect2:
 	return Rect2(at - size / 2.0, size)
 
 
-## The map's info panel for every place, open or locked, at every mastery state: its lines left of the mastery
-## buttons and the go button, and the panel big enough for them.
+## The map's info panel for every place, open or locked, at every mastery state, its endless open or not: its lines
+## left of the mastery buttons, the go button and the endless button (and the endless button's line above it), the
+## panel big enough for them, the endless button's words in it and its line within its width.
 static func _map(ui, w) -> Array:
 	var out := []
 	ui.mapping = true
 	var ids: Array = Journey.ids()
 	for id in ids:
-		for locked in [false, true]:
-			for most in [0, 1, Config.MASTERY.most]:
-				var closed := { id: true } if locked else {}
-				var chosen := {}
-				var mosts := {}
-				for r in Config.REGIONS:
-					chosen[r] = most
-					mosts[r] = most
-				ui.journey.show(id, closed, chosen, mosts)
-				ui.frame(w, 0.1)
-				_settle(ui.map_info)
-				var what := "map %s%s, mastery %d" % [id, " locked" if locked else "", most]
-				var need: Vector2 = ui.map_info.get_combined_minimum_size()
-				if need.x > Ui.MAP_INFO.size.x or need.y > Ui.MAP_INFO.size.y:
-					out.append("%s: the info panel needs %s of %s" % [what, need, Ui.MAP_INFO.size])
-				var buttons := [["go", Journey.GO]]
-				if ui.map_less.visible:
-					buttons += [["less", Journey.LESS], ["more", Journey.MORE], ["mastery", text_rect(ui.map_mastery)]]
-				for l in [ui.map_info_name, ui.map_info_facts, ui.map_info_text, ui.map_info_best, ui.map_info_note]:
-					if l.text == "":
-						continue
-					var r := text_rect(l)
-					for b in buttons:
-						if r.intersects(b[1].grow(2.0)):
-							out.append("%s: the line \"%s\" runs under the %s button" % [what, l.text.replace("\n", " "), b[0]])
+		for case in 12: # locked or not, three mastery states, the endless open or not
+			var locked: bool = case >= 6
+			var most: int = [0, 1, Config.MASTERY.most][(case / 2) % 3]
+			var forever: bool = case % 2 == 1
+			var closed := { id: true } if locked else {}
+			var chosen := {}
+			var mosts := {}
+			for r in Config.REGIONS:
+				chosen[r] = most
+				mosts[r] = most
+			ui.journey.show(id, closed, chosen, mosts, { id: true } if forever else {})
+			ui.journey.quiet = 0.0 # listening: a faint button is faint for what it is, not for the wait
+			ui.frame(w, 0.1)
+			_settle(ui.map_info)
+			var what := "map %s%s, mastery %d%s" % [id, " locked" if locked else "", most, ", endless open" if forever else ""]
+			var region: bool = Config.REGIONS.has(id)
+			if ui.map_endless.visible != region or ui.map_endless_note.visible != region:
+				out.append("%s: the endless button shows on the camp, or not on a region" % what)
+			if region:
+				var need_e: Vector2 = ui.map_endless.get_combined_minimum_size()
+				if need_e.x > Journey.ENDLESS_GO.size.x or need_e.y > Journey.ENDLESS_GO.size.y:
+					out.append("%s: the endless button needs %s of %s" % [what, need_e, Journey.ENDLESS_GO.size])
+				var note_w: float = text_rect(ui.map_endless_note).size.x
+				if note_w > Journey.ENDLESS_GO.size.x or (not forever and ui.map_endless_note.text != Ui.MAP_ENDLESS_SHUT):
+					out.append("%s: the endless button's line is wider than it (%s), or a locked one does not say why: \"%s\"" % [what, note_w, ui.map_endless_note.text])
+				if is_equal_approx(ui.map_endless.modulate.a, 1.0) != forever:
+					out.append("%s: the endless button is faint when open, or not faint when locked" % what)
+			var need: Vector2 = ui.map_info.get_combined_minimum_size()
+			if need.x > Ui.MAP_INFO.size.x or need.y > Ui.MAP_INFO.size.y:
+				out.append("%s: the info panel needs %s of %s" % [what, need, Ui.MAP_INFO.size])
+			var buttons := [["go", Journey.GO]]
+			if region:
+				buttons += [["endless", Journey.ENDLESS_GO], ["endless line", text_rect(ui.map_endless_note) if ui.map_endless_note.text != "" else Rect2()]]
+			if ui.map_less.visible:
+				buttons += [["less", Journey.LESS], ["more", Journey.MORE], ["mastery", text_rect(ui.map_mastery)]]
+			for l in [ui.map_info_name, ui.map_info_facts, ui.map_info_text, ui.map_info_best, ui.map_info_note]:
+				if l.text == "":
+					continue
+				var r := text_rect(l)
+				for b in buttons:
+					if r.intersects(b[1].grow(2.0)):
+						out.append("%s: the line \"%s\" runs under the %s button" % [what, l.text.replace("\n", " "), b[0]])
 	ui.mapping = false
 	return out
 

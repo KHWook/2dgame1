@@ -159,7 +159,11 @@ static func _runs() -> Array:
 	var w = _ended(900, 4)
 	o.step(w, 123)
 	o.step(w, 123)
-	_expect(out, "a run that ended is queued once, as the runs table takes it", o.queue, [{ "mode": "endless", "region": "", "hero": "mage", "nights": 3, "score": 900, "cleared": false, "seed": 123, "game_version": Online.version() }])
+	_expect(out, "a run that ended is queued once, as the runs table takes it (the classic endless as the forest's)", o.queue, [{ "mode": "endless", "region": "forest", "hero": "mage", "nights": 3, "score": 900, "cleared": false, "seed": 123, "game_version": Online.version() }])
+	var e = World.new(3, "knight", "ruins", {}, 0, true)
+	_expect(out, "a region's endless goes up as endless with its region", [Online.run_row(e, 3, "v").mode, Online.run_row(e, 3, "v").region, Online.run_row(e, 3, "v").cleared], ["endless", "ruins", false])
+	var old := { "mode": "endless", "region": "", "hero": "knight", "nights": 7, "score": 3000, "cleared": false, "seed": 5, "game_version": "2026.11.30" }
+	_expect(out, "an endless run queued by an older version goes up as the forest's", [Online.queued(old).region, Online.queued(old).mode, Online.queued(old.merged({ "mode": "journey", "region": "swamp" }, true)).region], ["forest", "endless", "swamp"])
 	_expect(out, "the queue is on disk", _disk("queue").size(), 1)
 	var j = _ended(2000, 5, "forest")
 	j.phase = "clear"
@@ -321,19 +325,33 @@ static func _board_and_link() -> Array:
 		{ "user_id": "x", "name": "가", "hero": "knight", "nights": 5, "score": 700, "cleared": true },
 		{ "user_id": "y", "name": "", "hero": "knight", "nights": 2, "score": 100, "cleared": false }] })
 	o.user_id = "me"
-	o.board("endless", "", func(r): got.append(r))
+	o.board("endless", "swamp", func(r): got.append(r))
+	_expect(out, "a region's endless board asks for that mode and region alone", [fake.path().begins_with("/rest/v1/leaderboard?mode=eq.endless&region=eq.swamp&"), fake.path().contains("limit=20")], [true, true])
 	fake.answer(200, JSON.stringify([{ "user_id": "x", "name": "가", "hero": "mage", "nights": 9, "score": 7000, "cleared": false }]))
 	_expect(out, "not in the top: my best is read", fake.path().contains("user_id=eq.me"), true)
 	fake.answer(200, JSON.stringify([{ "user_id": "me", "name": "나", "hero": "woodcutter", "nights": 3, "score": 50, "cleared": false }]))
 	_expect(out, "and the rows above it counted", [fake.path().contains("score=gt.50"), Array(fake.calls[0].headers).has("Prefer: count=exact")], [true, true])
 	fake.answer(206, "[]", PackedStringArray(["Content-Range: 0-0/36"]))
 	_expect(out, "my rank", [got[1].rank, got[1].mine.score], [37, 50])
-	o.board("endless", "", func(r): got.append(r))
+	o.board("endless", "swamp", func(r): got.append(r))
 	fake.answer(200, JSON.stringify([{ "user_id": "me", "name": "나", "hero": "mage", "nights": 9, "score": 7000, "cleared": false }]))
 	_expect(out, "in the top: my rank is my row's", [got[2].rank, got[2].mine], [1, {}])
-	o.board("endless", "", func(r): got.append(r))
+	o.board("endless", "swamp", func(r): got.append(r))
 	fake.answer(0)
 	_expect(out, "no answer: the board is offline", got[3], { "ok": false })
+	# the forest's endless also reads the endless runs sent before every region had its own (region ""), each player once
+	o.board("endless", "forest", func(r): got.append(r))
+	_expect(out, "the forest's endless board reads its region and the old endless's", [fake.path().begins_with("/rest/v1/leaderboard?mode=eq.endless&region=in.(forest,%22%22)&"), fake.path().contains("limit=40")], [true, true])
+	fake.answer(200, JSON.stringify([
+		{ "user_id": "x", "name": "가", "hero": "mage", "nights": 14, "score": 9000, "cleared": false },
+		{ "user_id": "y", "name": "나", "hero": "knight", "nights": 12, "score": 8000, "cleared": false },
+		{ "user_id": "x", "name": "가", "hero": "knight", "nights": 9, "score": 6000, "cleared": false }]))
+	_expect(out, "my best is read under both", fake.path().contains("region=in.(forest,%22%22)") and fake.path().contains("user_id=eq.me") and fake.path().contains("order=score.desc"), true)
+	fake.answer(200, JSON.stringify([{ "user_id": "me", "name": "나", "hero": "mage", "nights": 4, "score": 500, "cleared": false }]))
+	_expect(out, "and the players above it read, not counted", [fake.path().contains("score=gt.500"), fake.path().contains("select=user_id&"), Array(fake.calls[0].headers).has("Prefer: count=exact")], [true, true, false])
+	fake.answer(200, JSON.stringify([{ "user_id": "x" }, { "user_id": "y" }, { "user_id": "x" }, { "user_id": "z" }]))
+	_expect(out, "a player with rows under both regions is one row and counts once", [got[4].rows.map(func(r): return r.user_id), got[4].rows[0].score, got[4].rank, got[4].mine.score], [["x", "y"], 9000, 4, 500])
+	_expect(out, "only the forest's endless reads the old rows", [Online.region_filter("endless", "forest"), Online.region_filter("journey", "forest"), Online.region_filter("endless", "heart")], ["in.(forest,%22%22)", "eq.forest", "eq.heart"])
 	_expect(out, "Content-Range", [Online.counted(PackedStringArray(["content-range: */0"])), Online.counted(PackedStringArray()), Online.counted(PackedStringArray(["Content-Range: 0-19/120"]))], [0, -1, 120])
 	o.user_id = ""
 	o.set_name_online("횃불지기", func(ok): got.append(ok))
@@ -375,17 +393,28 @@ static func _tap(s, at: Vector2) -> String:
 static func _screen() -> Array:
 	var out := []
 	var s = BoardScreen.new()
-	_expect(out, "it opens asking for its board", s.show("forest"), BoardScreen.LOAD)
-	_expect(out, "on the tab asked for", s.tab_id(), "forest")
+	_expect(out, "it opens asking for its board", s.show("journey:forest"), BoardScreen.LOAD)
+	_expect(out, "on the board asked for", s.tab_id(), "journey:forest")
 	_expect(out, "deaf for its wait", [_tap(s, BoardScreen.BACK.get_center()), s.key(KEY_ESCAPE), s.open], ["", "", true])
 	s.frame(BoardScreen.WAIT)
-	_expect(out, "→ brings the next tab and asks for its board", [s.key(KEY_RIGHT), s.tab_id()], [BoardScreen.LOAD, "swamp"])
-	s.loading("swamp")
+	_expect(out, "no endless tab among the regions' (the endless night is a mode)", BoardScreen.tabs(), Config.REGIONS.keys())
+	_expect(out, "↑ from the tabs goes to the modes", [s.key(KEY_UP), s.zone], ["", "modes"])
+	_expect(out, "→ on the modes brings the endless night's board of the same region", [s.key(KEY_RIGHT), s.tab_id(), s.mode_of(s.tab_id()), s.region_of(s.tab_id())], [BoardScreen.LOAD, "endless:forest", "endless", "forest"])
+	_expect(out, "← brings the journey's back", [s.key(KEY_LEFT), s.tab_id()], [BoardScreen.LOAD, "journey:forest"])
+	_expect(out, "a tap on a mode", [_tap(s, BoardScreen.mode_rect(1).get_center()), s.tab_id(), s.zone], [BoardScreen.LOAD, "endless:forest", "modes"])
+	_expect(out, "a tab keeps the mode in front", [_tap(s, BoardScreen.tab_rect(3).get_center()), s.tab_id()], [BoardScreen.LOAD, "endless:heart"])
+	_expect(out, "it opens on a region's endless", [s.show("endless:ruins"), s.tab_id(), s.zone], [BoardScreen.LOAD, "endless:ruins", "tabs"])
+	s.show("journey:forest")
+	s.frame(BoardScreen.WAIT)
+	s.key(KEY_UP)
+	_expect(out, "↓ from the modes comes back to the tabs", [s.key(KEY_DOWN), s.zone], ["", "tabs"])
+	_expect(out, "→ brings the next tab and asks for its board", [s.key(KEY_RIGHT), s.tab_id()], [BoardScreen.LOAD, "journey:swamp"])
+	s.loading("journey:swamp")
 	_expect(out, "a tab already loading is not asked again", [s.key(KEY_LEFT), s.key(KEY_RIGHT)], [BoardScreen.LOAD, ""])
 	var rows := []
 	for i in Online.TOP:
 		rows.append({ "user_id": str(i), "name": "n", "hero": "knight", "nights": 1, "score": 100 - i, "cleared": false })
-	s.loaded("swamp", { "ok": true, "rows": rows, "rank": 0, "mine": {} })
+	s.loaded("journey:swamp", { "ok": true, "rows": rows, "rank": 0, "mine": {} })
 	_expect(out, "20 rows are two pages", s.pages(), 2)
 	s.key(KEY_DOWN)
 	s.key(KEY_DOWN)
@@ -405,7 +434,7 @@ static func _screen() -> Array:
 	_expect(out, "Page Down turns the page", s.page, 1)
 	_tap(s, BoardScreen.PAGE_UP.get_center())
 	_expect(out, "the page-up button", s.page, 0)
-	_expect(out, "a tap on a tab", [_tap(s, BoardScreen.tab_rect(0).get_center()), s.tab_id()], [BoardScreen.LOAD, BoardScreen.ENDLESS])
+	_expect(out, "a tap on a tab", [_tap(s, BoardScreen.tab_rect(0).get_center()), s.tab_id()], [BoardScreen.LOAD, "journey:forest"])
 	_expect(out, "the setting toggles at one tap", _tap(s, BoardScreen.UPLOAD.get_center()), BoardScreen.TOGGLE)
 	s.my_name = "불씨"
 	_expect(out, "the name button opens its box and asks for the keyboard", [_tap(s, BoardScreen.NAME.get_center()), s.panel, s.text], [BoardScreen.FIELD_ACT, "name", "불씨"])
@@ -451,6 +480,8 @@ static func _screen() -> Array:
 	var spots := { "up": BoardScreen.PAGE_UP, "down": BoardScreen.PAGE_DOWN }
 	for i in BoardScreen.tabs().size():
 		spots["tab %d" % i] = BoardScreen.tab_rect(i)
+	for i in BoardScreen.MODES.size():
+		spots["mode %d" % i] = BoardScreen.mode_rect(i)
 	for id in BoardScreen.BUTTONS:
 		spots[id] = BoardScreen.button_rect(id)
 	out.append_array(_spots("the board", spots, BoardScreen.PAD, view))
@@ -479,15 +510,15 @@ static func _ways_in() -> Array:
 	j.frame(Journey.WAIT)
 	for i in Journey.ids().size():
 		j.key(KEY_RIGHT)
-	_expect(out, "→ past the endless night, then Enter", [j.on_board, j.key(KEY_ENTER)], [true, Journey.TO_BOARD])
-	j.show("endless", {})
+	_expect(out, "→ past the last region, then Enter", [j.on_board, j.key(KEY_ENTER)], [true, Journey.TO_BOARD])
+	j.show(Journey.ids()[-1], {})
 	j.frame(Journey.WAIT)
 	j.key(KEY_RIGHT)
 	j.key(KEY_LEFT)
 	_expect(out, "← comes off it", [j.on_board, j.focus], [false, Journey.ids().size() - 1])
 	_expect(out, "the leaderboard's button is in the same place on the map and in the camp, the last of the line of buttons", [Journey.BOARD, Camp.BOARD], [Frame.right_button(0), Frame.right_button(0)])
 	var view := Rect2(Vector2.ZERO, Touch.VIEW)
-	var spots := { "board": Journey.BOARD, "go": Journey.GO, "less": Journey.LESS, "more": Journey.MORE }
+	var spots := { "board": Journey.BOARD, "go": Journey.GO, "endless": Journey.ENDLESS_GO, "less": Journey.LESS, "more": Journey.MORE }
 	for i in Journey.ids().size():
 		spots["node %d" % i] = Journey.node_rect(i)
 	out.append_array(_spots("the map", spots, Journey.PAD, view))
@@ -553,7 +584,8 @@ static func _words() -> Array:
 	for i in Online.TOP:
 		rows.append({ "user_id": "u%d" % i, "name": wide if i % 2 == 0 else "WWWWWWWWWWWW", "hero": Config.CHARACTERS.keys()[i % 3], "nights": 200, "score": 10000000, "cleared": i % 3 == 0 })
 	s.me = "u0"
-	s.loaded(BoardScreen.ENDLESS, { "ok": true, "rows": rows, "rank": 120, "mine": rows[1] })
+	var shown_id: String = s.tab_id()
+	s.loaded(shown_id, { "ok": true, "rows": rows, "rank": 120, "mine": rows[1] })
 	for touching in [false, true]:
 		ui.touch = touching
 		for p in 2:
@@ -574,6 +606,17 @@ static func _words() -> Array:
 	for i in v.tabs.size():
 		if v.tabs[i].get_combined_minimum_size().x > BoardScreen.TAB.x:
 			out.append("online: tab %d's word does not fit" % i)
+	for i in v.modes.size():
+		var need: Vector2 = v.modes[i].get_combined_minimum_size()
+		if need.x > BoardScreen.MODE.x or need.y > BoardScreen.MODE.y or not v.modes[i].visible:
+			out.append("online: mode %d's word does not fit, or it does not show: %s" % [i, need])
+	if v.title.position.x + v.title.get_combined_minimum_size().x > BoardScreen.mode_rect(0).position.x:
+		out.append("online: the title runs into the modes")
+	s.mode = 1
+	ui.frame(w, 0.1)
+	if not v.modes[1].get_theme_stylebox("panel").bg_color.is_equal_approx(Ui.TAB_ON) or v.modes[0].get_theme_stylebox("panel").bg_color.is_equal_approx(Ui.TAB_ON):
+		out.append("online: the mode in front is not the filled one")
+	s.mode = 0
 	for on in [true, false]:
 		s.upload = on
 		ui.frame(w, 0.1)
@@ -583,8 +626,8 @@ static func _words() -> Array:
 				out.append("online: the %s button needs %s" % [id, need])
 	s.status = Online.SWITCHED_OFF
 	ui.frame(w, 0.1)
-	if v.title.position.x + v.title.get_combined_minimum_size().x > v.status.position.x + v.status.size.x - v.status.get_combined_minimum_size().x:
-		out.append("online: the title and the status overlap on the top line")
+	if BoardScreen.mode_rect(BoardScreen.MODES.size() - 1).end.x > v.status.position.x + v.status.size.x - v.status.get_combined_minimum_size().x:
+		out.append("online: the modes and the status overlap on the top line")
 	for touching in [false, true]:
 		ui.touch = touching
 		ui.frame(w, 0.1)
@@ -592,11 +635,11 @@ static func _words() -> Array:
 			out.append("online: the line of keys is not on the frame's last line, or is wider than it: %s" % v.hint.text)
 	ui.touch = false
 	for state in ["loading", "offline"]:
-		s.boards[BoardScreen.ENDLESS].state = state
+		s.boards[shown_id].state = state
 		ui.frame(w, 0.1)
 		if not v.message.visible or v.rows[0].frame.visible or v.message.get_combined_minimum_size().x > BoardScreen.ROW.x:
 			out.append("online: the %s board does not say so in place of its rows" % state)
-	s.boards[BoardScreen.ENDLESS] = { "state": "ok", "rows": [], "rank": 0, "mine": {} }
+	s.boards[shown_id] = { "state": "ok", "rows": [], "rank": 0, "mine": {} }
 	ui.frame(w, 0.1)
 	if not v.message.visible or v.message.text != BoardView.EMPTY:
 		out.append("online: an empty board does not say so")
