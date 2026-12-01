@@ -20,6 +20,7 @@ const Guide := preload("res://src/guide.gd")
 const Looks := preload("res://src/art/looks.gd")
 const Picker := preload("res://src/picker.gd")
 const GroundShader := preload("res://src/art/ground.gdshader")
+const Night := preload("res://src/art/night.gd")
 const Meta := preload("res://src/meta.gd")
 const Journey := preload("res://src/journey.gd")
 const Camp := preload("res://src/camp.gd")
@@ -67,14 +68,13 @@ var bot = null # set by the --bot user arg: the bot plays instead of the keyboar
 var bot_looked := 0 # steps the demo bot has spent on the offer in front of it
 var held := {}
 var pending := {} # presses since the last step; each counts for exactly one step (D6)
-var sky: CanvasModulate
+var night: Night # the dark over the field, its lights and the long shadows (src/art/night.gd)
 var ground: ShaderMaterial = null
 var overlay: Node2D # above the night and the lights: what glows by itself, and the HUD pictures
 var ui # src/ui.gd: every word on screen, and the offer cards
 var records # src/records.gd: everything kept between plays
 var seed_value := 1
 var seed_fixed := false
-var torch_lights: Array = [] # one PointLight2D per ring of tongues (Painter.LIGHT_RINGS), turning against each other
 var juice # src/art/juice.gd: hit-stop, shake, and which sounds the last step made
 var sfx := {} # sound name -> its AudioStreamPlayer (Sfx.SOUNDS and Sfx.LOOPS)
 var music = Music.new() # src/audio/music.gd: how much of each loop sounds now
@@ -103,9 +103,7 @@ var gear_flag := "" # --gear=id:level,...: every run wears that gear (journeys o
 var mastery_flag := -1 # --mastery=N: the journey is played at that mastery level (dev and bot runs); -1: the chosen one
 var start_night := 0 # --night=N: each run (whoever keeps the torch) starts at the dusk of night N
 var start_slot := 1
-var player_light: PointLight2D
 var paper_rect: ColorRect # the paper ground's rectangle: the whole map, under everything (_lay_paper)
-var ember_lights: Array = [] # Painter.MAX_LIGHTS PointLight2Ds the mage's embers and bursts light the dark with
 var touch # src/touch.gd: the stick and buttons on a phone
 ## Dev flags for looking at and measuring late nights; the replay and the balance tool never pass through here.
 ## --night=N starts at the dusk of night N (World.begin_at); --crowd=K keeps K enemies on the field and the keeper and
@@ -211,28 +209,10 @@ func _ready() -> void:
 			add_child(player)
 			music_players[name] = player
 			music_makers.append(Music.Maker.new(name))
-	sky = CanvasModulate.new()
-	add_child(sky)
 	if not OS.get_cmdline_user_args().has("--flat"):
 		_lay_paper()
-	for ring in Painter.LIGHT_RINGS:
-		var light := PointLight2D.new()
-		light.texture = ImageTexture.create_from_image(Painter.light_image(ring[0], Painter.LIGHT_LICK))
-		light.color = TORCH_LIGHT
-		light.position = world.torch
-		add_child(light)
-		torch_lights.append(light)
-	var glow := ImageTexture.create_from_image(Painter.light_image())
-	player_light = PointLight2D.new()
-	player_light.texture = glow
-	add_child(player_light)
-	for i in Painter.MAX_LIGHTS:
-		var light := PointLight2D.new()
-		light.texture = glow
-		light.color = TORCH_LIGHT
-		light.visible = false
-		add_child(light)
-		ember_lights.append(light)
+	night = Night.new(painter)
+	add_child(night)
 	overlay = Node2D.new()
 	overlay.draw.connect(func():
 		var t0 := Time.get_ticks_usec()
@@ -1019,29 +999,10 @@ func _process(delta: float) -> void:
 	painter.cam = Painter.camera(world)
 	position = juice.offset - painter.cam
 	var day: float = painter.daylight(world)
-	sky.color = painter.sky(world)
 	if ground != null:
 		ground.set_shader_parameter("day", day)
 	var energy: float = lerpf(TORCH_ENERGY, DAY_ENERGY, day) * (Painter.flicker(world) + FLARE_ENERGY * painter.flare()) if world.fuel > 0.0 else 0.0
-	for i in torch_lights.size(): # together as bright as one light; where only one ring's tongue reaches, half
-		torch_lights[i].position = world.torch # carried up the road on the heart's climb
-		torch_lights[i].texture_scale = world.light_radius() * 2.0 / Painter.LIGHT_SIZE
-		torch_lights[i].rotation = Painter.light_turn(world, i)
-		torch_lights[i].energy = energy / torch_lights.size()
-	# The keeper's ember (painter.gd) fades where the torch already lights them, so the two never add up to a white blot.
-	var from_torch: float = world.player.pos.distance_to(world.torch) / world.light_radius()
-	player_light.energy = painter.ember_glow(world) * (1.0 - day) * (clampf(from_torch, 0.0, 1.0) if world.fuel > 0.0 else 1.0)
-	player_light.texture_scale = painter.ember_reach() * 2.0 / Painter.LIGHT_SIZE
-	player_light.color = painter.ember_colour()
-	player_light.position = world.player.pos
-	var lit: Array = painter.ember_lights(world)
-	for i in ember_lights.size():
-		var light: PointLight2D = ember_lights[i]
-		light.visible = i < lit.size() and day < 1.0
-		if light.visible:
-			light.position = lit[i][0]
-			light.texture_scale = lit[i][1] * 2.0 / Painter.LIGHT_SIZE
-			light.energy = lit[i][2] * (1.0 - day)
+	perf_paint_us += night.frame(world, TORCH_LIGHT, energy) # the dark, the lights and the long shadows (src/art/night.gd)
 
 
 ## The music, every drawn frame: a few milliseconds of making its samples until all are made (each player gets its

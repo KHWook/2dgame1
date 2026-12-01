@@ -255,6 +255,14 @@ const LIGHT_SIZE := 128 # pixels across the light's picture
 const LIGHT_FALL := 2.0 # how late the light falls off toward its edge: 1 is a straight slope
 const LIGHT_RINGS := [[5, 0.45], [7, -0.3]] # [tongues round the edge, radians per second the ring turns]
 const LIGHT_LICK := 0.1 # how far in from the radius the edge dips between two tongues, as a share of it
+## The light is not a smooth falloff but four steps (src/art/night.gdshader). A light's share at a pixel is 1 at its
+## middle and 0 at its radius, falling as LIGHT_FALL says; LIGHT_STEPS_FROM is the share each step starts at and
+## LIGHT_STEPS how bright it is; where two steps meet, LIGHT_SEAM of share either side is checkered between them.
+## Below the first step there is no light at all: from 0.95 of the radius out, and everywhere past it, the night is
+## the sky's colour alone (NIGHT), so what the rules call dark looks dark.
+const LIGHT_STEPS_FROM := Vector4(0.10, 0.32, 0.58, 0.84)
+const LIGHT_STEPS := Vector4(0.14, 0.38, 0.68, 1.0)
+const LIGHT_SEAM := 0.035
 const LIGHT_FLICKER := [[0.37, 0.04], [0.83, 0.03]] # [radians per step, share of the brightness] added up
 ## A torch about to go out (fuel_low) gutters: in LOW_GUTTER[0] of every hundred spells of LOW_GUTTER[1] steps its
 ## light drops to LOW_GUTTER[2] of itself and the flame shrinks a size; between them it wavers LOW_WAVER more.
@@ -398,6 +406,8 @@ var _laid = null # the world whose ground the scenery and the ground map were la
 var _ground_for := "" # what _ground_tex was made for
 var _ground_tex: Texture2D = null # the ground map as a texture, for the flat ground (no paper)
 var terrain := TerrainPainter.new() # the regions' obstacles, borders, grove, road and stands (src/art/terrain_painter.gd)
+var cast_layer: Texture2D = null # set by src/art/night.gd: the long shadows' picture, a pixel a game pixel; null where nothing shows them
+var cast_from := Vector2.ZERO # set by src/art/night.gd: the world's point at that picture's top left
 var cam := Vector2.ZERO # set by main.gd: the world's point at the view's top-left (camera()); 0 on a one-screen map
 var _seed := 1
 var _bogs_for := "" # the bogs the textures below were made for
@@ -1033,38 +1043,58 @@ func _boss_bar(c: CanvasItem, w) -> void:
 		c.draw_rect(Rect2(bar.position, Vector2(ceilf(bar.size.x * float(b.hp) / b.full_hp), bar.size.y)), Sprites.PALETTE[BOSS_BAR_COLOUR])
 
 
+## The shadows on the ground: the small one under each thing, and over them the long ones the torch throws, which
+## are one picture (cast_layer, painted by paint_casts into src/art/night.gd's own pixels) laid down in the shadows'
+## one flat colour: where two long shadows cross they are one shade, not a darker patch.
 func _shadows(c: CanvasItem, w) -> void:
-	# Out past CAST_FADE's end of the light (where most of a crowd stands) no long shadow shows: skip the work.
+	for i in w.enemies.size():
+		c.draw_texture(_picture[i].shadow, (w.enemies[i].pos + _picture[i].look.shadow_at).round())
+	if _keeper_shows(w) and not w.player.dead:
+		c.draw_texture(Sprites.texture("shadow"), (w.player.pos + SHADOW).round())
+	if cast_layer != null and casting(w):
+		c.draw_texture(cast_layer, cast_from, Color(CAST, CAST.a * (1.0 - daylight(w))))
+
+
+## Whether the torch throws long shadows right now: while it burns, until the day is whole.
+func casting(w) -> bool:
+	return w.fuel > 0.0 and daylight(w) < 1.0
+
+
+## The long shadows, painted for src/art/night.gd into its picture (whose top left is the world's point cast_from):
+## one behind each thing that stands within CAST_FADE's end of the light. Out past it, where most of a crowd stands,
+## none shows, and none is worked out.
+func paint_casts(c: CanvasItem, w) -> void:
+	if not casting(w):
+		return
+	_crowd(w)
 	var light: float = w.light_radius()
-	var casts: bool = w.fuel > 0.0 and daylight(w) < 1.0
 	for i in w.enemies.size():
 		var e = w.enemies[i]
 		var k: Dictionary = _picture[i]
-		var look: Dictionary = k.look
-		c.draw_texture(k.shadow, (e.pos + look.shadow_at).round())
-		if casts and not look.flies and e.move != "air" and (e.pos - w.torch).length() / light < CAST_FADE[1]:
-			_cast(c, w, k.frames[_frame[i]][_mirror[i]], k.feet[_frame[i]], e.pos, look.anchor)
+		if not k.look.flies and e.move != "air" and (e.pos - w.torch).length() / light < CAST_FADE[1]:
+			_cast(c, w, k.frames[_frame[i]][_mirror[i]], k.feet[_frame[i]], e.pos, k.look.anchor)
 	if _keeper_shows(w) and not w.player.dead:
-		c.draw_texture(Sprites.texture("shadow"), (w.player.pos + SHADOW).round())
 		var keeper := _keeper(w)
 		_cast(c, w, Sprites.texture(keeper[0], keeper[1]), Sprites.foot(keeper[0]), w.player.pos, BODY)
+	c.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
-## The long shadow the torch throws behind one standing thing: its sprite, dark, turned to lie away from the torch
-## with its feet where they are drawn. anchor is the pixel of the sprite that sits on pos.
+## The long shadow the torch throws behind one standing thing: its sprite's shape turned to lie away from the torch
+## with its feet where they are drawn, longer the further from the torch it stands. anchor is the pixel of the
+## sprite that sits on pos. Its alpha is how much of it is left as it fades toward the edge of the light: the
+## picture's shader (cast.gdshader) thins it out by that on a checkered pattern.
 func _cast(c: CanvasItem, w, sprite: Texture2D, foot_row: int, pos: Vector2, anchor: Vector2) -> void:
 	var from: Vector2 = pos - w.torch
 	var share: float = from.length() / w.light_radius()
-	var alpha: float = CAST.a * (1.0 - daylight(w)) * (1.0 - smoothstep(CAST_FADE[0], CAST_FADE[1], share))
-	if w.fuel <= 0.0 or alpha <= 0.0 or from.length() < CAST_NEAR:
+	var left: float = 1.0 - smoothstep(CAST_FADE[0], CAST_FADE[1], share)
+	if left <= 0.0 or from.length() < CAST_NEAR:
 		return
 	var away := from.normalized()
 	var length: float = lerpf(CAST_LENGTH[0], CAST_LENGTH[1], clampf(share, 0.0, 1.0))
 	var foot := float(foot_row)
 	var feet := pos + Vector2(0.0, foot - 1.0 - anchor.y)
-	c.draw_set_transform_matrix(Transform2D(away.rotated(PI / 2.0), -away * length, feet.round()))
-	c.draw_texture(sprite, Vector2(-anchor.x, -foot), Color(CAST, alpha))
-	c.draw_set_transform_matrix(Transform2D.IDENTITY)
+	c.draw_set_transform_matrix(Transform2D(away.rotated(PI / 2.0), -away * length, feet.round() - cast_from))
+	c.draw_texture(sprite, Vector2(-anchor.x, -foot), Color(1.0, 1.0, 1.0, left))
 
 
 ## The ember ring upgrade: embers on the ground around the torch at the distance it burns, flaring each time it does.

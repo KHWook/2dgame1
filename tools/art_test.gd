@@ -10,6 +10,8 @@ const Pixels := preload("res://src/art/pixels.gd")
 const Painter := preload("res://src/art/painter.gd")
 const BossPainter := preload("res://src/art/boss_painter.gd")
 const Sprites := preload("res://src/art/sprites.gd")
+const World := preload("res://src/sim/world.gd")
+const Night := preload("res://src/art/night.gd")
 
 const SLACK := 2 # pixels of an area whose middle lies on the polygon's very line, which either side may claim
 
@@ -20,6 +22,7 @@ static func run() -> Array:
 	out.append_array(_rings())
 	out.append_array(_lord_band())
 	out.append_array(_tier_colours())
+	out.append_array(_night_lights())
 	return out
 
 
@@ -172,4 +175,40 @@ static func _tier_colours() -> Array:
 				white += 1 if Sprites.image("slime_a~2").get_pixel(x, y).is_equal_approx(Color.WHITE) else 0
 				yellow += 1 if Sprites.image("slime_a~3").get_pixel(x, y).is_equal_approx(Color(Sprites.TIER_RAMPS[1].glint)) else 0
 	_expect(out, "a slime's eyes glint white at tier 2 and yellow at tier 3", [white, yellow], [2, 2])
+	return out
+
+
+## The night's lights (src/art/night.gd): the light is four steps, each brighter than the one outside it, and the
+## first starts above nothing, so a pixel at a light's radius or past it gets none of it (what the rules call dark
+## looks dark). The keeper's ember is a light of its own that fades to nothing at the torch; the lights of embers in
+## flight come after it, never more than the shader takes, and the day puts them out.
+static func _night_lights() -> Array:
+	var out := []
+	var from: Vector4 = Painter.LIGHT_STEPS_FROM
+	var bright: Vector4 = Painter.LIGHT_STEPS
+	_expect(out, "the light's four steps start further in and are brighter, one after another, up to 1",
+		[from.x < from.y and from.y < from.z and from.z < from.w, bright.x < bright.y and bright.y < bright.z and bright.z < bright.w, bright.w], [true, true, 1.0])
+	_expect(out, "no step reaches a light's radius: the first starts above its seam, and the seams do not meet",
+		[from.x - Painter.LIGHT_SEAM > 0.0, from.y - from.x > 2.0 * Painter.LIGHT_SEAM], [true, true])
+	var w = World.new(1, "mage")
+	w.phase = "night"
+	w.time = Config.NIGHT.length * 0.5
+	var painter = Painter.new(1)
+	painter.set_look(w)
+	var night = Night.new(painter)
+	var torch_colour := Color(1.0, 0.8, 0.5)
+	w.player.pos = w.torch + Vector2(w.light_radius() * 0.5, 0.0)
+	var half: Array = night.lights(w, torch_colour, 0.0)
+	w.player.pos = w.torch
+	var at_torch: Array = night.lights(w, torch_colour, 0.0)
+	_expect(out, "the keeper's ember lights half way out and not at the torch itself", [half.size(), at_torch.size()], [1, 0])
+	w.player.pos = w.torch + Vector2(w.light_radius() * 0.5, 0.0)
+	for i in 20:
+		w.bolts.append({ "pos": w.torch + Vector2(10.0 * i, 30.0), "dir": Vector2.RIGHT, "radius": 3.0 })
+	var many: Array = night.lights(w, torch_colour, 0.0)
+	_expect(out, "with embers in flight: the keeper's first, then theirs, no more than the night takes", [many.size(), many[0][0]], [Night.LIGHTS, w.player.pos])
+	_expect(out, "by day only the keeper's ember is left, and it is out", night.lights(w, torch_colour, 1.0).size(), 0)
+	_expect(out, "the night's pictures are the view and a margin, a pixel a game pixel", [Vector2(night.lit.size), Vector2(night.casts.size)], [Painter.VIEW + Night.MARGIN * 2.0, Painter.VIEW + Night.MARGIN * 2.0])
+	_expect(out, "the painter lays the long shadows from the night's picture", painter.cast_layer != null, true)
+	night.free()
 	return out
