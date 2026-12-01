@@ -3742,7 +3742,7 @@ static func _own_rows() -> Array:
 			w = _night(Vector2(-50.0, 0.0) if lit else DARK, _times("piercing", n), "mage")
 			var line := []
 			for i in 4:
-				line.append(_still(_add(w, "slime", Vector2(20.0 + 25.0 * i, 0.0)))) # apart by more than a burst reaches
+				line.append(_still(_add(w, "slime", Vector2(12.0 + 24.0 * i, 0.0)))) # apart by more than a burst reaches
 			var told := _play(w, 60, "attack")
 			var through: int = B.pierce + (B.lit_pierce if lit else 0) + (World.upgrade("piercing", n).pierce_bonus if n > 0 else 0)
 			var want := []
@@ -5110,7 +5110,7 @@ static func _char_camp() -> Array:
 		var w = World.new(1, "mage", "", { "mage": { "big_splash": n, "far_ember": n } })
 		_expect(out, "big splash %d" % n, w.stats.bolt.splash, Config.CHARACTERS.mage.stats.bolt.splash + C.mage.big_splash.levels[n - 1].value)
 		_expect(out, "far ember %d" % n, w.bolt_range(), Config.CHARACTERS.mage.stats.bolt.range + C.mage.far_ember.levels[n - 1].value)
-	_expect(out, "the mage's own table is left as it was", [Config.CHARACTERS.mage.stats.bolt.splash, Config.CHARACTERS.mage.stats.bolt.range], [16.0, 100.0])
+	_expect(out, "the mage's own table is left as it was", [Config.CHARACTERS.mage.stats.bolt.splash, Config.CHARACTERS.mage.stats.bolt.range], [16.0, 85.0])
 	var m = _night(DARK, [], "mage")
 	m.stats = World.run_stats("mage", { "mage": { "first_pierce": 1 } })
 	m.player.P = m.stats
@@ -6258,9 +6258,9 @@ static func _new_sounds() -> Array:
 
 
 ## Health counted in hp (Config.HEART hp a heart, docs/DECISIONS.md). Every hp and heal the tables hold is a whole
-## number of hearts' worth, every blow a whole hp (the woodcutter's 30: two chops for a slime, docs/DECISIONS.md); a
+## number of hearts' worth, every blow a whole hp (the gear's shares can make one of any size, docs/DECISIONS.md); a
 ## tier's and a boss night's hp round up to whole hearts. So a slime takes two of the knight's blows and a big slime
-## five (the woodcutter's two and four, his one for a bat), a stronger bat two and a red slime four; the knight falls
+## five (the woodcutter's one and three, two for a shieldman), a stronger bat two and a red slime four; the knight falls
 ## to the fifth hit, the mage to the fourth, a knight with the glass charm (a hit costs half again) to the fourth and
 ## the mage with it to the third. A blow is exact: the same blow takes the same hp and draws nothing from the rng.
 static func _hp_scale() -> Array:
@@ -6287,7 +6287,7 @@ static func _hp_scale() -> Array:
 			var hearts: int = Config.ENEMY_TYPES[kind].hp / HEART
 			_expect(out, "%s at strength %.2f: as many hearts' worth of hp as it had hearts" % [kind, k], Enemy.scaled_hp(Config.ENEMY_TYPES[kind].hp, k), ceili(hearts * k) * HEART)
 	# blows to fell, as with hearts
-	for case in [["knight", "slime", 1, 2], ["knight", "big_slime", 1, 5], ["woodcutter", "big_slime", 1, 4], ["woodcutter", "slime", 1, 2],
+	for case in [["knight", "slime", 1, 2], ["knight", "big_slime", 1, 5], ["woodcutter", "big_slime", 1, 3], ["woodcutter", "slime", 1, 1],
 			["woodcutter", "bat", 1, 1], ["woodcutter", "shieldman", 1, 2],
 			["knight", "bat", 2, 2], ["knight", "slime", 3, 4], ["knight", "moth", 3, 1], ["knight", "shieldman", 1, 3]]:
 		var w = _night(DARK, [], case[0])

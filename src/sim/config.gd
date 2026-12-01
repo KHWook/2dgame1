@@ -21,7 +21,7 @@ const HEART := 20
 const PLAYER := {
 	"start": Vector2(240.0, 165.0), "speed": 80.0, "carry_speed": 58.0, "radius": 6.0, "hp": 100, "hurt_hp": 20,
 	"invuln": 1.2, "hurt_time": 0.25, "hurt_knock": 140.0,
-	"attack_time": 0.28, "attack_hit_at": 0.1, "attack_hit_until": 0.18, "reach": 22.0, "arc": 0.3, "aim_slack": 10.0, "grab": 9.0,
+	"attack_time": 0.32, "attack_hit_at": 0.11, "attack_hit_until": 0.2, "reach": 22.0, "arc": 0.3, "aim_slack": 10.0, "grab": 9.0,
 	"dash_speed": 250.0, "dash_time": 0.14, # the dash upgrade: how fast and how long; you cannot be hurt during it
 	"attack": "swing", "damage": 20, "push": 1.0, "carry": 1, "carry_slow": 0.0, "log_bonus": 0.0,
 }
@@ -46,20 +46,20 @@ const CHARACTERS := {
 		"stats": {},
 	},
 	"woodcutter": {
-		"name": "나무꾼", "text": "느리고 넓은 도끼. 장작 셋을 들고, 장작 연료 +3",
+		"name": "나무꾼", "text": "느리고 센 도끼. 장작 셋을 들고, 장작 연료 +2",
 		"trait": "약점: 느린 도끼질",
 		"bars": [["힘", 4], ["거리", 2], ["장작", 5]],
 		"stats": { "attack": "chop", "attack_time": 0.38, "attack_hit_at": 0.13, "attack_hit_until": 0.2, "reach": 21.0,
 			"chop": { "ahead": 19.0, "radius": 14.0 },
-			"damage": 30, "push": 1.5, "carry": 3, "carry_speed": 70.0, "carry_slow": 6.0, "log_bonus": 3.0 },
+			"damage": 40, "push": 1.5, "carry": 3, "carry_speed": 70.0, "carry_slow": 6.0, "log_bonus": 2.0 },
 	},
 	"mage": {
 		"name": "불씨 술사", "text": "불씨를 쏜다. 빛 안의 적은 피해 +20, 하나를 꿰뚫는다",
 		"trait": "약점: 느린 불씨",
 		"bars": [["힘", 2], ["거리", 5], ["장작", 1]],
 		"stats": { "hp": 80, "attack": "shoot", "attack_time": 0.68, "attack_hit_at": 0.06, "attack_hit_until": 0.06,
-			"carry_speed": 50.0,
-			"bolt": { "speed": 200.0, "range": 100.0, "radius": 3.0, "damage": 20, "lit_bonus": 20, "push": 0.5, "pierce": 0, "lit_pierce": 1, "spread": 0.3,
+			"carry_speed": 56.0,
+			"bolt": { "speed": 200.0, "range": 85.0, "radius": 3.0, "damage": 20, "lit_bonus": 20, "push": 0.5, "pierce": 0, "lit_pierce": 1, "spread": 0.3,
 				"splash": 16.0, "splash_damage": 20, "splash_push": 0.3 } },
 	},
 }

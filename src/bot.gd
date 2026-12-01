@@ -1,6 +1,7 @@
 ## A simple deterministic player for the replay test, balance runs and `--bot` demo runs: fights what is close, otherwise hauls logs.
-## It plays every character (Config.CHARACTERS): a swinger stands off and swings; a chopper stands off as a swinger
-## does (on the same beat, so the characters are measured by one way of playing), but never so close that the foe is
+## It plays every character (Config.CHARACTERS): a swinger stands off and swings as soon as its last swing is done (as
+## a person mashing the key does, so each keeper is measured at its own pace: docs/DECISIONS.md); a chopper stands off
+## as a swinger does, but never so close that the foe is
 ## short of its round, and chops only when the blow would strike (World.foe_in_reach); a shooter keeps its distance and
 ## shoots; one that can carry several logs picks up more on the way when the torch can wait.
 ## It reads the world and returns the InputFrame a player would produce; it never changes the world.
@@ -13,7 +14,6 @@ const Realm := preload("res://src/sim/realm.gd")
 const Climb := preload("res://src/sim/climb.gd")
 
 const FIGHT_RANGE := 26.0
-const SWING_EVERY := 12 # steps between swing presses (shortened as the swing is: swift)
 const DEADZONE := 2.0
 const KEEP := 2.0 # how far outside a foe's touch the bot stands while it fights it
 const CHOP_INSIDE := 2.0 # a chopper stands at least this far inside the near edge of its round from the foe's body
@@ -87,7 +87,7 @@ func frame(w) -> InputFrame:
 		if side.dot(p.pos - flank.pos) < flank.guard.rotated(-FLANK).dot(p.pos - flank.pos):
 			side = flank.guard.rotated(-FLANK)
 		goal = flank.pos + side * (flank.T.radius + Config.PLAYER.radius + KEEP)
-		if w.steps % maxi(1, roundi(SWING_EVERY * w.mod("attack_mult", 1.0))) == 0 and not shooter:
+		if p.attack_t < 0.0 and not shooter:
 			f.pressed["attack"] = true
 	elif landing != null:
 		# a leap is marked on it: step out of the shock sideways to the leap, on the torch's side (not into a fence)
@@ -122,7 +122,7 @@ func frame(w) -> InputFrame:
 		goal = foe.pos + away * off
 		if p.carrying:
 			f.pressed["attack"] = true # put the log down: the same press swings
-		elif w.steps % maxi(1, roundi(SWING_EVERY * w.mod("attack_mult", 1.0))) == 0: # a quicker swing (swift), a quicker beat
+		elif p.attack_t < 0.0: # the last swing is done (a quicker one with swift)
 			if not chopper or w.foe_in_reach(p.pos): # a chop only where it would strike (World.foe_in_reach)
 				f.pressed["attack"] = true
 	elif smotherer != null and shooter and not p.carrying:
@@ -294,6 +294,6 @@ static func _at_lord(w, p, lord, f: InputFrame) -> Vector2:
 	if p.pos.distance_to(lord.pos) < lord.T.radius + w.attack_range():
 		if p.carrying:
 			f.pressed["attack"] = true
-		elif w.steps % maxi(1, roundi(SWING_EVERY * w.mod("attack_mult", 1.0))) == 0:
+		elif p.attack_t < 0.0:
 			f.pressed["attack"] = true
 	return lord.pos + away * (lord.T.radius + Config.PLAYER.radius + KEEP)
