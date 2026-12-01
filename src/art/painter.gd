@@ -16,6 +16,8 @@ const Motion := preload("res://src/art/motion.gd")
 const Pixels := preload("res://src/art/pixels.gd")
 const Numbers := preload("res://src/art/numbers.gd")
 const TerrainPainter := preload("res://src/art/terrain_painter.gd")
+const Foes := preload("res://src/sim/foes.gd")
+const ClimbGuide := preload("res://src/art/climb_guide.gd")
 const T := Config.TORCH
 
 const VIEW: Vector2 = Config.VIEW
@@ -213,6 +215,9 @@ const SCRIM := Color(0.03, 0.02, 0.07)
 ## The night's progress towards dawn, under the clock that main.gd writes at the top in the middle.
 const NIGHT_BAR := Rect2(195.0, 18.0, 90.0, 3.0)
 const CLOCK_PANEL := Rect2(185.0, 1.0, 110.0, 28.0)
+## On the climb's road the clock's panel is its one line of words (as wide as main.gd's ui writes in clock_line) and
+## this high: the clock's full panel, empty under the line, hid the next outpost's stand at the top of the view.
+const CLIMB_PANEL_HEIGHT := 15.0
 ## The run's goal under the night's bar: a pip per dawn up to the one that wins (World.goal), the dawns seen in
 ## gold, tonight's in orange, the last one taller.
 const GOAL_PIP := Vector2(4.0, 3.0)
@@ -387,6 +392,10 @@ const ICON_WAIT := Color(0.0, 0.0, 0.0, 0.6)
 
 ## How upgrades show in the world. The rest show only as their icon.
 const WARMED := Color(1.0, 0.74, 0.5) # tint of an enemy the warm glow is slowing
+## A gargoyle that is stone right now (Foes.watched): its own shape in its white picture, tinted this grey, so it
+## turns to stone where it stands and the night shades it like any body (not a square laid over it on the layer the
+## night does not shade, which out in the dark showed as a pale square with two eyes).
+const STONE := Color(0.64, 0.64, 0.69)
 ## A struck enemy squashes (SQUASH wider and as much shorter, on its feet) while it flashes (Config.ENEMY.flash), springs
 ## past its shape into a stretch and settles; a boss by BOSS_SQUASH of that. It is drawn RECOIL pixels along the way
 ## its knockback throws it at the blow, back on its place as the flash ends. Its hit marks stay where it was struck.
@@ -416,6 +425,7 @@ var _ground_tex: Texture2D = null # the ground map as a texture, for the flat gr
 var terrain := TerrainPainter.new() # the regions' obstacles, borders, grove, road and stands (src/art/terrain_painter.gd)
 var cast_layer: Texture2D = null # set by src/art/night.gd: the long shadows' picture, a pixel a game pixel; null where nothing shows them
 var cast_from := Vector2.ZERO # set by src/art/night.gd: the world's point at that picture's top left
+var clock_line := 0.0 # set by the ui: how wide the clock's line of words is with its margins (CLIMB_PANEL_HEIGHT)
 var cam := Vector2.ZERO # set by main.gd: the world's point at the view's top-left (camera()); 0 on a one-screen map
 var _seed := 1
 var _bogs_for := "" # the bogs the textures below were made for
@@ -655,6 +665,7 @@ func paint_overlay(c: CanvasItem, w) -> void:
 	c.draw_set_transform(shake - cam) # what glows in the field shakes with it (main.gd moves the field); the HUD does not
 	_telegraphs(c, w)
 	realm.overlay(c, w, daylight(w))
+	ClimbGuide.paint(c, w) # on the climb's road at dawn: the way to the next outpost and the ring round its stand
 	BossPainter.overlay(c, w)
 	effects.paint(c)
 	_chop_ring(c, w)
@@ -911,7 +922,9 @@ func _hud_panels(c: CanvasItem, w) -> void:
 func hud_rects(w) -> Array:
 	var left := HUD_LEFT - HUD_PAD
 	var out := [Rect2(left, 1.0, hud_right(w) - left, hud_bottom(w) - 1.0)]
-	if w.phase == "night":
+	if w.phase == "night" and w.travel and clock_line > 0.0: # on the climb's road: one line, no pips under it
+		out.append(Rect2(roundf((VIEW.x - clock_line) / 2.0), CLOCK_PANEL.position.y, clock_line, CLIMB_PANEL_HEIGHT))
+	elif w.phase == "night":
 		out.append(CLOCK_PANEL)
 	if score_panel.x > 0.0:
 		out.append(Rect2(VIEW.x - score_panel.x - 4.0 - HUD_PAD * 2.0, 1.0, score_panel.x + HUD_PAD * 2.0 + 2.0, score_panel.y))
@@ -1161,14 +1174,16 @@ func _standing(w) -> Array:
 		var look: Dictionary = k.look
 		if look.flies:
 			continue
-		var white: bool = e.flash > 0.0 or (e.move in ["warn", "split"] and (w.steps / MARK_BLINK_STEPS) % 2 == 0)
+		var stone := stone(e, w)
+		var white: bool = stone or e.flash > 0.0 or (e.move in ["warn", "split"] and (w.steps / MARK_BLINK_STEPS) % 2 == 0)
 		var tex: Texture2D = k.frames[_frame[i]][_mirror[i] + (2 if white else 0)]
 		var foot: Vector2 = e.pos + _lift(e) + _paw(w, e)
+		var tint: Color = STONE if stone else _tint(e, _lit[i] == 1, warms)
 		if e.flash > 0.0:
 			var r := squashed(e, foot, look.anchor, tex.get_size())
-			out.append([e.pos.y + 4.0, out.size(), tex, r.position, _tint(e, _lit[i] == 1, warms), r.size])
+			out.append([e.pos.y + 4.0, out.size(), tex, r.position, tint, r.size])
 		else:
-			out.append([e.pos.y + 4.0, out.size(), tex, (foot - look.anchor).round(), _tint(e, _lit[i] == 1, warms)])
+			out.append([e.pos.y + 4.0, out.size(), tex, (foot - look.anchor).round(), tint])
 		if e.carrying:
 			_put(out, e.pos.y + 4.1, "log", e.pos + THIEF_CARRY, LOG_ANCHOR)
 	var me: Dictionary = Looks.character(w.character)
@@ -1195,6 +1210,11 @@ func _standing(w) -> Array:
 			var behind: bool = sin(_blade(w)[1]) < BEHIND
 			out.append([p.pos.y + (4.9 if behind else 5.2), out.size(), null]) # the sword: paint() draws it at this depth
 	return out
+
+
+## Whether an enemy is drawn as stone: a gargoyle the keeper is looking at (Foes.watched), not while a blow flashes it.
+static func stone(e, w) -> bool:
+	return e.pattern == "statue" and e.flash <= 0.0 and not e.dead and Foes.watched(e, w)
 
 
 ## Where a struck enemy is drawn and how big, while it flashes: squashed on its feet (foot: its anchor's place), then

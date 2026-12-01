@@ -3470,6 +3470,13 @@ static func picture(key: String) -> Texture2D:
 	return _textures[key]
 
 
+## Whether there is a picture under this key (tools/art_test.gd asks it of every one an enemy is drawn with).
+static func has_picture(key: String) -> bool:
+	if _atlas == null:
+		_start_atlas()
+	return _textures.has(key)
+
+
 ## Packs more pictures into the atlas's free room, under their keys, and sends the atlas to the screen once. One
 ## that does not fit gets a texture of its own: right, only not batched.
 static func pack(images: Dictionary) -> void:

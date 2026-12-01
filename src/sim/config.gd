@@ -761,15 +761,15 @@ const TERRAIN := {
 ## top, through the castle gate (gate: the wall's y and depth, how wide its gate is), where the finale is as it always
 ## was: the throne room is exactly the one-screen field, the torch at TORCH.pos. Tonight's arena is the field's size
 ## round its outpost, as on one screen. At each dawn the keeper carries the torch up to the next one (travel): reach is
-## how near its stand it must come; on the way lie logs and berries (a log picked up goes into the carried torch) and
-## foes wait (count by the leg, from 1, drawn from kinds at the night's tier). Nothing burns on the way and no clock
-## runs. Along each leg a block (one wall across the road, open at one end, seeded) must be walked round; crystals and
+## how near its stand it must come, or else past its line up the road (Climb.arrived); on the way lie logs and berries
+## (a log picked up goes into the carried torch) and foes wait (count by the leg, from 1, drawn from kinds at the
+## night's tier). Nothing burns on the way and no clock runs. Along each leg a block (one wall across the road, open at one end, seeded) must be walked round; crystals and
 ## fissures stand off the road, and the village's houses (rubble) round the foot.
 const CLIMB := {
 	"map": Vector2(480.0, 1600.0),
 	"outposts": [1460.0, 1130.0, 800.0, 470.0], "sway": 60.0,
 	"gate": { "y": 270.0, "depth": 16.0, "gap": 48.0 },
-	"reach": 22.0,
+	"reach": 36.0,
 	"travel": { "count": [3, 4, 4, 5], "kinds": { "slime": 0.4, "archer": 0.2, "shieldman": 0.2, "leech": 0.2 },
 		"logs": 2, "berries": 1, "from": 0.25, "to": 0.85 },
 	"block": { "kind": "fissure", "depth": 12.0, "open": 70.0 },

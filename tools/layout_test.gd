@@ -30,6 +30,8 @@ const Looks := preload("res://src/art/looks.gd")
 const Sprites := preload("res://src/art/sprites.gd")
 const Realm := preload("res://src/sim/realm.gd")
 const Climb := preload("res://src/sim/climb.gd")
+const ClimbGuide := preload("res://src/art/climb_guide.gd")
+const InputFrame := preload("res://src/sim/input_frame.gd")
 const Main := preload("res://src/main.gd")
 const Frame := preload("res://src/frame.gd")
 const Camp := preload("res://src/camp.gd")
@@ -61,6 +63,7 @@ static func run() -> Array:
 	out.append_array(_screens(ui))
 	out.append_array(_frame(ui))
 	out.append_array(_hints_once(ui))
+	out.append_array(_climb_words(ui))
 	out.append_array(_flow())
 	ui.free()
 	return out
@@ -446,3 +449,43 @@ static func _flow() -> Array:
 static func _expect(out: Array, what: String, got, want) -> void:
 	if got != want:
 		out.append("%s: got %s, want %s" % [what, got, want])
+
+
+## The climb's words on the road at dawn (src/art/climb_guide.gd), wherever the keeper walks up the first leg and
+## whichever words they are: on the view, clear of the HUD's panels, over (or, under the HUD, below) the stand or
+## the keeper they are about; up whenever the stand is well in view. The clock's line sits in a panel one line high.
+static func _climb_words(ui) -> Array:
+	var out := []
+	var w = World.new(3, "knight", "heart")
+	w.offer = []
+	w.phase = "night"
+	w.next_spawn = 1.0e9
+	w.time = Config.NIGHT.length - Config.STEP * 0.5
+	w.player.invuln = 1.0e9
+	w.step(InputFrame.new())
+	w.enemies = []
+	var a: Vector2 = w.climb.stands[0]
+	var b: Vector2 = w.climb.stands[1]
+	var said := {}
+	var y: float = a.y
+	while y > b.y + Config.CLIMB.reach:
+		for dx in [-150.0, 0.0, 150.0]:
+			w.player.pos = Vector2(clampf(b.x + dx, 20.0, 460.0), y)
+			ui.painter.cam = Painter.camera(w)
+			ui.frame(w, 0.1)
+			var l: Label = ui.climb_words
+			var line: Rect2 = text_rect(ui.clock).merge(text_rect(ui.clock_word))
+			if not ui.painter.hud_rects(w).any(func(h): return h.size.y <= Painter.CLIMB_PANEL_HEIGHT and h.grow(1.0).encloses(line)):
+				out.append("climb: the clock's line %s is not inside its one-line panel %s" % [line, ui.painter.hud_rects(w)])
+			var stand_in := Rect2(Vector2(20.0, 40.0), Painter.VIEW - Vector2(40.0, 60.0)).has_point(ClimbGuide.stand(w) - ui.painter.cam)
+			if stand_in and not l.visible:
+				out.append("climb: the keeper at %s sees the stand but no words over it" % w.player.pos)
+			if not l.visible:
+				continue
+			said[l.text] = true
+			var r := text_rect(l)
+			out.append_array(overlaps("climb at %s" % w.player.pos, [["the words", r]] + ui.painter.hud_rects(w).map(func(h): return ["a HUD panel", h])).filter(func(m): return "the words" in m))
+		y -= 23.0
+	_expect(out, "climb: the words said on the way", said.keys().size() == 3, true)
+	ui.climb_words.visible = false
+	return out

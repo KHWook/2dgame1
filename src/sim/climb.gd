@@ -95,11 +95,17 @@ static func depart(w) -> void:
 
 
 ## A travel step (World.step, while travel): the torch goes where the keeper carries it; at the next stand the night
-## begins there.
+## begins there: within reach of it (the ring src/art/climb_guide.gd draws round it), or anywhere past its line up
+## the road, so a keeper who walks by it to one side has still come to it and cannot walk on up past it.
 static func walk(w) -> void:
 	w.torch = w.player.pos
-	if w.player.pos.distance_to(w.climb.stands[w.climb.leg + 1]) < C.reach:
+	if arrived(w.player.pos, w.climb.stands[w.climb.leg + 1]):
 		arrive(w)
+
+
+## Whether a keeper at p has come to the stand: within reach of it, or level with it or above it.
+static func arrived(p: Vector2, stand: Vector2) -> bool:
+	return p.distance_to(stand) < C.reach or p.y <= stand.y
 
 
 ## At the next stand: what still followed is driven off by the fire, the torch set down, the night planned and offered
