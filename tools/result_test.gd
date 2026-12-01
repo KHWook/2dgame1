@@ -69,7 +69,7 @@ static func _info(more := {}) -> Dictionary:
 	return info
 
 
-## The screen's state: deaf for WAIT; then each way's own key where it is open, Enter for the button in focus
+## The screen's state: deaf for WAIT, and WAIT again after any press or key while deaf; then each way's own key where it is open, Enter for the button in focus
 ## (the advised way on, last), never Space; a tap counts on the button it began and ended on; while chests wait,
 ## nothing but the chests.
 static func _state() -> Array:
@@ -81,6 +81,13 @@ static func _state() -> Array:
 	var mid: Vector2 = r.rect(0).get_center()
 	r.press(mid)
 	_expect(out, "for WAIT seconds it hears no key and no tap", [r.key(KEY_R), r.key(KEY_ENTER), r.key(KEY_T), r.key(KEY_ESCAPE), r.release(mid)], ["", "", "", "", ""])
+	r.frame(Result.WAIT * 0.9)
+	r.press(mid)
+	r.release(mid)
+	r.frame(Result.WAIT * 0.9)
+	_expect(out, "a press while it is deaf starts the wait over: a thumb still hammering the sword is not heard", [r.listening(), r.key(KEY_ENTER)], [false, ""])
+	r.frame(Result.WAIT * 0.9)
+	_expect(out, "a key while it is deaf starts the wait over too", r.listening(), false)
 	r.frame(Result.WAIT * 0.2)
 	_expect(out, "then each way has its key", [r.key(KEY_R), r.key(KEY_T), r.key(KEY_C), r.key(KEY_ESCAPE), r.key(KEY_ENTER), r.key(KEY_KP_ENTER)],
 		[Result.RESTART, Result.RETRY, Result.TO_CAMP, Result.TO_MAP, Result.TO_MAP, Result.TO_MAP])

@@ -12,7 +12,7 @@ const Config := preload("res://src/sim/config.gd")
 const Frame := preload("res://src/frame.gd")
 const Camp := preload("res://src/camp.gd")
 
-const WAIT := 0.8 # seconds after it opens before it hears a key, a click or a tap
+const WAIT := 0.8 # seconds after it opens, and after any press or key while it is deaf, before it hears one
 const PAD := 2.0 # a button answers this far past its drawn edge
 const RESTART := "restart" # a new run: the choosing screen
 const RETRY := "retry" # the same seed and keeper again
@@ -94,7 +94,11 @@ func spot_at(pos: Vector2) -> int:
 	return -1
 
 
+## A press (a click, or a tap: Godot makes a touch a click) while it is still deaf starts the wait over, so a thumb
+## that keeps hammering the sword button (which the advised way on lies under) is not heard until it has stopped.
 func press(pos: Vector2) -> void:
+	if open and not listening():
+		quiet = WAIT
 	_down = spot_at(pos) if listening() else -1
 
 
@@ -108,10 +112,12 @@ func release(pos: Vector2) -> String:
 	return acts[was]
 
 
-## A key pressed (not an echo): the action it asks for, or "" (too soon, a key that moves the focus, or no key of
-## this screen's).
+## A key pressed (not an echo): the action it asks for, or "" (too soon, which starts the wait over, a key that moves
+## the focus, or no key of this screen's).
 func key(keycode: int) -> String:
 	if not listening():
+		if open:
+			quiet = WAIT # a key still being hammered from the fight keeps it deaf, as a press does
 		return ""
 	if TAKE_KEYS.has(keycode):
 		return acts[focus] if focus >= 0 and focus < acts.size() else ""
