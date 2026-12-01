@@ -184,12 +184,12 @@ const HUD_BLINK_STEPS := 10
 ## gold; a tile at its last level gets a gold edge. main.gd's ui names them on the pause and end screens. A row is
 ## as long as its side has slots (Config.BUILD.slots), the empty ones drawn hollow, so what room is left shows.
 const HUD_PICKS := Vector2(5.0, 28.0) # the first tile's top-left
-const TILE := Vector2(13.0, 15.0)
-const TILE_STEP := Vector2(14.0, 17.0) # tile to tile along a row, row to row
+const TILE := Vector2(15.0, 16.0) # an 11x11 icon with a pixel of the side's colour round it, the pips under it
+const TILE_STEP := Vector2(16.0, 18.0) # tile to tile along a row, row to row
 const TILE_ICON := Vector2(2.0, 2.0) # the icon's top-left in its tile
-const ICON_SIZE := 9.0 # upgrade icons are 9x9
+const ICON_SIZE := 11.0 # every icon is 11x11 (check A5)
 const TILE_PIP := Vector2(3.0, 2.0) # a level pip, its row this far from the tile's top
-const TILE_PIP_Y := 12.0
+const TILE_PIP_Y := 13.0 # just under the icon's outline
 const TILE_BACK := { "torch": Color("#43281a"), "keeper": Color("#1f2d4a") }
 const TILE_EDGE := { "torch": Color("#8a5430"), "keeper": Color("#46619a") }
 const TILE_FULL := "Y" # PALETTE key of a reached pip, and of the edge of a tile at its last level

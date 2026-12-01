@@ -224,10 +224,17 @@ const DECOR_BUDGET := 0.10 # A6: no pixel of a thing on the ground is further fr
 const OBSTACLE_CONTRAST := 0.08 # A9: an obstacle's solid pixels are on average at least this far from its ground's luma
 const ACTOR_SEPARATION := 0.14 # A7: an actor's body colour is at least this far from every ground colour's luma
 const PICKUPS := ["log", "berry"] # things on the ground that matter: they are drawn as actors
+const ICON := "icon_" # every icon's name starts so (Looks.ICON): A5 holds them to the outline and to one size
 const ART_RULES := {
 	"A5": { "msg": "An actor's silhouette is not outlined in the shared outline colour.",
 		"fix": "Draw its edge pixels with 'k' (PALETTE's outline), one pixel thick, like every other actor.",
-		"bad": ["KKK", "KgK", "KKK"], "good": ["kkk", "kgk", "kkk"] },
+		"bad": ["KKK", "KgK", "KKK"], "good": ["kkk", "kgk", "kkk"],
+		# icons: one size, so the HUD's tiles, the cards and the menus' rows show them at one density
+		"icon_msg": "An icon is not the one icon size, so it shows at another density beside the others.",
+		"icon_fix": "Draw it on an 11x11 grid (Painter.ICON_SIZE): the 'k' outline round what it shows, the picture up to the edge.",
+		"icon_bad": ["kkkkkkkkk", "kgggggggk", "kgggggggk", "kgggggggk", "kgggggggk", "kgggggggk", "kgggggggk", "kgggggggk", "kkkkkkkkk"],
+		"icon_good": ["kkkkkkkkkkk", "kgggggggggk", "kgggggggggk", "kgggggggggk", "kgggggggggk", "kgggggggggk", "kgggggggggk", "kgggggggggk",
+			"kgggggggggk", "kgggggggggk", "kkkkkkkkkkk"] },
 	"A6": { "msg": "A thing lying on walkable ground stands out from it.",
 		"fix": "Use no outline ('k') and colours close to the ground in value (keys like '2', '3', '4', '[', '{'), or make it an actor.",
 		"bad": [["k4k"], ["2W2"]], "good": ["242", ".3."] },
@@ -280,9 +287,18 @@ static func actors() -> Array:
 
 
 ## What is not on the field but is drawn as a thing all the same, so wears the same outline (A5 only: it stands on
-## no ground): the journey map's nodes and the arrows on the view's edge.
+## no ground): the journey map's nodes, the arrows on the view's edge, and every icon (upgrades, fillers, the camp's,
+## the gear's and its empty slots), which sit side by side on the HUD's tiles, the cards and the menus' rows.
 static func outlined() -> Array:
-	return Sprites.names().filter(func(n): return n.begins_with("node_") or n.begins_with("arrow_"))
+	return Sprites.names().filter(func(n): return n.begins_with("node_") or n.begins_with("arrow_") or n.begins_with(ICON))
+
+
+## A5 for icons: each is ICON_SIZE square, so side by side they show at one density.
+static func icon_problems(sprite: String, grid: Array) -> Array:
+	var size := Vector2(grid[0].length() if not grid.is_empty() else 0, grid.size())
+	if size == Vector2(Painter.ICON_SIZE, Painter.ICON_SIZE) and grid.all(func(r): return r.length() == size.x):
+		return []
+	return ["%s [A5] %s It is %dx%d, icons are %dx%d. Fix: %s" % [sprite, ART_RULES.A5.icon_msg, size.x, size.y, Painter.ICON_SIZE, Painter.ICON_SIZE, ART_RULES.A5.icon_fix]]
 
 
 ## The walkable ground of each place (Painter.LOOKS): its colour, its clearing's earth, its bogs' mud; and what the
@@ -486,6 +502,8 @@ static func art() -> Array:
 		out.append_array(body_problems(sprite, grid, Sprites.tier_colours(sprite), ground_colours))
 	for sprite in outlined():
 		out.append_array(outline_problems(sprite, Sprites.rows(sprite)))
+		if sprite.begins_with(ICON):
+			out.append_array(icon_problems(sprite, Sprites.rows(sprite)))
 	for kind in Sprites.TIERS:
 		for frame in Sprites.TIER_FRAMES:
 			var grid := Sprites.rows(frame % kind)
@@ -517,6 +535,10 @@ static func art_selftest() -> Array:
 		fails.append("[A5] missed an actor outlined in another colour")
 	if not outline_problems("good", ART_RULES.A5.good).is_empty():
 		fails.append("[A5] flagged an outlined actor")
+	if icon_problems("bad", ART_RULES.A5.icon_bad).is_empty():
+		fails.append("[A5] missed an icon of another size")
+	if not icon_problems("good", ART_RULES.A5.icon_good).is_empty() or not outline_problems("good", ART_RULES.A5.icon_good).is_empty():
+		fails.append("[A5] flagged an outlined icon of the one size")
 	for bad in ART_RULES.A6.bad:
 		if decor_problems("bad", bad, ground, "test ground", TEST_PALETTE).is_empty():
 			fails.append("[A6] missed a loud thing on the ground: %s" % [bad])
