@@ -21,7 +21,7 @@ const HEART := 20
 const PLAYER := {
 	"start": Vector2(240.0, 165.0), "speed": 80.0, "carry_speed": 58.0, "radius": 6.0, "hp": 100, "hurt_hp": 20,
 	"invuln": 1.2, "hurt_time": 0.25, "hurt_knock": 140.0,
-	"attack_time": 0.32, "attack_hit_at": 0.11, "attack_hit_until": 0.2, "reach": 22.0, "arc": 0.3, "aim_slack": 10.0, "grab": 9.0,
+	"attack_time": 0.34, "attack_hit_at": 0.12, "attack_hit_until": 0.21, "reach": 22.0, "arc": 0.3, "aim_slack": 10.0, "grab": 9.0,
 	"dash_speed": 250.0, "dash_time": 0.14, # the dash upgrade: how fast and how long; you cannot be hurt during it
 	"attack": "swing", "damage": 20, "push": 1.0, "carry": 1, "carry_slow": 0.0, "log_bonus": 0.0,
 }
@@ -46,20 +46,20 @@ const CHARACTERS := {
 		"stats": {},
 	},
 	"woodcutter": {
-		"name": "나무꾼", "text": "느리고 센 도끼. 장작 셋을 들고, 장작 연료 +2",
+		"name": "나무꾼", "text": "느리고 넓은 도끼. 장작 셋을 들고, 장작 연료 +3",
 		"trait": "약점: 느린 도끼질",
-		"bars": [["힘", 4], ["거리", 2], ["장작", 5]],
+		"bars": [["힘", 3], ["거리", 3], ["장작", 5]],
 		"stats": { "attack": "chop", "attack_time": 0.38, "attack_hit_at": 0.13, "attack_hit_until": 0.2, "reach": 21.0,
 			"chop": { "ahead": 19.0, "radius": 14.0 },
-			"damage": 40, "push": 1.5, "carry": 3, "carry_speed": 70.0, "carry_slow": 6.0, "log_bonus": 2.0 },
+			"damage": 30, "push": 1.5, "carry": 3, "carry_speed": 70.0, "carry_slow": 6.0, "log_bonus": 3.0 },
 	},
 	"mage": {
 		"name": "불씨 술사", "text": "불씨를 쏜다. 빛 안의 적은 피해 +20, 하나를 꿰뚫는다",
 		"trait": "약점: 느린 불씨",
 		"bars": [["힘", 2], ["거리", 5], ["장작", 1]],
 		"stats": { "hp": 80, "attack": "shoot", "attack_time": 0.68, "attack_hit_at": 0.06, "attack_hit_until": 0.06,
-			"carry_speed": 56.0,
-			"bolt": { "speed": 200.0, "range": 85.0, "radius": 3.0, "damage": 20, "lit_bonus": 20, "push": 0.5, "pierce": 0, "lit_pierce": 1, "spread": 0.3,
+			"carry_speed": 60.0,
+			"bolt": { "speed": 200.0, "range": 100.0, "radius": 3.0, "damage": 20, "lit_bonus": 20, "push": 0.5, "pierce": 0, "lit_pierce": 1, "spread": 0.3,
 				"splash": 16.0, "splash_damage": 20, "splash_push": 0.3 } },
 	},
 }
@@ -271,7 +271,9 @@ const ENEMY := {
 ## until its next beat, or until it dies. Two drummers do not add up: an enemy hears one drum.
 ## bow (the archer), shield (the shieldman), statue (the gargoyle), cling (the leech): the ruins' and the heart's
 ## kinds, what each key means is in src/sim/foes.gd. reign (the night lord): its patterns are REIGN, its finale
-## FINALE (src/sim/boss.gd, realm.gd); final: the boss whose fall ends a journey with finale.
+## FINALE (src/sim/boss.gd, realm.gd); final: the boss whose fall ends a journey with finale; unlit: the light never
+## counts for it where the keeper's embers burn it (no lit_bonus, no lit_pierce: World._bolts), so the lord takes as long
+## to burn from afar as to cut up close (docs/DECISIONS.md).
 const ENEMY_TYPES := {
 	"slime": { "hp": 40, "speed": 16.0, "radius": 7.0, "target": "torch" },
 	"bat": { "hp": 20, "speed": 26.0, "radius": 5.0, "target": "player", "dark_speed_mult": 1.5, "flies": true },
@@ -297,7 +299,7 @@ const ENEMY_TYPES := {
 		"cling": { "slow": 0.8, "least": 0.55, "bite": 3.0 } },
 	"night_lord": {
 		"hp": 3400, "speed": 26.0, "radius": 20.0, "target": "player", "heavy": 0.0, "harmless": true,
-		"boss": true, "final": true, "name": "밤의 군주", "score": 500, "reign": true,
+		"boss": true, "final": true, "name": "밤의 군주", "score": 500, "reign": true, "unlit": true,
 	},
 	"slime_king": {
 		"hp": 320, "speed": 9.0, "radius": 13.0, "target": "torch", "smother": 1.2, "split_count": 2, "splits_into": "big_slime",

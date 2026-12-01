@@ -33,7 +33,7 @@ const ArtTest := preload("res://tools/art_test.gd")
 const Sfx := preload("res://src/audio/sfx.gd")
 const Numbers := preload("res://src/art/numbers.gd")
 
-const SWING := 10 # steps: long enough for a swing to land (PLAYER.attack_hit_at)
+const SWING := 12 # steps: long enough for a swing to land (PLAYER.attack_hit_at); SWING + 10 for one to end (attack_time)
 const LIT := Vector2(30.0, 0.0) # from the torch: well inside its light
 const DARK := Vector2(110.0, 0.0) # from the torch: well outside its light
 const NEAR := Vector2(16.0, 0.0) # from the player: in front, within the sword's reach, not touching
@@ -5110,7 +5110,7 @@ static func _char_camp() -> Array:
 		var w = World.new(1, "mage", "", { "mage": { "big_splash": n, "far_ember": n } })
 		_expect(out, "big splash %d" % n, w.stats.bolt.splash, Config.CHARACTERS.mage.stats.bolt.splash + C.mage.big_splash.levels[n - 1].value)
 		_expect(out, "far ember %d" % n, w.bolt_range(), Config.CHARACTERS.mage.stats.bolt.range + C.mage.far_ember.levels[n - 1].value)
-	_expect(out, "the mage's own table is left as it was", [Config.CHARACTERS.mage.stats.bolt.splash, Config.CHARACTERS.mage.stats.bolt.range], [16.0, 85.0])
+	_expect(out, "the mage's own table is left as it was", [Config.CHARACTERS.mage.stats.bolt.splash, Config.CHARACTERS.mage.stats.bolt.range], [16.0, 100.0])
 	var m = _night(DARK, [], "mage")
 	m.stats = World.run_stats("mage", { "mage": { "first_pierce": 1 } })
 	m.player.P = m.stats
@@ -5832,6 +5832,19 @@ static func _lantern() -> Array:
 			w.step(walker.frame(w))
 			stepped_in = stepped_in or Boss.slam_hits(lord, w.player.pos)
 		_expect(out, "the bot as the %s waits out of a slam marked between it and the lord" % who, [stepped_in, w.player.hp], [false, w.max_hp()])
+	# the lord drinks the light (unlit): an ember burns it as in the dark, though it stands in its own core's light
+
+	f = _finale(Vector2(0.0, -40.0), "mage")
+	w = f[0]
+	lord = f[1]
+	w.lantern = 1.0
+	w.player.pos = lord.pos + Vector2(0.0, 40.0)
+	w.player.face = Vector2.UP
+	var bolt: Dictionary = w.stats.bolt
+	var lord_hp: int = lord.hp
+	_expect(out, "the lord stands in light", w.lit_for_keeper(lord.pos, lord.T.radius), true)
+	_play(w, 30, "attack")
+	_expect(out, "an ember burns the lord as in the dark (no light bonus)", lord_hp - lord.hp, bolt.damage)
 	return out
 
 
@@ -5868,7 +5881,7 @@ static func _hit_stop() -> Array:
 	_expect(out, "the gate held the bot's run for a while (or this scene shows nothing)", held > 20, true)
 	_expect(out, "the bot's run through the gate is the run stepped straight on, digest for digest", marks_b, marks_a)
 	_expect(out, "every frame either stepped once or held", frames, steps + held)
-	# A player pressing attack every seventh frame, swinging into a crowd of slimes that the blows hold for.
+	# A player pressing attack every third frame, swinging into a crowd of slimes that the blows hold for.
 	var w = _night(DARK)
 	w.player.invuln = NEVER
 	var j2 = Juice.new(1)
@@ -5881,7 +5894,7 @@ static func _hit_stop() -> Array:
 			for k in 3:
 				_planted(w, "slime", NEAR + Vector2(0.0, (k - 1) * 5.0))
 		var f := InputFrame.new()
-		if frame % 7 == 0 and frame < 590:
+		if frame % 3 == 0 and frame < 590:
 			f.pressed["attack"] = true
 			made += 1
 		var go = Main.gated(j2, f)
@@ -6260,7 +6273,7 @@ static func _new_sounds() -> Array:
 ## Health counted in hp (Config.HEART hp a heart, docs/DECISIONS.md). Every hp and heal the tables hold is a whole
 ## number of hearts' worth, every blow a whole hp (the gear's shares can make one of any size, docs/DECISIONS.md); a
 ## tier's and a boss night's hp round up to whole hearts. So a slime takes two of the knight's blows and a big slime
-## five (the woodcutter's one and three, two for a shieldman), a stronger bat two and a red slime four; the knight falls
+## five (the woodcutter's two and four, one for a bat, two for a shieldman), a stronger bat two and a red slime four; the knight falls
 ## to the fifth hit, the mage to the fourth, a knight with the glass charm (a hit costs half again) to the fourth and
 ## the mage with it to the third. A blow is exact: the same blow takes the same hp and draws nothing from the rng.
 static func _hp_scale() -> Array:
@@ -6287,7 +6300,7 @@ static func _hp_scale() -> Array:
 			var hearts: int = Config.ENEMY_TYPES[kind].hp / HEART
 			_expect(out, "%s at strength %.2f: as many hearts' worth of hp as it had hearts" % [kind, k], Enemy.scaled_hp(Config.ENEMY_TYPES[kind].hp, k), ceili(hearts * k) * HEART)
 	# blows to fell, as with hearts
-	for case in [["knight", "slime", 1, 2], ["knight", "big_slime", 1, 5], ["woodcutter", "big_slime", 1, 3], ["woodcutter", "slime", 1, 1],
+	for case in [["knight", "slime", 1, 2], ["knight", "big_slime", 1, 5], ["woodcutter", "big_slime", 1, 4], ["woodcutter", "slime", 1, 2],
 			["woodcutter", "bat", 1, 1], ["woodcutter", "shieldman", 1, 2],
 			["knight", "bat", 2, 2], ["knight", "slime", 3, 4], ["knight", "moth", 3, 1], ["knight", "shieldman", 1, 3]]:
 		var w = _night(DARK, [], case[0])

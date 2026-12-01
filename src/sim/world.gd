@@ -1318,7 +1318,7 @@ func _bolts() -> void:
 			if e.dead or b.hit.has(e) or not in_bolt(from, b.pos, b.radius, e.pos, e.T.radius):
 				continue
 			b.hit.append(e)
-			var lit: bool = lit_for_keeper(e.pos, e.T.radius)
+			var lit: bool = lit_for_keeper(e.pos, e.T.radius) and not e.T.get("unlit", false) # the night lord drinks the light
 			var more: int = (B.lit_bonus + mod("lit_damage", 0)) if lit else 0
 			_damage(e, B.damage + more, e.pos - b.dir, true, B.push, true, more)
 			if e.dead and stats.has("chain_burst"): # the gear's cinder rod: an ember's kill bursts once more
