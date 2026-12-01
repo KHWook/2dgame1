@@ -1,9 +1,10 @@
 ## Touch controls for playing on a phone: a stick that appears where the left thumb lands and steers in any of
 ## Config.STICK_DIRECTIONS directions, a sword button on the right (a tap anywhere on the right half swings too) and
 ## (once the dash upgrade is held) a dash button beside it, a pause button, a "?" button beside it that brings the start
-## screen back (the H key), a note button beside that for the music (the M key), a tap that restarts after the end
-## (or, on its same-seed button, plays that run again), and the win box's two buttons (targets; main.gd asks
-## box_press what a mouse click on those buttons does). Part of
+## screen back (the H key), a note button beside that for the music (the M key), the win box's two buttons (targets;
+## main.gd asks box_press what a mouse click on those buttons does), and a tap on the step guide's line, which skips
+## it (skip_rect). An ending has a screen of its own (src/result.gd), tapped as the other screens are: no tap on the
+## field starts a run again. Part of
 ## the bridge with src/main.gd: it turns screen touches into the same action names the keys give ("attack", "dash")
 ## and the stick into a direction number (InputFrame.stick), so the simulation reads no screen (S1), and each tap
 ## counts for exactly one step (D6: take()).
@@ -21,6 +22,7 @@ signal pause_pressed # the pause button, or a tap anywhere while paused
 signal help_pressed # the "?" button, while playing or paused: the start screen again
 signal music_pressed # the note button, while playing or paused: the music on or off (the M key)
 signal numbers_pressed # the "20" button, while paused only: the blows' numbers on or off (the N key)
+signal skip_pressed # a tap on the step guide's line (skip_rect), while playing or picking: the Q key
 
 const VIEW: Vector2 = Config.VIEW
 const DEAD := 4.0 # pixels the thumb moves from where it landed before the keeper walks
@@ -47,7 +49,7 @@ const TARGET_PAD := 4.0 # a button of a box in the middle (targets) answers this
 const ICON_SCALE := 2 # the sword and dash pictures on their buttons are drawn twice their size
 const LOOK := 0.45 # how solid the controls are while untouched
 const LOOK_DOWN := 0.85 # and while pressed
-const REST := 0.8 # seconds after the end before a tap restarts, so a thumb still swinging does not skip the end screen
+const REST := 0.8 # seconds after the win box comes up before a tap answers it, so a thumb still swinging does not close it
 ## Integer scaling keeps every pixel the same size, but on some phones it leaves the field small inside wide borders
 ## (1280x720: 2x of 2.67x fits). Below this share of the size that would fit, scale by a fraction instead.
 const WHOLE_ENOUGH := 0.85
@@ -58,8 +60,9 @@ const DEMO_PUSH := Vector2(9.0, -5.0) # its knob, pushed a little
 const DEMO_WORDS := [["끌어서 이동", Vector2(74.0, 224.0)], ["누르면 베기", Vector2(412.0, 194.0)], ["돌진", Vector2(369.0, 213.0)]]
 
 var on := false # the controls are shown and listen
-var mode := "off" # set by main.gd every frame: "play", "pick", "ended", "won" (the win box), "paused", or "off" (the start screen)
-var targets := {} # set by main.gd every frame: the buttons of the box in the middle, action -> where it is drawn (Ui.targets)
+var mode := "off" # set by main.gd every frame: "play", "pick", "won" (the win box), "paused", or "off" (under a screen)
+var targets := {} # set by main.gd every frame: the buttons of the win box, action -> where it is drawn (Ui.targets)
+var skip_rect := Rect2() # set by main.gd every frame: the step guide's line (Ui.coach_rect), empty while it is not up
 var music_on := true # set by main.gd: how the note button is drawn
 var numbers_on := true # set by main.gd: how the numbers button is drawn
 var dash_shown := false # set by main.gd: the dash upgrade is held
@@ -72,7 +75,7 @@ var buttons := {} # touch index -> the action it holds down: "attack" or "dash"
 var help_touch := -1 # the touch index on the "?" button, -1 when none. It answers when lifted, so the tap that
 # opens the start screen is not also the click that closes it (Godot turns a touch into a mouse click as it lands)
 var presses := {} # actions pressed since main.gd last took them
-var boxed_for := 0.0 # real seconds the box in the middle has been up: an ending's ("ended") or the win's ("won")
+var boxed_for := 0.0 # real seconds the win box has been up ("won")
 var rotate_label: Label
 var guide_controls := false # set by main.gd: the start screen's guide is on its controls page
 var demo_labels: Array = []
@@ -157,11 +160,14 @@ func handle(event: InputEvent) -> bool:
 	if mode == "paused" and t.position.distance_to(NUMBERS) <= NUMBERS_REACH:
 		numbers_pressed.emit()
 		return true
+	if (mode == "play" or mode == "pick") and skip_rect.has_area() and skip_rect.has_point(t.position):
+		skip_pressed.emit()
+		return true
 	match mode:
 		"paused":
 			pause_pressed.emit()
-		"ended", "won":
-			var asked := box_press(t.position, true)
+		"won":
+			var asked := box_press(t.position)
 			if asked != "":
 				presses[asked] = true
 		"play":
@@ -181,14 +187,12 @@ func handle(event: InputEvent) -> bool:
 	return true
 
 
-## What a press at pos asks of the box in the middle (an ending's or the win's) once it has shown for REST seconds:
-## the action of the button there. Beside the buttons, a tap under an ending starts again (stray); under the win
-## nothing answers, since a stray press must not close it, and nothing answers a mouse click (main.gd: not stray).
-func box_press(pos: Vector2, stray: bool) -> String:
-	if not (mode == "ended" or mode == "won") or boxed_for < REST:
+## What a press at pos asks of the win box once it has shown for REST seconds: the action of the button there.
+## Beside the buttons nothing answers: a stray press must not close it.
+func box_press(pos: Vector2) -> String:
+	if mode != "won" or boxed_for < REST:
 		return ""
-	var on_button := target_at(pos)
-	return on_button if on_button != "" else "restart" if stray and mode == "ended" else ""
+	return target_at(pos)
 
 
 ## The action of the button (targets) at pos, a little past its edges counting, or "".
@@ -264,7 +268,7 @@ func upright() -> bool:
 
 ## Call every drawn frame, after main.gd has set mode.
 func frame(delta: float) -> void:
-	boxed_for = boxed_for + delta if mode == "ended" or mode == "won" else 0.0
+	boxed_for = boxed_for + delta if mode == "won" else 0.0
 	if mode != "play":
 		var help := help_touch if mode == "paused" else -1 # the "?" button also answers on the pause screen
 		release()

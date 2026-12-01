@@ -25,6 +25,7 @@ const Painter := preload("res://src/art/painter.gd")
 const Journey := preload("res://src/journey.gd")
 const Camp := preload("res://src/camp.gd")
 const Meta := preload("res://src/meta.gd")
+const ResultTest := preload("res://tools/result_test.gd")
 
 const AT := Vector2(100.0, 180.0) # where the left thumb lands
 
@@ -49,6 +50,7 @@ static func run() -> Array:
 	out.append_array(_end_boxes())
 	out.append_array(_music_button())
 	out.append_array(_numbers_button())
+	out.append_array(ResultTest.run()) # a run's result screen and the step guide (tools/result_test.gd)
 	out.append_array(GearTest.screens()) # the equipment screen and the chests (tools/gear_test.gd)
 	out.append_array(LayoutTest.run()) # nothing on the screen covers anything else (tools/layout_test.gd)
 	return out
@@ -162,21 +164,13 @@ static func _winbox() -> Array:
 	var started: Array = t.take().keys()
 	if went != ["go_on"] or started != ["restart"]:
 		out.append("the win box's buttons do not give go_on and restart: %s, %s" % [went, started])
-	t.mode = "off" # the choosing screen, then a run that ends
-	t.frame(0.0)
-	t.mode = "ended"
-	t.targets = { "retry": anew }
-	t.frame(Touch.REST / 2.0)
+	t.mode = "off" # a run that ended: its result is a screen, and no tap under one asks the touch controls for anything
+	t.targets = {}
+	t.frame(Touch.REST * 2.0)
 	_touch(t, 1, anew.get_center())
-	if not t.take().is_empty():
-		out.append("the same-seed button answers before the end has shown for %.1f s" % Touch.REST)
-	t.frame(Touch.REST)
-	_touch(t, 1, anew.get_center())
-	var again: Array = t.take().keys()
 	_touch(t, 1, AT)
-	var fresh: Array = t.take().keys()
-	if again != ["retry"] or fresh != ["restart"]:
-		out.append("under an ending, the same-seed button does not give retry and a tap elsewhere restart: %s, %s" % [again, fresh])
+	if not t.take().is_empty() or t.box_press(AT) != "":
+		out.append("a tap under a run's result screen asks the touch controls for something: no tap there may start a run")
 	t.free()
 	return out
 
@@ -233,9 +227,9 @@ static func _end_boxes() -> Array:
 	w.won = true
 	var view := Rect2(Vector2.ZERO, Touch.VIEW)
 	for touching in [false, true]:
-		for win in [false, true]:
-			var what := "%s box%s" % ["the win" if win else "the ending's", " on a phone" if touching else ""]
-			w.phase = "pick" if win else "dead"
+		for win in [true]: # an ending has a screen of its own (tools/result_test.gd)
+			var what := "the win box%s" % (" on a phone" if touching else "")
+			w.phase = "pick"
 			ui.winning = win
 			ui.touch = touching
 			ui.frame(w, 0.1)
@@ -246,7 +240,7 @@ static func _end_boxes() -> Array:
 				out.append("%s does not fit the view: %s" % [what, size])
 			if (view.size.x - size.x) / 2.0 < Painter.HUD_PICKS.x + Config.BUILD.slots.torch * Painter.TILE_STEP.x:
 				out.append("%s is so wide (%s) that it lies over the HUD's slots, top left" % [what, size])
-			if not ui.box.visible or not ui.end_buttons.visible or (not win and not ui.board.visible) or not ui.opened_line.visible or (not win and not ui.subheading.visible):
+			if not ui.box.visible or not ui.end_buttons.visible or not ui.opened_line.visible:
 				out.append("%s does not show its buttons, what was opened%s" % [what, "" if win else ", the records or that the run was won"])
 			var a: Rect2 = ui.first_box.get_global_rect()
 			var b: Rect2 = ui.second_box.get_global_rect()
@@ -255,11 +249,11 @@ static func _end_boxes() -> Array:
 				out.append("%s's buttons are not inside it and the view: %s, %s in %s" % [what, a, b, inside])
 			if a.grow(Touch.TARGET_PAD).intersects(b.grow(Touch.TARGET_PAD)) or a.size.x < Ui.BUTTON.x or b.size.x < Ui.BUTTON.x or a.size.y < Ui.BUTTON.y or b.size.y < Ui.BUTTON.y:
 				out.append("%s's buttons touch or are smaller than a thumb: %s, %s" % [what, a, b])
-			var want := { "go_on": a, "restart": b } if win else { "restart": a, "retry": b }
+			var want := { "go_on": a, "restart": b }
 			if ui.targets(w) != want:
 				out.append("%s hands the touch controls %s, not %s" % [what, ui.targets(w), want])
 			var t = _fresh()
-			t.mode = "won" if win else "ended"
+			t.mode = "won"
 			t.targets = ui.targets(w)
 			t.frame(Touch.REST)
 			for action in want:
@@ -269,11 +263,11 @@ static func _end_boxes() -> Array:
 					out.append("a tap in the middle of %s's %s button gives %s" % [what, action, got])
 			t.free()
 			var said := [ui.first_words.text, ui.second_words.text]
-			var words := [Ui.GO_ON, Ui.NEW] if win else [Ui.AGAIN, Ui.RETRY]
+			var words := [Ui.GO_ON, Ui.NEW]
 			if said != words:
 				out.append("%s's buttons say %s, not %s" % [what, said, words])
 			# no button names its key: the keys are on the line under the buttons, which a phone does not show
-			var keys: String = Ui.WIN_KEYS if win else Ui.END_KEYS
+			var keys: String = Ui.WIN_KEYS
 			if ui.end_keys.visible == touching or ui.end_keys.text != keys or (not touching and not inside.encloses(LayoutTest.text_rect(ui.end_keys))):
 				out.append("%s's line of keys is not \"%s\" under its buttons (hidden on a phone): \"%s\", shown %s" % [what, keys, ui.end_keys.text, ui.end_keys.visible])
 			var looks := [] # over a second of frames: how solid each button and its words are
@@ -291,8 +285,6 @@ static func _end_boxes() -> Array:
 			if edges[0] <= edges[1] or fills[0] <= fills[1]:
 				out.append("%s's first button is not told apart by a brighter edge and fill: edges %s, fills %s" % [what, edges, fills])
 			out.append_array(_box_clicks(ui, records, w, win, what))
-			if not win and (not ui.board.text.contains(Ui.BOARD_WON) or not ui.board.text.contains(Ui.BOARD_LONG) or not ui.board.text.contains(Ui.BOARD_WINS % "") or ui.board.text.count("\n") != Records.SHOWN + 1):
-				out.append("the records under an ending do not mark the won runs, the long nights and each character's wins on %d lines: %s" % [Records.SHOWN + 2, ui.board.text])
 	w.phase = "night"
 	ui.winning = false
 	ui.frame(w, 0.1)
@@ -394,13 +386,13 @@ static func _music_button() -> Array:
 	_touch(t, 0, Touch.MUSIC, false)
 	if count != { "music": 2, "pause": 0, "help": 0 }:
 		out.append("a tap on the note button while paused does not toggle the music, or also goes on: %s" % [count])
-	for mode in ["pick", "ended", "won", "off"]:
+	for mode in ["pick", "won", "off"]:
 		t.mode = mode
 		t.frame(Touch.REST)
 		_touch(t, 0, Touch.MUSIC)
 		_touch(t, 0, Touch.MUSIC, false)
 	if count.music != 2:
-		out.append("the note button answers where it is not drawn (the cards, an ending, the win, the start screen)")
+		out.append("the note button answers where it is not drawn (the cards, the win, the start screen)")
 	if Touch.MUSIC.distance_to(Touch.HELP) < Touch.MUSIC_REACH + Touch.HELP_REACH or Touch.MUSIC.distance_to(Touch.PAUSE) < Touch.MUSIC_REACH + Touch.PAUSE_REACH:
 		out.append("the note button and the buttons beside it both answer one tap")
 	if not Rect2(Vector2.ZERO, Touch.VIEW).grow(-Touch.EDGE + 5.0).has_point(Touch.MUSIC) or Touch.MUSIC.y > Touch.STICK_TOP:
@@ -427,13 +419,13 @@ static func _numbers_button() -> Array:
 	_touch(t, 0, Touch.NUMBERS, false)
 	if count != { "numbers": 1, "music": 0, "pause": 0, "help": 0 }:
 		out.append("a tap on the numbers button while paused is not the numbers' toggle alone: %s" % [count])
-	for mode in ["play", "pick", "ended", "won", "off"]:
+	for mode in ["play", "pick", "won", "off"]:
 		t.mode = mode
 		t.frame(Touch.REST)
 		_touch(t, 0, Touch.NUMBERS)
 		_touch(t, 0, Touch.NUMBERS, false)
 	if count.numbers != 1:
-		out.append("the numbers button answers where it is not drawn (playing, the cards, an ending, the win, the start screen)")
+		out.append("the numbers button answers where it is not drawn (playing, the cards, the win, the start screen)")
 	if Touch.NUMBERS.distance_to(Touch.MUSIC) < Touch.NUMBERS_REACH + Touch.MUSIC_REACH:
 		out.append("the numbers button and the note button both answer one tap")
 	if not Rect2(Vector2.ZERO, Touch.VIEW).grow(-Touch.EDGE + 5.0).has_point(Touch.NUMBERS) or Touch.NUMBERS.y > Touch.STICK_TOP:
@@ -468,7 +460,7 @@ static func _box_clicks(ui, records, w, win: bool, what: String) -> Array:
 	main.records = records
 	main.world = w
 	main.touch = Touch.new()
-	main.touch.mode = "won" if win else "ended"
+	main.touch.mode = "won"
 	main.touch.targets = ui.targets(w)
 	main.winning = win
 	var first: Rect2 = ui.first_box.get_global_rect()
@@ -488,7 +480,7 @@ static func _box_clicks(ui, records, w, win: bool, what: String) -> Array:
 	ui.winbox.frame(Touch.REST * 0.2)
 	if win:
 		_click(main, first.get_center())
-		if state.call() != idle or main.touch.box_press(first.get_center(), false) != "go_on":
+		if state.call() != idle or main.touch.box_press(first.get_center()) != "go_on":
 			out.append("a click on %s's first button answers %.1f s after it opened, before its %.1f s are over: %s" % [what, Touch.REST * 1.1, Winbox.WAIT, state.call()])
 		ui.winbox.frame(Winbox.WAIT)
 	for at in beside:
@@ -498,18 +490,11 @@ static func _box_clicks(ui, records, w, win: bool, what: String) -> Array:
 	if state.call() != idle:
 		out.append("a click beside %s's buttons, a right click on one, or the click made of a touch answers it: %s" % [what, state.call()])
 	if win:
-		if main.touch.box_press(second.get_center(), false) != "restart":
-			out.append("a click on %s's second button does not ask for a new run: %s" % [what, main.touch.box_press(second.get_center(), false)])
+		if main.touch.box_press(second.get_center()) != "restart":
+			out.append("a click on %s's second button does not ask for a new run: %s" % [what, main.touch.box_press(second.get_center())])
 		_click(main, first.get_center())
 		if state.call() != [false, false, []] or ui.winning or ui.winbox.open:
 			out.append("a click on %s's first button does not take the box away and keep the run going: %s" % [what, state.call()])
-	else:
-		_click(main, first.get_center())
-		var again: Array = main.pending.keys()
-		main.pending = {}
-		_click(main, second.get_center())
-		if again != ["restart"] or main.pending.keys() != ["retry"]:
-			out.append("a click on %s's buttons does not press restart and retry for the next step: %s, %s" % [what, again, main.pending.keys()])
 	main.touch.free()
 	main.free()
 	return out
@@ -694,16 +679,11 @@ static func _modes() -> Array:
 		out.append("touches steer or swing while the cards are up")
 	_touch(t, 0, AT, false)
 	_touch(t, 1, Touch.ATTACK, false)
-	t.mode = "ended"
-	t.frame(Touch.REST / 2.0)
+	t.mode = "off" # a run that ended: its result screen is up, and a tap on the field starts nothing
+	t.frame(Touch.REST * 2.0)
 	_touch(t, 0, AT)
-	_touch(t, 0, AT, false)
-	if t.take().has("restart"):
-		out.append("a tap restarts before the end has shown for %.1f s" % Touch.REST)
-	t.frame(Touch.REST)
-	_touch(t, 0, AT)
-	if t.take().keys() != ["restart"]:
-		out.append("a tap after the end does not restart")
+	if not t.take().is_empty():
+		out.append("a tap on the field after the end asks for something: only the result screen's buttons lead on")
 	_touch(t, 0, AT, false)
 	t.mode = "paused"
 	var resumed := [0]
@@ -758,7 +738,7 @@ static func _help() -> Array:
 	_touch(t, 0, Touch.PAUSE, false)
 	if helped[0] != 2 or paused[0] != 1:
 		out.append("the pause button on the pause screen does not go on, or brings the start screen back")
-	for mode in ["pick", "ended", "off"]:
+	for mode in ["pick", "off"]:
 		t.mode = mode
 		t.frame(0.1)
 		_touch(t, 0, Touch.HELP)
@@ -956,8 +936,8 @@ static func _reroll() -> Array:
 		p.close()
 		if [early, cards.has(true), on, p.reroll_at(button.get_center(), across, tall)] != [false, false, true, false]:
 			out.append("the reroll button (cards %d tall) answers too early, on or just under a card, not on itself, or with no offer up: %s" % [tall, [early, cards, on]])
-	if Picker.REROLL_KEY != KEY_R or Picker.hears(KEY_R) or Main.KEYS.get(KEY_R, "") != "restart":
-		out.append("R is not the reroll key while the offer is up and the restart key otherwise")
+	if Picker.REROLL_KEY != KEY_R or Picker.hears(KEY_R) or Main.KEYS.has(KEY_R) or ResultTest.Result.KEYS.get(KEY_R, "") != ResultTest.Result.RESTART:
+		out.append("R is not the reroll key while the offer is up, a new run on the result screen, and nothing on the field")
 	# The key waits as the button does: the second R of a double press on an end screen lands on the new run's first
 	# offer before it listens, and must not spend a reroll there.
 	var keys = Picker.new()
