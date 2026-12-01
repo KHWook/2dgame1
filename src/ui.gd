@@ -276,10 +276,16 @@ const PAUSE_GAP := 4.0 # between a line's icon, name, words and combo_hint, and 
 const PAUSE_EDGE := 4.0 # pixels of the view the pause box leaves free above and below it together
 ## The journey's map (src/journey.gd) and the camp (src/camp.gd): a full-screen panel each.
 const MAP_TITLE := "어디로 갈까"
-const MAP_KEYS := "← → 고르기 · ↑ ↓ 숙련 · Enter 가기"
+const MAP_KEYS := "← → 고르기 · ↓ 숙련과 단추 · Enter 가기"
+const MAP_KEYS_MASTERY := "← → 숙련 · ↑ ↓ 옮기기 · Enter 가기" # with the keys on the info panel's mastery row
+const MAP_KEYS_BUTTONS := "← → 고르기 · ↑ 위로 · Enter 누르기" # and on its buttons
 const MAP_TOUCH := "눌러서 고르기 · 한 번 더 눌러 가기"
 const MAP_NAMES := { "camp": "야영지", "endless": "끝없는 밤" }
-const MAP_INFO := Rect2(64.0, 124.0, 352.0, 102.0)
+const ENDLESS_IN := "%s 끝없는 밤" # a region's own endless, by the region's short name (Config.REGIONS' short)
+const MAP_INFO := Rect2(16.0, 124.0, 448.0, 102.0)
+const MAP_ENDLESS := "끝없는 밤 ▶" # the info panel's second button: the region's own endless (Journey.ENDLESS_GO)
+const MAP_ENDLESS_SHUT := "완료하면 열린다" # beside it, faint, until the region's first clear
+const MAP_ENDLESS_BEST := "최고 %d번째 밤" # beside it once open, the best kept run of it
 const MAP_INFO_MARGIN := 6.0 # the info panel's inner margin
 const MAP_GAP := 6.0 # between a line of the info panel and the mastery buttons (tools/touch_test.gd holds it)
 const MAP_DOT := 2.0 # the path's dots: this big, this far apart
@@ -403,6 +409,8 @@ var map_info_best: Label
 var map_info_note: Label # what the chosen mastery level does
 var map_go: PanelContainer
 var map_go_label: Label
+var map_endless: PanelContainer # the region's endless (Journey.ENDLESS_GO), and its line above it
+var map_endless_note: Label
 var map_less: PanelContainer # the mastery buttons and the level between them (Journey.LESS, Journey.MORE)
 var map_more: PanelContainer
 var map_mastery: Label
@@ -878,7 +886,10 @@ func _hide_hud() -> void:
 ## the line for what is on its way.
 func _top(w, delta: float) -> void:
 	var night: bool = w.phase == "night"
-	night_label.text = ("%s%s · 밤 %d/%d" % [w.R.name, MASTERY_AFTER % w.mastery if w.mastery > 0 else "", w.night, w.R.nights]) if w.region != "" else "%d번째 밤" % w.night
+	if w.region != "" and w.endless: # a region's endless: where, and how far
+		night_label.text = "%s · %d번째 밤" % [run_place(w.region, true), w.night]
+	else:
+		night_label.text = ("%s%s · 밤 %d/%d" % [w.R.name, MASTERY_AFTER % w.mastery if w.mastery > 0 else "", w.night, w.R.nights]) if w.region != "" else "%d번째 밤" % w.night
 	score_label.text = str(w.score)
 	pop = maxf(0.0, pop - delta / POP_TIME)
 	var right := Painter.VIEW.x - 4.0
@@ -1068,7 +1079,7 @@ func _offer(w, delta: float) -> void:
 ## What a dusk's offer says first: on the first night the goal, on a later one that dawn came and how many more
 ## dawns win the run; once the run is won (or its start was past the goal), only that dawn came.
 static func dusk_words(w) -> String:
-	if w.region != "": # a journey: toward its clear, not the win
+	if not w.endless: # a journey: toward its clear, not the win
 		return JOURNEY_FIRST % w.R.nights if w.night == 1 else JOURNEY_LEFT % (w.R.nights - w.night + 1)
 	if w.won or w.night > w.goal:
 		return "새벽이 왔다! "
@@ -2101,6 +2112,10 @@ func _map_build() -> void:
 	map_info_note = _label(info, SMALL, MUTED)
 	map_go = make_button(self, Journey.GO, MAP_GO)
 	map_go_label = map_go.get_child(0)
+	map_endless = make_button(self, Journey.ENDLESS_GO, MAP_ENDLESS)
+	map_endless_note = _label(self, SMALL, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+	map_endless_note.size = Vector2(Journey.ENDLESS_GO.size.x, 12.0)
+	map_endless_note.position = Vector2(Journey.ENDLESS_GO.position.x, Journey.ENDLESS_GO.position.y - 15.0)
 	map_less = make_button(self, Journey.LESS, "◀")
 	map_more = make_button(self, Journey.MORE, "▶")
 	map_mastery = _label(self, SMALL, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
@@ -2115,8 +2130,15 @@ static func place_name(id: String) -> String:
 	return Config.REGIONS[id].name if Config.REGIONS.has(id) else MAP_NAMES[id]
 
 
+## Where a run was, in a line: a region's name, a region's endless ("숲 끝없는 밤"), or the classic endless's.
+static func run_place(region: String, is_endless: bool) -> String:
+	if region == "":
+		return MAP_NAMES.endless
+	return ENDLESS_IN % Config.REGIONS[region].get("short", Config.REGIONS[region].name) if is_endless else place_name(region)
+
+
 func _map_show(on: bool) -> void:
-	for n in [map_box, map_title, map_shards, map_info, map_go, map_hint, map_less, map_more, map_mastery] + map_dots:
+	for n in [map_box, map_title, map_shards, map_info, map_go, map_endless, map_endless_note, map_hint, map_less, map_more, map_mastery] + map_dots:
 		n.visible = on
 	for node in map_nodes:
 		for key in ["frame", "icon", "lock", "flag", "name"]:
@@ -2133,7 +2155,7 @@ func _map_frame(w, delta: float) -> void:
 		return
 	map_shards.text = SHARDS % [SHARD_WORD, meta.shards if meta != null else 0]
 	map_first_label.position = Vector2(Frame.LEFT + _width(map_title) + FIRST_GAP, Frame.COUNTER_TOP + 2.0)
-	map_hint.text = MAP_TOUCH if touch else MAP_KEYS
+	map_hint.text = MAP_TOUCH if touch else { "mastery": MAP_KEYS_MASTERY, "buttons": MAP_KEYS_BUTTONS }.get(journey.zone, MAP_KEYS)
 	var ids: Array = Journey.ids()
 	for i in ids.size():
 		var id: String = ids[i]
@@ -2168,15 +2190,29 @@ func _map_frame(w, delta: float) -> void:
 	if most >= 0 and not locked:
 		var level: int = journey.chosen()
 		map_mastery.text = MASTERY % level
-		style_button(map_less, false, level > 0 and journey.listening())
-		style_button(map_more, false, level < most and journey.listening())
+		var on_row: bool = journey.zone == "mastery" and not touch
+		style_button(map_less, on_row, level > 0 and journey.listening())
+		style_button(map_more, on_row, level < most and journey.listening())
 		if level > 0:
 			map_info_note.text = MAP_MASTERY_ON % [level, SHARD_WORD, roundi(Config.MASTERY.shards * level * 100.0)]
 		elif most == 0:
 			map_info_note.text = MAP_MASTERY_NONE % Config.MASTERY.most
 		else:
 			map_info_note.text = MAP_MASTERY_OFF
-	style_button(map_go, false, not locked and journey.listening()) # faint for a locked place: why is on the line beside it
+	var buttons: Array = journey.buttons()
+	var keyed: bool = journey.zone == "buttons" and not touch
+	style_button(map_go, keyed and buttons[clampi(journey.button, 0, buttons.size() - 1)] == Journey.GO_ID, not locked and journey.listening()) # faint for a locked place: why is on the line beside it
+	var region: bool = buttons.has(Journey.ENDLESS_ID)
+	map_endless.visible = region
+	map_endless_note.visible = region
+	if region:
+		var open: bool = journey.endless_open()
+		var shake := Vector2(roundf(sin(clock_time * 60.0) * 2.0), 0.0) if journey.refused > 0.0 and journey.refused_endless else Vector2.ZERO
+		map_endless.position = Journey.ENDLESS_GO.position + shake
+		style_button(map_endless, keyed and journey.button == 0, open and journey.listening()) # faint until the first clear: why is on the line above it
+		var best: Dictionary = records.best_endless(id) if records != null and open else {}
+		map_endless_note.text = MAP_ENDLESS_SHUT if not open else (MAP_ENDLESS_BEST % best.night if not best.is_empty() else "")
+		map_endless_note.add_theme_color_override("font_color", MUTED if not open else GOLD)
 
 
 ## How wide the map's line about a place may be: from the info panel's margin to the mastery buttons, a gap short.
@@ -2185,7 +2221,7 @@ static func map_text_width() -> float:
 
 
 ## What the map says of a place: [facts, what it is like, how far it has gone (or why it is locked)].
-static func place_info(id: String, store, recs) -> Array:
+static func place_info(id: String, store, _recs = null) -> Array:
 	if id == Journey.CAMP:
 		var have := 0
 		var most := 0
@@ -2193,9 +2229,6 @@ static func place_info(id: String, store, recs) -> Array:
 			most += Config.CAMP[item].levels.size()
 			have += store.level(item) if store != null else 0
 		return [SHARDS % [SHARD_WORD, store.shards if store != null else 0], "불씨 조각으로 단련을 산다. 모든 판에 남는다", "단련 %d/%d단계" % [have, most]]
-	if id == Journey.ENDLESS:
-		var best: int = recs.best() if recs != null else 0
-		return ["끝이 없다 · 3번째 밤마다 보스", "단련도 장비도 없이, 버틸 수 있는 데까지 버텨라", ("최고 %d점" % best) if best > 0 else "아직 기록이 없다"]
 	var reg: Dictionary = Config.REGIONS[id]
 	var bosses := [MAP_ANY_BOSS] # a turn of the run's boss order (World.boss_order): another every run
 	if reg.bosses[reg.nights].has("kinds"):

@@ -53,7 +53,7 @@ func _initialize() -> void:
 				character = a.substr(7)
 			if a.begins_with("--region="):
 				region = a.substr(9)
-		print(Balance.run(args.has("--late"), character, region, Balance.meta_flag(args), args.has("--long"), mastery))
+		print(Balance.run(args.has("--late"), character, region, Balance.meta_flag(args), args.has("--long"), mastery, args.has("--endless")))
 		print("verify: PASS")
 		quit(0)
 		return

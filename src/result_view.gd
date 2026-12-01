@@ -160,7 +160,7 @@ static func keys(info: Dictionary) -> String:
 
 ## The run in one line: where (and at which mastery), who, the night it ended on, the score.
 static func line_of(info: Dictionary) -> String:
-	var where: String = Ui.place_name(info.region if info.region != "" else "endless")
+	var where: String = Ui.run_place(info.region, info.get("endless", info.region == ""))
 	if info.get("mastery", 0) > 0:
 		where += Ui.MASTERY_AFTER % info.mastery
 	return where + Ui.HINT_GAP + LINE % [Config.CHARACTERS[info.character].name, info.night, info.score]
@@ -283,7 +283,7 @@ func _fill(info: Dictionary) -> void:
 		var how: String = Ui.BOARD_WON if run.get("won", false) else Ui.BOARD_LONG if run.get("mode", "") == "long" else ""
 		board_rows[i][0].text = BOARD_ROW % [i + 1, run.score, how] + (BOARD_NOW if now else "")
 		board_rows[i][0].add_theme_color_override("font_color", Ui.GOLD if now else Ui.CREAM)
-		board_rows[i][1].text = BOARD_WHERE % [Ui.place_name(run.region if run.get("region", "") != "" else "endless"), Config.CHARACTERS[run.char].name, run.night]
+		board_rows[i][1].text = BOARD_WHERE % [Ui.run_place(run.get("region", ""), run.get("endless", false)), Config.CHARACTERS[run.char].name, run.night]
 	var steps: Array = Result.steps(info)
 	next_box.visible = not steps.is_empty()
 	next_head.visible = next_box.visible

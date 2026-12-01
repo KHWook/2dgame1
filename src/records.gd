@@ -32,8 +32,13 @@ const SHOWN := 5 # runs listed under an ending
 ## "numbers" came later without a bump: a file without it reads as on, and an older version keeps it as it was; so
 ## did "told" (the things whose first-sight hint has been shown, Looks.HINTS: each is told once on this device, not
 ## once a session): a file without it has told nothing yet, and an entry this version has no hint for is kept.
-const VERSION := 4
-const READS := [1, 2, 3, 4]
+## 5: every region has its own endless (Config.REGION_ENDLESS): an endless run says "endless" and its "region"; a
+## run of an older file without a region was the one endless there was, and reads as the forest's endless. Beside the
+## runs, "played_endless": this player has played endless (an endless run was ever kept), which keeps the forest's
+## endless open for them though the forest is not cleared (src/meta.gd's endless_open), whatever the list keeps.
+const VERSION := 5
+const READS := [1, 2, 3, 4, 5]
+const OLD_ENDLESS := "forest" # the region the endless runs of an older file (and of the classic endless) are counted under
 const FILE := "user://records.json"
 const ENDINGS := World.ENDINGS # the world's phases that end a run (a journey's "clear" too)
 const GUIDE_FILE := "user://guide.json"
@@ -49,7 +54,8 @@ const AS_READ := "char as read" # in a run in memory only: its "char" in the fil
 var path: String
 var guide_path: String
 var character_path: String
-var runs: Array = [] # best first: { "score", "night", "seed", "picks", "date", "char", "won", "mode", "region", "mastery", "meta" }
+var runs: Array = [] # best first: { "score", "night", "seed", "picks", "date", "char", "won", "mode", "region", "endless", "mastery", "meta" }
+var played_endless := false # an endless run was ever kept here (the forest's endless stays open: src/meta.gd)
 var opened: Array = [] # the characters that can be chosen
 var wins := {} # character id -> runs won with it
 var music := true
@@ -208,7 +214,11 @@ func _run(w, seed_value: int, date: String) -> Dictionary:
 	var run := { "score": w.score, "night": w.night, "seed": seed_value, "picks": w.picks.duplicate(), "date": date, "char": w.character, "won": w.won }
 	if mode != "":
 		run["mode"] = mode
-	if w.region != "":
+	if w.endless: # a region's endless, or the classic one counted as the forest's
+		run["region"] = w.region if w.region != "" else OLD_ENDLESS
+		run["endless"] = true
+		played_endless = true
+	else:
 		run["region"] = w.region
 		run["mastery"] = w.mastery
 	if not w.meta.is_empty():
@@ -309,6 +319,14 @@ func best() -> int:
 	return runs[0].score if not runs.is_empty() else 0
 
 
+## The best kept run of a region's endless ({} when none is kept).
+func best_endless(region: String) -> Dictionary:
+	for run in runs:
+		if run.get("endless", false) and run.get("region", "") == region:
+			return run
+	return {}
+
+
 ## Higher score first; on a tie, the later night; then the older run, so a tie never takes a place from it.
 static func _better(a: Dictionary, b: Dictionary) -> bool:
 	if a.score != b.score:
@@ -350,10 +368,14 @@ func _load() -> void:
 		}, true)
 		if r.has("char") and not is_same(r.char, run.char):
 			run[AS_READ] = r.char
-		for key in ["region", "mastery", "meta"]: # a journey's, read only as far as they make sense here
+		for key in ["region", "mastery", "meta", "endless"]: # a journey's, read only as far as they make sense here
 			if run.has(key):
 				run.erase(key)
-		if region_id(r.get("region")) != "":
+		if region_id(r.get("region")) == "" or is_same(r.get("endless"), true): # endless: before version 5, the forest's
+			run["region"] = region_id(r.get("region")) if region_id(r.get("region")) != "" else OLD_ENDLESS
+			run["endless"] = true
+			played_endless = true
+		else:
 			run["region"] = region_id(r.region)
 			run["mastery"] = mastery_level(r.get("mastery", 0))
 		if not camp_levels(r.get("meta")).is_empty():
@@ -383,6 +405,7 @@ func _load() -> void:
 		told.append(TUTORIAL) # ended a run: it is not started for them (the guide's last page starts it again)
 	numbers = not is_same(data.get("numbers"), false)
 	online = not is_same(data.get("online"), false)
+	played_endless = played_endless or is_same(data.get("played_endless"), true)
 
 
 ## Saves everything kept (write), and warns when it could not be.
@@ -407,7 +430,7 @@ func write() -> String:
 	var all_wins: Dictionary = _raw.wins.duplicate() if typeof(_raw.get("wins")) == TYPE_DICTIONARY else {}
 	all_wins.merge(wins, true)
 	var data: Dictionary = _raw.duplicate()
-	data.merge({ "version": VERSION, "runs": runs.map(_as_read) + _odd, "open": opened + _odd_open, "wins": all_wins, "music": music, "numbers": numbers, "online": online, "told": told }, true)
+	data.merge({ "version": VERSION, "runs": runs.map(_as_read) + _odd, "open": opened + _odd_open, "wins": all_wins, "music": music, "numbers": numbers, "online": online, "told": told, "played_endless": played_endless }, true)
 	var part := PART % path
 	var f := FileAccess.open(part, FileAccess.WRITE)
 	if f == null:

@@ -474,7 +474,9 @@ const FILLERS := {
 const ATTACK_TIMES := ["attack_time", "attack_hit_at", "attack_hit_until"]
 
 ## Journey (여정): regions with a set number of nights, the last one a boss night; endless (끝없는 밤) is the game
-## with no region, exactly as it has always been. A region row: name, nights, text (one line about what is new there),
+## with no region, exactly as it has always been (the replay's and the balance tool's; the map offers each region's
+## own endless instead, REGION_ENDLESS). A region row: name, short (its name on the leaderboard's tabs and in a run's
+## line: "숲 끝없는 밤"), nights, text (one line about what is new there),
 ## after (the region that must be cleared first, "" for none), bosses (night -> { kinds or turn, strength }: who comes
 ## that night, through the boss system, as strong as strength makes them: kinds named, or the boss at that turn of
 ## the run's own order (World.boss_order); a region has bosses only on these nights),
@@ -515,19 +517,19 @@ const HEART_NIGHTS := [
 ]
 const REGIONS := {
 	"forest": {
-		"name": "어두운 숲", "nights": 5, "text": "늘 지키던 숲. 3·5번째 밤에 보스가 온다", "after": "",
+		"name": "어두운 숲", "short": "숲", "nights": 5, "text": "늘 지키던 숲. 3·5번째 밤에 보스가 온다", "after": "",
 		"bosses": { 3: { "turn": 0, "strength": 0.6 }, 5: { "turn": 1, "strength": 1.0 } },
 		"clear_shards": 60, "wood_mult": 0.88,
 	},
 	"swamp": {
-		"name": "안개 늪", "nights": 6, "text": "빛이 좁고 진흙이 발을 잡는다. 독 슬라임이 산다", "after": "forest",
+		"name": "안개 늪", "short": "늪", "nights": 6, "text": "빛이 좁고 진흙이 발을 잡는다. 독 슬라임이 산다", "after": "forest",
 		"bosses": { 3: { "kinds": ["shade_lord"], "strength": 0.5 }, 6: { "kinds": ["slime_king"], "strength": 2.4 } },
 		"clear_shards": 100, "nights_table": SWAMP_NIGHTS, "light_mult": 0.82, "look": "swamp", "wood_mult": 0.92,
 		"summon": { "slime_king": "poison_slime" },
 		"bog": { "count": 6, "radius": [13.0, 22.0], "keep_away": 34.0, "apart": 6.0, "tries": 20, "slow": 0.6, "enemy_slow": 0.7 },
 	},
 	"ruins": {
-		"name": "무너진 성터", "nights": 6, "text": "벽이 길을 막는다. 궁수, 방패병, 석상이 산다", "after": "swamp",
+		"name": "무너진 성터", "short": "성터", "nights": 6, "text": "벽이 길을 막는다. 궁수, 방패병, 석상이 산다", "after": "swamp",
 		"bosses": { 3: { "kinds": ["boar_chief"], "strength": 0.6 }, 6: { "kinds": ["shade_lord"], "strength": 1.6 } },
 		"clear_shards": 140, "nights_table": RUINS_NIGHTS, "look": "ruins", "wood_mult": 1.1,
 		"summon": { "shade_lord": "shieldman", "boar_chief": "archer" },
@@ -535,11 +537,23 @@ const REGIONS := {
 			"apart": 20.0, "edge": 22.0, "tries": 30 },
 	},
 	"heart": {
-		"name": "어둠의 심장", "nights": 5, "text": "밤이 시작된 곳. 마지막 밤에 군주가 횃불을 삼킨다", "after": "ruins",
+		"name": "어둠의 심장", "short": "심장", "nights": 5, "text": "밤이 시작된 곳. 마지막 밤에 군주가 횃불을 삼킨다", "after": "ruins",
 		"bosses": { 5: { "kinds": ["night_lord"], "strength": 1.0, "at": 0.03 } },
 		"clear_shards": 250, "nights_table": HEART_NIGHTS, "look": "heart", "light_mult": 0.9, "finale": true, "climb": true,
 	},
 }
+
+## A region's endless (끝없는 밤: World.endless with a region; its first clear opens it, src/meta.gd): the region's
+## ground, look, enemies, omens and hazards, its nights in order and then on past its table the way endless goes on
+## past NIGHTS (LATER_NIGHTS: a heavier burn, a shorter gap; tiers by TIER_NIGHTS), and never a clear. Its boss nights
+## come round again every REGIONS nights (the forest's 3rd and 5th: the 8th and 10th, the 13th and 15th, ...), a
+## turn-taking boss going on to the next kind of the run's boss order, each round's bosses boss_grow more as strong
+## as the first round's (boss_most times at most). The heart's endless is played in the throne room (one screen, no
+## climb), and its last night, the night lord's, comes round with the rest: the lord swallows the torch, and when it
+## falls the torch comes back and dawn comes at once. A finale region's last table row is the lord's: its other nights
+## past the table use the row before it. No gear, no mastery, no chests; the night-goal win (GOAL, the long night) as
+## endless has it.
+const REGION_ENDLESS := { "boss_grow": 0.25, "boss_most": 3.0 }
 
 ## 숙련 (mastery): every clear of a region raises the level its next runs there are played at, up to most (the
 ## journey's map lets the player go back down: src/meta.gd keeps both). A level is a run input like the seed. Level

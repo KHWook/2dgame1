@@ -111,9 +111,11 @@ static func stands(w, list: Array) -> void:
 static func paint_ground(img: Image, w) -> void:
 	if w.grove != null and _laid_grove(w): # the forest's edge is darker where the trees stand (a court's or a river's side is not)
 		paint_grove(img, Rect2i(w.grove))
+	var road: Color = Sprites.PALETTE[ROAD]
+	if w.throne: # the heart's endless: the throne room alone
+		img.fill_rect(Rect2i(Config.FIELD), road)
 	if w.climb.is_empty():
 		return
-	var road: Color = Sprites.PALETTE[ROAD]
 	img.fill_rect(Rect2i(Config.FIELD), road) # the throne room's floor, paved like the road up to it
 	for i in w.climb.legs.size():
 		var way: Array = [w.climb.stands[i]] + w.climb.legs[i]

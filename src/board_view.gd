@@ -2,8 +2,8 @@
 ## on the journey's map (src/journey.gd's BOARD) and in the camp (src/camp.gd's BOARD): src/ui.gd makes one of these
 ## over everything it draws and calls frame() every frame. It reads the screen's state and changes only what is typed.
 ## Words are Labels (C1) in src/ui.gd's palette and pixel fonts, laid out in the frame every menu screen has
-## (src/frame.gd) with src/ui.gd's buttons and tabs: the title and, in the counter's place, how the connection is;
-## the tabs; the list; the line of buttons (back, then the screen's own from the right); the line of keys. The list's
+## (src/frame.gd) with src/ui.gd's buttons and tabs: the title, beside it the two modes (여정, 끝없는 밤) and, in the
+## counter's place, how the connection is; the region tabs; the list; the line of buttons (back, then the screen's own from the right); the line of keys. The list's
 ## rows are lines to read, not things to press: they have no edge, every other one a shade lighter, mine gold-edged.
 ## A box over the board is the frame again, small (BoardScreen.BOX).
 ## The field is a LineEdit (the IME on a desktop and in a desktop browser, the keyboard on a phone app); on the web with
@@ -26,7 +26,7 @@ const Frame := preload("res://src/frame.gd")
 signal asked(did: String) # Enter or Esc in the field: what the screen made of it (submit, cancel), for src/main.gd
 
 const TITLE := "순위표"
-const TAB_NAMES := { "endless": "끝없는 밤", "forest": "숲", "swamp": "늪", "ruins": "성터", "heart": "심장" }
+const MODE_NAMES := { "journey": "여정", "endless": "끝없는 밤" }
 const KEYS := "← → 탭 · ↑ ↓ 옮기기 · PgUp PgDn 쪽 · Enter 누르기 · Esc 돌아가기"
 const TOUCH := "탭을 눌러 고르기 · ▲ ▼ 쪽"
 const LOADING := "불러오는 중"
@@ -95,6 +95,7 @@ var title: Label
 var hint: Label
 var status: Label
 var tabs: Array = []
+var modes: Array = [] # the journey's and the endless night's, on the title's line
 var rows: Array = [] # per row: { frame, style, rank, icon, name, hero, nights, score }
 var mine: Dictionary # the row under the list: this player's best when it is not among them
 var message: Label # loading, offline, nothing yet: over the rows
@@ -130,6 +131,8 @@ func build(the_ui) -> void:
 	status = _label(self, Ui.SMALL, Ui.GOLD, HORIZONTAL_ALIGNMENT_RIGHT) # in the counter's place
 	status.size = Vector2(220.0, 12.0)
 	status.position = Vector2(Frame.RIGHT - 220.0, Frame.COUNTER_TOP + 2.0)
+	for i in BoardScreen.MODES.size():
+		modes.append(Ui.make_button(self, BoardScreen.mode_rect(i), MODE_NAMES[BoardScreen.MODES[i]], true))
 	for i in BoardScreen.tabs().size():
 		tabs.append(Ui.make_button(self, BoardScreen.tab_rect(i), tab_name(BoardScreen.tabs()[i]), true))
 	for i in BoardScreen.PER_PAGE:
@@ -211,9 +214,10 @@ func build(the_ui) -> void:
 	_show_box("")
 
 
-## A tab's word: the endless night, or a region's short name (its full name for a region this table does not know).
+## A tab's word: a region's short name (Config.REGIONS' short; its full name for a region without one).
 static func tab_name(id: String) -> String:
-	return TAB_NAMES.get(id, Config.REGIONS.get(id, {}).get("name", id))
+	var row: Dictionary = Config.REGIONS.get(id, {})
+	return row.get("short", row.get("name", id))
 
 
 ## A name from the server as the pixel font can draw it: every character it lacks becomes UNKNOWN, at most NAME_MOST
@@ -299,6 +303,8 @@ func _board_frame(s) -> void:
 	note.add_theme_color_override("font_color", Ui.FRESH if s.note_good else Ui.RED)
 	status.text = STATUS_NO_NAME % s.status if s.my_name == "" and on else s.status
 	status.add_theme_color_override("font_color", Ui.GOLD if on else Ui.MUTED)
+	for i in modes.size():
+		Ui.style_tab(modes[i], s.mode == i, s.zone == "modes" and s.mode == i and s.panel == "", s.listening())
 	for i in tabs.size():
 		Ui.style_tab(tabs[i], s.tab == i, s.zone == "tabs" and s.tab == i and s.panel == "", s.listening())
 	var list: Array = s.rows()
@@ -413,7 +419,7 @@ func _set_field(hold: String, most: int) -> void:
 
 
 func _show_board(on: bool) -> void:
-	for n in [screen_box, title, hint, note, status, message, page_up, page_down, page_label] + tabs + buttons.values():
+	for n in [screen_box, title, hint, note, status, message, page_up, page_down, page_label] + modes + tabs + buttons.values():
 		n.visible = on
 	for r in rows:
 		r.frame.visible = on

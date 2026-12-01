@@ -5,6 +5,8 @@
 ## --char=ID                   with that character (Config.CHARACTERS; the knight by default), --char=all for each
 ## --region=ID                 a journey through that region (Config.REGIONS), --region=all for each: how often the
 ##                             bot clears it, and the night it falls on when it does not
+## --endless                   with --region=ID (or all): that region's endless (Config.REGION_ENDLESS) instead, for
+##                             at most STEPS (LONG_STEPS with --long), counted as the classic endless is
 ## --long                      for at most LONG_STEPS (about the twentieth night) instead of STEPS, so a strong run
 ##                             is not counted where the shorter run leaves it standing (with --meta=max: the camp's gain)
 ## --mastery=N                 a journey at that mastery level (Config.MASTERY)
@@ -79,21 +81,21 @@ static func max_meta() -> Dictionary:
 	return World.max_camp()
 
 
-static func run(late := false, character := "knight", region := "", meta := {}, long := false, mastery := 0) -> String:
+static func run(late := false, character := "knight", region := "", meta := {}, long := false, mastery := 0, endless := false) -> String:
 	if character == "all":
 		var each := []
 		for id in Config.CHARACTERS:
-			each.append(run(late, id, region, meta, long, mastery))
+			each.append(run(late, id, region, meta, long, mastery, endless))
 		return "\n".join(each)
 	if region == "all":
 		var each := []
 		for id in Config.REGIONS:
-			each.append(run(late, character, id, meta, long, mastery))
+			each.append(run(late, character, id, meta, long, mastery, endless))
 		return "\n".join(each)
-	if region != "":
+	if region != "" and not endless:
 		return _journey(character, region, meta, mastery)
 	var lines := []
-	var tag := "%s%s%s%s" % [" (late)" if late else "", " (long)" if long else "", "" if character == "knight" else " " + character, _meta_tag(meta)]
+	var tag := "%s%s%s%s%s" % [" " + region + " endless" if region != "" else "", " (late)" if late else "", " (long)" if long else "", "" if character == "knight" else " " + character, _meta_tag(meta)]
 	var all_fell := {}
 	for slot in [1, 2, 3]:
 		var fell := {} # night -> how many runs ended on it
@@ -101,7 +103,7 @@ static func run(late := false, character := "knight", region := "", meta := {}, 
 		var nights := 0
 		var score := 0
 		for seed_value in range(1, SEEDS + 1):
-			var m: Dictionary = _late(seed_value, slot, character, meta) if late else Replay.play(seed_value, slot, LONG_STEPS if long else STEPS, character, "", meta).summary
+			var m: Dictionary = _late(seed_value, slot, character, meta, region) if late else Replay.play(seed_value, slot, LONG_STEPS if long else STEPS, character, region, meta, 0, region != "").summary
 			fell[m.night] = fell.get(m.night, 0) + 1
 			all_fell[m.night] = all_fell.get(m.night, 0) + 1
 			ends[m.phase] = ends.get(m.phase, 0) + 1
@@ -157,8 +159,8 @@ static func _nights(fell: Dictionary, last: int) -> String:
 
 
 ## One run from the dusk of night LATE_FROM: how it ended.
-static func _late(seed_value: int, slot: int, character: String, meta := {}) -> Dictionary:
-	var w = World.new(seed_value, character, "", meta)
+static func _late(seed_value: int, slot: int, character: String, meta := {}, region := "") -> Dictionary:
+	var w = World.new(seed_value, character, region, meta, 0, region != "")
 	w.begin_at(LATE_FROM, slot)
 	var bot = Bot.new(slot)
 	for s in LATE_STEPS:
