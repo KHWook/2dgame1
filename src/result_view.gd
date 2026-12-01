@@ -36,16 +36,16 @@ const KEYS_CHESTS := "Enter 상자 열기"
 const KEYS := "← → 고르기 · Enter 누르기 · R 다시 하기 · T 같은 판"
 const KEYS_MAP := " · C 야영지 · Esc 지도"
 const TOUCH := "눌러서 고르기"
-const RUN := Rect2(Frame.LEFT, Frame.TOP, 268.0, 122.0) # the run's box
-const BOARD := Rect2(292.0, Frame.TOP, 172.0, 122.0) # the best runs, beside it
-const NEXT := Rect2(Frame.LEFT, 180.0, 448.0, 44.0) # what to do next
+const RUN := Rect2(Frame.LEFT, Frame.TOP, 268.0, 128.0) # the run's box: two lines of a full build's icons at twice their size, the shards, their parts, the chests
+const BOARD := Rect2(292.0, Frame.TOP, 172.0, 128.0) # the best runs, beside it, as tall
+const NEXT := Rect2(Frame.LEFT, 186.0, 448.0, 40.0) # what to do next, two lines, down to the frame's bottom
 const NEXT_BACK := Color(0.2, 0.15, 0.1, 1.0)
 const INSIDE := 8.0 # from a box's edge to what it holds
-const ICON := 18.0 # an upgrade's icon at twice its size
-const ICON_GAP := 2.0
-const CHEST_ICON := 11.0 # an item's icon, as wide as the widest
+const ICON := Painter.ICON_SIZE * 2.0 # an upgrade's icon at twice its size
+const ICON_GAP := 1.0 # each icon wears its own outline, so one pixel keeps two apart
+const CHEST_ICON := Painter.ICON_SIZE # an item's icon
 const CHEST_TALL := 22.0 # the line of the chests' items: an 11x11 icon at twice its size (Frame.ICON_ROOM)
-const ICONS_WIDE := 12 # icons on a line of the run's box
+const ICONS_WIDE := 11 # icons on a line of the run's box at twice their size: as many as its inside holds
 const BOARD_SHOWN := 3 # the best runs listed: two lines each
 const LINE_TOP := Frame.TABS_TOP + 1.0
 
@@ -224,9 +224,9 @@ func _fill(info: Dictionary) -> void:
 	var sorted := []
 	for side in Looks.SIDES:
 		sorted.append_array(held.filter(func(id): return Looks.side(id) == side))
-	var small: bool = sorted.size() > ICONS_WIDE * 2 # more than two lines' worth: at their own size, twice as many a line
+	var small: bool = sorted.size() > ICONS_WIDE * 2 # more than two lines' worth: at their own size, as many a line as fit
 	var step := (ICON / 2.0 if small else ICON) + ICON_GAP
-	var wide := ICONS_WIDE * 2 if small else ICONS_WIDE
+	var wide := floori((RUN.size.x - 2.0 * INSIDE + ICON_GAP) / step) if small else ICONS_WIDE
 	for i in icons.size():
 		var icon: TextureRect = icons[i]
 		icon.visible = i < sorted.size()

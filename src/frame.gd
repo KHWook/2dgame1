@@ -8,8 +8,8 @@
 ## src/journey.gd, ...), and src/ui.gd draws the title, the counter, the buttons and the hint line there
 ## (frame_title, frame_counter, frame_hint, button, tab).
 ## Sizes are a thumb's: a tab and a button are 24 tall (tools/touch_test.gd and the screens' tests hold the least).
-## Icons are drawn at twice their size in rows and cards; a row's inside is at least 22 tall so the 11x11 icons to
-## come (22 at twice) fit where today's 9x9 (18) sit.
+## Icons are drawn at twice their size in rows and cards; a row's inside is at least 22 tall so an 11x11 icon
+## (Painter.ICON_SIZE, 22 at twice) fits.
 extends RefCounted
 
 const VIEW := Vector2(480.0, 270.0)

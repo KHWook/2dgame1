@@ -136,7 +136,7 @@ const PLACES := { "camp": "node_camp", "endless": "node_endless" }
 const PLACE := "node_%s"
 const MAP_MARKS := ["lock", "flag", "shard", "icon_reroll"]
 const CAMP_ICONS := { "vigor": "icon_sturdy", "kindling": "icon_big_logs", "haul": "icon_quick_hands", "reroll": "icon_reroll", "head_start": "icon_spark",
-	"knight/sweep": "icon_spin", "knight/long_arm": "icon_long_blade", "knight/ward": "heart",
+	"knight/sweep": "icon_spin", "knight/long_arm": "icon_long_blade", "knight/ward": "icon_ward",
 	"woodcutter/dry_wood": "icon_big_logs", "woodcutter/wide_chop": "icon_wide_swing", "woodcutter/ember_axe": "icon_fire_blade",
 	"mage/big_splash": "icon_wide_swing_mage", "mage/far_ember": "icon_long_blade_mage", "mage/first_pierce": "icon_spin_mage",
 	"stride": "icon_stride", "sweet_berry": "icon_sweet_berry", "near_wood": "icon_near_wood", "banked": "icon_banked",
