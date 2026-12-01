@@ -13,6 +13,7 @@ const Sprites := preload("res://src/art/sprites.gd")
 const World := preload("res://src/sim/world.gd")
 const Night := preload("res://src/art/night.gd")
 const TerrainPainter := preload("res://src/art/terrain_painter.gd")
+const Looks := preload("res://src/art/looks.gd")
 
 const SLACK := 2 # pixels of an area whose middle lies on the polygon's very line, which either side may claim
 
@@ -25,6 +26,8 @@ static func run() -> Array:
 	out.append_array(_tier_colours())
 	out.append_array(_night_lights())
 	out.append_array(_terrain_pieces())
+	out.append_array(_enemy_pictures())
+	out.append_array(_stone())
 	return out
 
 
@@ -264,4 +267,90 @@ static func _terrain_pieces() -> Array:
 	block.fill(Color.WHITE)
 	var rim: Image = TerrainPainter.rim(block)
 	_expect(out, "an obstacle's rim is a ring one pixel outside it: bigger by one all round, clear inside, no corners", [rim.get_size(), _lit(rim, 1, 0), _lit(rim, 2, 2), _lit(rim, 0, 0)], [Vector2i(6, 5), true, false, false])
+	return out
+
+
+## Every picture an enemy is drawn with (Painter._kind: each kind and each boss's decoys, at every tier it comes at,
+## both frames, as is, mirrored, white and mirrored white) is in the atlas and is that frame's own shape, pixel for
+## pixel: none is missing, none is a blank or filled box. The coloured ones have colour; only the white ones (a blow's
+## flash, a mark's blink, a gargoyle turned to stone) are white.
+static func _enemy_pictures() -> Array:
+	var out := []
+	var atlas: Image = Sprites.atlas_image()
+	var kinds: Array = Config.ENEMY_TYPES.keys()
+	for kind in Looks.DECOYS:
+		if not kinds.has(Looks.DECOYS[kind]):
+			kinds.append(Looks.DECOYS[kind])
+	for kind in kinds:
+		var tiers: int = 1 + Sprites.TIERS.get(kind, []).size()
+		for frame in Looks.FRAMES:
+			var name: String = frame % kind
+			for tier in range(1, tiers + 1):
+				var coloured := Sprites.tiered(name, tier)
+				for way in [[coloured, false, false], [coloured + "<", true, false], [name + "!", false, true], [name + "<!", true, true]]:
+					var problem := _picture_problem(atlas, way[0], coloured, way[1], way[2])
+					if problem != "":
+						out.append("%s: %s" % [way[0], problem])
+	return out
+
+
+## What is wrong with the picture under key, drawn for the sprite (mirrored, white), or "" when it is right.
+static func _picture_problem(atlas: Image, key: String, sprite: String, mirrored: bool, white: bool) -> String:
+	if not Sprites.has_picture(key):
+		return "no picture under this key (it would be drawn as nothing, or crash)"
+	var tex = Sprites.picture(key)
+	var want: Image = Sprites.image(sprite)
+	if mirrored:
+		want.flip_x()
+	var got: Image = atlas.get_region(Rect2i(tex.region)) if tex is AtlasTexture else tex.get_image()
+	if got.get_size() != want.get_size():
+		return "its picture is %s, its sprite %s" % [got.get_size(), want.get_size()]
+	var lit := 0
+	var whites := 0
+	for y in want.get_height():
+		for x in want.get_width():
+			var a: bool = want.get_pixel(x, y).a > 0.5
+			if a != (got.get_pixel(x, y).a > 0.5):
+				return "its shape is not its sprite's (pixel %d,%d)" % [x, y]
+			if a and not want.get_pixel(x, y).is_equal_approx(Sprites.PALETTE["k"]):
+				lit += 1
+				whites += 1 if got.get_pixel(x, y).is_equal_approx(Color.WHITE) else 0
+	if lit == 0:
+		return "it is blank inside its outline"
+	if white and whites != lit:
+		return "its white picture is not white inside its outline"
+	if not white and whites == lit:
+		return "its coloured picture is all white"
+	return ""
+
+
+## A gargoyle the keeper looks at is stone (Foes.watched): it is drawn as its own frame's shape, white tinted to
+## Painter.STONE, in the standing things the night shades, and nothing is laid over it on the layer the night does
+## not shade (the old grey box read as a white square with eyes out in the dark). Looked away from, its own colours.
+static func _stone() -> Array:
+	var out := []
+	var w = World.new(1, "knight", "ruins")
+	w.phase = "night"
+	w.walls = []
+	w.player.pos = Vector2(200.0, 135.0)
+	w.player.face = Vector2.RIGHT
+	var e = Enemy.new("gargoyle", w.player.pos + Vector2(40.0, 0.0), 2)
+	w.enemies = [e]
+	var painter = Painter.new(1)
+	painter.set_look(w)
+	var drawn := []
+	for facing in [Vector2.RIGHT, Vector2.LEFT]:
+		w.player.face = facing
+		w.steps += 1
+		painter._crowd(w)
+		var k: Dictionary = painter._picture[0]
+		var mine: Array = painter._standing(w).filter(func(s): return s[0] == e.pos.y + 4.0)
+		if mine.size() != 1:
+			out.append("the gargoyle is not among the standing things once (%d)" % mine.size())
+			return out
+		var frames: Array = k.frames[painter._frame[0]]
+		drawn.append([Painter.stone(e, w), mine[0][2] == frames[painter._mirror[0] + 2], mine[0][4] == Painter.STONE])
+	_expect(out, "a gargoyle looked at is drawn in its white shape tinted stone; looked away from, as it is", drawn, [[true, true, true], [false, false, false]])
+	_expect(out, "nothing is laid over a gargoyle on the layer the night does not shade",
+		FileAccess.get_file_as_string("res://src/art/realm_painter.gd").contains("statue"), false)
 	return out

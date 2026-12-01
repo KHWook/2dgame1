@@ -13,6 +13,7 @@ const Config := preload("res://src/sim/config.gd")
 const Realm := preload("res://src/sim/realm.gd")
 const Terrain := preload("res://src/sim/terrain.gd")
 const Climb := preload("res://src/sim/climb.gd")
+const ClimbGuide := preload("res://src/art/climb_guide.gd")
 const Bot := preload("res://src/bot.gd")
 const Painter := preload("res://src/art/painter.gd")
 const TerrainPainter := preload("res://src/art/terrain_painter.gd")
@@ -35,6 +36,8 @@ static func run() -> Array:
 	out.append_array(_camera())
 	out.append_array(_arrows())
 	out.append_array(_bot_climbs())
+	out.append_array(_walk_past())
+	out.append_array(_climb_guide())
 	return out
 
 
@@ -393,3 +396,74 @@ static func _bot_climbs() -> Array:
 			steps += 1
 		_expect(out, "seed %d: the bot walks the road to the next outpost (in under a minute), round what blocks it" % sd, [w.travel, w.torch, into], [false, w.climb.stands[1], false])
 	return out
+
+
+## A world on the road at dawn, the keeper at the first stand, nothing in its way.
+static func _on_road(sd: int):
+	var w = World.new(sd, "knight", "heart")
+	_quiet(w)
+	w.player.invuln = NEVER
+	w.time = Config.NIGHT.length - Config.STEP * 0.5
+	w.step(InputFrame.new())
+	w.enemies = []
+	return w
+
+
+## The next outpost cannot be walked past: a keeper who goes up beside its stand, wide of the ring, comes to it as it
+## reaches the stand's line; one inside the ring has come to it; one just below the ring, not yet. The ring drawn
+## round the stand is the arrival's (Config.CLIMB.reach).
+static func _walk_past() -> Array:
+	var out := []
+	var w = _on_road(4)
+	var b: Vector2 = w.climb.stands[1]
+	var r: float = Config.CLIMB.reach
+	_expect(out, "inside the ring the keeper has come to the stand, just below it not yet",
+		[Climb.arrived(b + Vector2(r - 1.0, 0.0).rotated(0.7), b), Climb.arrived(b + Vector2(0.0, r + 1.0), b), Climb.arrived(b + Vector2(-(r + 20.0), 1.0), b)], [true, false, false])
+	var side: float = -1.0 if b.x > 240.0 else 1.0
+	w.player.pos = b + Vector2(side * (r + 40.0), 30.0)
+	var steps := 0
+	var highest: float = w.player.pos.y
+	while w.travel and steps < 120:
+		var f := InputFrame.new()
+		f.held["up"] = true
+		w.step(f)
+		highest = minf(highest, w.player.pos.y)
+		steps += 1
+	_expect(out, "walking up past the stand wide of its ring still comes to it, at its line", [w.travel, w.torch, w.phase, highest >= b.y - 2.0], [false, b, "pick", true])
+	return out
+
+
+## The guide on the road (src/art/climb_guide.gd): the dotted way starts at the keeper and ends at the next stand,
+## through the gap of the leg's block; its dots lie along it, stop at the ring, and move on toward the stand as the
+## steps go by. The words: the torch in hand by the stand left behind, the stand's name far off, "다 왔다" close by.
+static func _climb_guide() -> Array:
+	var out := []
+	var w = _on_road(5)
+	var a: Vector2 = w.climb.stands[0]
+	var b: Vector2 = w.climb.stands[1]
+	_expect(out, "the guide is up on the road", ClimbGuide.up(w), true)
+	var way: Array = ClimbGuide.way(w)
+	_expect(out, "the way runs from the keeper to the next stand", [way[0], way[-1]], [w.player.pos, b])
+	_expect(out, "the way goes through the block's gap", way.has(w.climb.legs[0][0]) and way.has(w.climb.legs[0][1]), true)
+	var dots: Array = ClimbGuide.dots(way, 0)
+	var off := dots.filter(func(d): return _off_way(way, d + Vector2.ONE) > 1.5)
+	_expect(out, "the dots lie on the way", off, [])
+	_expect(out, "the dots stop at the ring", dots.all(func(d): return (d + Vector2.ONE).distance_to(b) >= Config.CLIMB.reach - 2.0), true)
+	_expect(out, "the dots move on as the steps go by", ClimbGuide.dots(way, 1) != dots, true)
+	w.player.pos = (a + b) / 2.0
+	_expect(out, "just set out, the words over the keeper say the torch is in hand", [ClimbGuide.words(w, true).text, ClimbGuide.words(w, true).at.y < w.player.pos.y], [ClimbGuide.WORD_SET_OUT, true])
+	_expect(out, "far from the stand, the words name it", ClimbGuide.words(w).text, ClimbGuide.WORD_STAND)
+	w.player.pos = b + Vector2(0.0, Config.CLIMB.reach + 10.0)
+	_expect(out, "close to the stand, the words say it is close", ClimbGuide.words(w).text, ClimbGuide.WORD_NEAR)
+	w.player.pos = b + Vector2(0.0, 2.0)
+	w.step(InputFrame.new())
+	_expect(out, "at the stand the guide is gone", ClimbGuide.up(w), false)
+	return out
+
+
+## How far a point is from a polyline.
+static func _off_way(way: Array, p: Vector2) -> float:
+	var best := INF
+	for i in way.size() - 1:
+		best = minf(best, Geometry2D.get_closest_point_to_segment(p, way[i], way[i + 1]).distance_to(p))
+	return best
