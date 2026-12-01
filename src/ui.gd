@@ -18,6 +18,7 @@ const Records := preload("res://src/records.gd")
 const Sprites := preload("res://src/art/sprites.gd")
 const Guide := preload("res://src/guide.gd")
 const Coach := preload("res://src/coach.gd")
+const ClimbGuide := preload("res://src/art/climb_guide.gd")
 const Result := preload("res://src/result.gd")
 const ResultView := preload("res://src/result_view.gd")
 const Chooser := preload("res://src/chooser.gd")
@@ -432,6 +433,9 @@ var score_word: Label
 var score_label: Label
 var gain_label: Label
 var combo_label: Label
+var climb_words: Label # on the climb's road at dawn: the next outpost's name over its stand (src/art/climb_guide.gd)
+var climb_leg := -1 # the leg of the climb those words last saw set out, and the seconds since
+var climb_age := 0.0
 var combo_n := 0 # the run it shows (0: none)
 var combo_pop := 0.0
 var combo_fade := -1.0 # seconds into its fade, -1 while the run goes on
@@ -523,6 +527,8 @@ func setup(the_painter, the_records, overlay: Node2D, slot: int, w) -> void:
 	gain_label = _label(self, SMALL, GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 	combo_label = _label(self, SMALL, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
 	combo_label.visible = false
+	climb_words = _label(self, SMALL, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	climb_words.visible = false
 	clock_word = _label(self, SMALL, MUTED)
 	clock_word.text = "새벽까지"
 	clock = _label(self, BIG, CREAM)
@@ -769,6 +775,29 @@ func _combo_frame(w, delta: float) -> void:
 	combo_label.scale = Vector2.ONE * (1.0 + COMBO_GROW * combo_pop * combo_pop)
 
 
+## The climb's words (ClimbGuide.words: the torch in hand for SET_OUT seconds from setting out) over the stand or
+## the keeper, in the view's pixels: kept off the HUD's
+## panels and the hint along the bottom (under the stand instead, or not at all), hidden off the view.
+func _climb_frame(w, delta: float) -> void:
+	if w.travel and w.climb.leg != climb_leg:
+		climb_leg = w.climb.leg
+		climb_age = 0.0
+	climb_age += delta
+	var said: Dictionary = ClimbGuide.words(w, climb_age < ClimbGuide.SET_OUT)
+	climb_words.visible = not said.is_empty() and front_screen() == "" and not paused
+	if not climb_words.visible:
+		return
+	climb_words.text = said.text
+	climb_words.size = Vector2(_width(climb_words) + 2.0, SMALL + 4.0)
+	var clear: Array = painter.hud_rects(w)
+	if hint_box.visible:
+		clear.append(Rect2(hint_box.position, hint_box.size))
+	var at = ClimbGuide.place(said.at, climb_words.size, painter.cam, Painter.VIEW, clear, said.under)
+	climb_words.visible = at != null
+	if at != null:
+		climb_words.position = at
+
+
 func set_paused(on: bool, w) -> void:
 	paused = on
 	if on:
@@ -809,6 +838,7 @@ func frame(w, delta: float) -> void:
 	_told(w, delta)
 	_hint_frame(w, delta)
 	_combo_frame(w, delta)
+	_climb_frame(w, delta)
 	pause_box.visible = front == "pause"
 	if pause_box.visible:
 		pause_box.reset_size()
@@ -840,7 +870,7 @@ func front_screen() -> String:
 ## Painter.hud_shown).
 func _hide_hud() -> void:
 	for n in [night_label, omen_label, score_word, score_label, gain_label, combo_label, clock_word, clock, fuel_time, hp_label,
-			coming_label, lord_name, lord_hp, told_box, hint_box, coach_box, coach_arrow] + boss_names + boss_hps:
+			coming_label, lord_name, lord_hp, told_box, hint_box, coach_box, coach_arrow, climb_words] + boss_names + boss_hps:
 		n.visible = false
 
 
@@ -911,6 +941,7 @@ func _top(w, delta: float) -> void:
 	clock_word.position = Vector2(x, 2.0)
 	clock.size = Vector2(cw + 2.0, 16.0)
 	clock.position = Vector2(x + ww + 4.0, 0.0)
+	painter.clock_line = cw + 4.0 + ww + 2.0 + Painter.HUD_PAD * 2.0
 	clock.pivot_offset = clock.size / 2.0
 	clock.scale = Vector2.ONE * (1.0 + 0.25 * tick * tick)
 

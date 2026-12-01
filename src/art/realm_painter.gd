@@ -1,11 +1,10 @@
 ## How the ruins' and the heart's things look (the rubble walls are src/art/terrain_tiles.gd's): the braziers and their rings, the archers' arrows and lines, the shieldmen's
-## shields and braces, the gargoyles turned to stone, the leeches' grip. Reads the world, never writes to it (D4).
+## shields and braces, the leeches' grip (a gargoyle turned to stone is src/art/painter.gd's: its own shape in grey). Reads the world, never writes to it (D4).
 ## src/art/painter.gd calls overlay() on the unshaded layer.
 extends RefCounted
 
 const Config := preload("res://src/sim/config.gd")
 const Sprites := preload("res://src/art/sprites.gd")
-const Foes := preload("res://src/sim/foes.gd")
 const Realm := preload("res://src/sim/realm.gd")
 const Pixels := preload("res://src/art/pixels.gd")
 
@@ -15,12 +14,11 @@ const ARROW_LENGTH := 6.0 # pixels of shaft behind the tip
 const ARROW_FLETCH := "i" # the feather at its tail: an archer's red
 const BRACE := "A" # a shieldman's brace before its bash
 const SHIELD_AT := 7.0 # pixels from its middle the shield is painted along where it faces
-const STONE := Color(0.62, 0.62, 0.66, 0.55) # the grey laid over a gargoyle that is stone right now
 const RING := "F" # a lit brazier's ring
 const RING_DASHES := 16
 const BLINK_STEPS := 4
 
-## On the layer the night does not shade: braziers, arrows, shields, braces, stone, grips. (The walls and their rims
+## On the layer the night does not shade: braziers, arrows, shields, braces, grips. (The walls and their rims
 ## in the dark are src/art/terrain_painter.gd's, with every other obstacle.)
 func overlay(c: CanvasItem, w, day: float) -> void:
 	var blink: bool = (w.steps / BLINK_STEPS) % 2 == 0
@@ -42,10 +40,6 @@ func overlay(c: CanvasItem, w, day: float) -> void:
 				if not e.move in ["bash", "open"]:
 					var sh := Sprites.texture("shield_up")
 					c.draw_texture(sh, (e.pos + e.guard * SHIELD_AT - sh.get_size() / 2.0 + Vector2(0.0, -3.0)).round())
-			"statue":
-				if Foes.watched(e, w):
-					var look_at: Vector2 = e.pos + Vector2(-5.0, -9.0)
-					c.draw_rect(Rect2(look_at.round(), Vector2(10.0, 12.0)), STONE)
 	for a in w.arrows: # a pale shaft in the shared outline (a pixel of it either side), a white tip, along its flight
 		var tail: Vector2 = a.pos - a.dir * ARROW_LENGTH
 		var beside := Vector2(0.0, 1.0) if absf(a.dir.x) > absf(a.dir.y) else Vector2(1.0, 0.0)
