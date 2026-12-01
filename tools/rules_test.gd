@@ -4526,8 +4526,8 @@ static func _coming_arrow() -> Array:
 
 ## A night of a journey (or endless: region "") under way on night n, with nothing coming but its bosses, the keeper
 ## hard to kill and the torch full, so a scene can run to the night's end.
-static func _journey_night(region: String, n: int, meta := {}):
-	var w = World.new(1, "knight", region, meta)
+static func _journey_night(region: String, n: int, meta := {}, who := "knight"):
+	var w = World.new(1, who, region, meta)
 	w.night = n
 	if not w.climb.is_empty(): # the heart's climb: tonight's outpost (the throne room on the last night)
 		Climb.settle(w, n)
@@ -5396,8 +5396,8 @@ static func _char_camp_more() -> Array:
 
 ## A finale night (the heart's last) under way with the night lord already past its intro: the torch swallowed, the
 ## braziers unlit, the lord at at from the torch, walking, its next pattern far off. Nothing else comes.
-static func _finale(at := Vector2(0.0, -60.0)) -> Array:
-	var w = _journey_night("heart", Config.REGIONS.heart.nights)
+static func _finale(at := Vector2(0.0, -60.0), who := "knight") -> Array:
+	var w = _journey_night("heart", Config.REGIONS.heart.nights, {}, who)
 	w.bosses_due = []
 	w.player.hp = 5 * HEART
 	w.player.pos = Config.TORCH.pos + Vector2(0.0, 40.0)
@@ -5815,6 +5815,23 @@ static func _lantern() -> Array:
 	for i in 30:
 		w.step(bot.frame(w))
 	_expect(out, "the bot steps out of the slam marked under it", Boss.slam_hits(lord, w.player.pos), false)
+	# and, out of a mark between it and the lord, it waits there for the mark to land instead of walking back into it
+	# to fight (the knight and the woodcutter took most of the lord's hits that way, docs/DECISIONS.md)
+	for who in ["knight", "woodcutter"]:
+		f = _finale(Vector2(0.0, -90.0), who)
+		w = f[0]
+		lord = f[1]
+		var toward: Vector2 = Vector2.DOWN
+		lord.move = "slam"
+		lord.move_t = 1.0
+		lord.marks = [lord.pos + toward * 30.0]
+		w.player.pos = lord.marks[0] + toward * (R.slam.radius + Config.PLAYER.radius + 3.0)
+		var walker = Bot.new(1)
+		var stepped_in := false
+		for i in 50:
+			w.step(walker.frame(w))
+			stepped_in = stepped_in or Boss.slam_hits(lord, w.player.pos)
+		_expect(out, "the bot as the %s waits out of a slam marked between it and the lord" % who, [stepped_in, w.player.hp], [false, w.max_hp()])
 	return out
 
 

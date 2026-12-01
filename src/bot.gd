@@ -30,6 +30,7 @@ const STACK_FUEL := 0.45 # while the torch holds at least this share of a full t
 
 const ESCAPE := [12.0, 22.0, 34.0, 48.0, 64.0, 84.0] # how far the bot looks for ground out of the night lord's marks
 const ESCAPE_TURNS := 16 # directions it looks in
+const MARK_LOOK := 10.0 # pixels ahead on its way it looks for a lord's mark it would walk into
 const ARROW_SOON := 0.9 # seconds ahead an arrow on its way counts
 const SIDESTEP := 14.0 # pixels aside from an arrow's line
 const FLANK := 1.9 # radians off a shieldman's shield the bot circles to
@@ -143,6 +144,8 @@ func frame(w) -> InputFrame:
 		goal = foe.pos
 	if shooter and not p.carrying and foe != null and p.pos.distance_to(foe.pos) < SHOOT_FROM:
 		f.pressed["attack"] = true # a shooter shoots on its way, whatever it is doing (never while carrying: that drops the logs)
+	if lord != null and not Boss.marked(lord, p.pos) and Boss.marked(lord, p.pos + (goal - p.pos).limit_length(MARK_LOOK)):
+		goal = p.pos # out of the lord's marks: wait there until they land instead of walking back into them
 	if not w.walls.is_empty(): # what blocks the way: round it, to where its body can stand (a log dropped by a wall is in reach from there)
 		goal = w.detour(p.pos, w.push_out(goal, Config.PLAYER.radius + WALL_CLEAR), Config.PLAYER.radius, true)
 	var d: Vector2 = goal - p.pos
