@@ -118,7 +118,7 @@ static func _map(ui, w) -> Array:
 	var ids: Array = Journey.ids()
 	for id in ids:
 		for locked in [false, true]:
-			for most in [0, 1, Config.MASTERY.most]:
+			for most in range(Config.MASTERY.most + 1):
 				var closed := { id: true } if locked else {}
 				var chosen := {}
 				var mosts := {}

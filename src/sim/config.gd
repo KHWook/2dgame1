@@ -46,18 +46,18 @@ const CHARACTERS := {
 		"stats": {},
 	},
 	"woodcutter": {
-		"name": "나무꾼", "text": "느리고 센 도끼. 장작 셋을 들고, 장작 연료 +5",
+		"name": "나무꾼", "text": "느리고 넓은 도끼. 장작 셋을 들고, 장작 연료 +3",
 		"trait": "약점: 느린 도끼질",
 		"bars": [["힘", 4], ["거리", 2], ["장작", 5]],
 		"stats": { "attack": "chop", "attack_time": 0.38, "attack_hit_at": 0.13, "attack_hit_until": 0.2, "reach": 21.0,
 			"chop": { "ahead": 19.0, "radius": 14.0 },
-			"damage": 40, "push": 1.5, "carry": 3, "carry_speed": 70.0, "carry_slow": 6.0, "log_bonus": 5.0 },
+			"damage": 30, "push": 1.5, "carry": 3, "carry_speed": 70.0, "carry_slow": 6.0, "log_bonus": 3.0 },
 	},
 	"mage": {
 		"name": "불씨 술사", "text": "불씨를 쏜다. 빛 안의 적은 피해 +20, 하나를 꿰뚫는다",
-		"trait": "약점: 체력 60",
+		"trait": "약점: 느린 불씨",
 		"bars": [["힘", 2], ["거리", 5], ["장작", 1]],
-		"stats": { "hp": 60, "attack": "shoot", "attack_time": 0.68, "attack_hit_at": 0.06, "attack_hit_until": 0.06,
+		"stats": { "hp": 80, "attack": "shoot", "attack_time": 0.68, "attack_hit_at": 0.06, "attack_hit_until": 0.06,
 			"carry_speed": 50.0,
 			"bolt": { "speed": 200.0, "range": 100.0, "radius": 3.0, "damage": 20, "lit_bonus": 20, "push": 0.5, "pierce": 0, "lit_pierce": 1, "spread": 0.3,
 				"splash": 16.0, "splash_damage": 20, "splash_push": 0.3 } },
@@ -545,13 +545,19 @@ const REGIONS := {
 ## journey's map lets the player go back down: src/meta.gd keeps both). A level is a run input like the seed. Level
 ## n (from 1) uses row n: what comes out of the dark is drawn over tiers' shares (tier 1, 2, 3; Config.TIERS: harder
 ## and worth more), the gap between enemies is multiplied by spawn, and the night's bosses are boss_strength more per
-## level as strong; the run's shards are shards more per level (World.shards). Endless has no mastery.
+## level as strong; the run's shards are shards more per level (World.shards), and its chests draw rarer (GEAR_CHESTS'
+## weights, a row a level). The last levels, for a keeper who has bought the whole camp, add one plain rule each
+## (optional; none without): berry (the seconds between berries multiplied: World.berry_every) and hurt (hp more that
+## every hit the keeper takes costs: World.reset). text: what the map says the level adds (src/ui.gd).
+## Endless has no mastery.
 const MASTERY := {
-	"most": 3, "shards": 0.25, "boss_strength": 0.1,
+	"most": 5, "shards": 0.25, "boss_strength": 0.1,
 	"levels": [
-		{ "spawn": 0.95, "tiers": [0.9, 0.1, 0.0] },
-		{ "spawn": 0.91, "tiers": [0.8, 0.18, 0.02] },
-		{ "spawn": 0.84, "tiers": [0.62, 0.3, 0.08] },
+		{ "spawn": 0.95, "tiers": [0.9, 0.1, 0.0], "text": "적이 세고 많다" },
+		{ "spawn": 0.91, "tiers": [0.8, 0.18, 0.02], "text": "적이 세고 많다" },
+		{ "spawn": 0.84, "tiers": [0.62, 0.3, 0.08], "text": "적이 세고 많다" },
+		{ "spawn": 0.8, "tiers": [0.5, 0.36, 0.14], "berry": 1.6, "text": "열매도 드물다" },
+		{ "spawn": 0.76, "tiers": [0.4, 0.4, 0.2], "berry": 1.6, "hurt": 10, "text": "맞으면 -30" },
 	],
 }
 
@@ -656,7 +662,7 @@ const CAMP_CHARACTERS := {
 	},
 	"woodcutter": {
 		"dry_wood": { "name": "나무 보는 눈", "levels": [
-			{ "cost": 50, "text": "장작 연료 +2", "value": 2.0 }, { "cost": 120, "text": "장작 연료 +4", "value": 4.0 }] },
+			{ "cost": 50, "text": "장작 연료 +3", "value": 3.0 }, { "cost": 120, "text": "장작 연료 +5", "value": 5.0 }] },
 		"wide_chop": { "name": "넓은 도끼날", "levels": [
 			{ "cost": 45, "text": "찍기 반경 +3", "value": 3.0 }, { "cost": 110, "text": "찍기 반경 +6", "value": 6.0 }] },
 		"quick_chop": { "name": "손에 익은 도끼", "levels": [
@@ -850,7 +856,7 @@ const GEAR := {
 		"down": "베기 거리 -3, 덜 밀친다", "reach": -3.0, "push": 0.4,
 		"special": "처치하면 다음 베기 피해 +20", "charge_damage": 20 },
 	"heavy_axe": { "name": "무거운 도끼", "slot": "weapon", "who": "woodcutter", "rarity": 2, "look": "heavy_axe",
-		"up": "피해 +20, 찍기 반경 +%s", "damage": 20, "values": [4.0, 5.0, 6.0, 7.0, 8.0, 9.0], "shown": [4, 5, 6, 7, 8, 9],
+		"up": "피해 +50%%, 찍기 반경 +%s", "damage_share": 0.5, "values": [4.0, 5.0, 6.0, 7.0, 8.0, 9.0], "shown": [4, 5, 6, 7, 8, 9],
 		"down": "도끼질 간격 +25%", "slow": 1.25,
 		"special": "찍으면 충격파: 곁의 적에게 피해 20", "quake": { "reach": 34.0, "damage": 20, "push": 1.2 } },
 	"hatchet": { "name": "날랜 손도끼", "slot": "weapon", "who": "woodcutter", "rarity": 1, "look": "hatchet",
@@ -871,10 +877,10 @@ const GEAR := {
 		"special": "독에 느려지지 않는다" },
 	"wind_cloak": { "name": "바람 망토", "slot": "clothes", "rarity": 1, "region": "forest",
 		"up": "걷기 +%s%%", "values": [1.07, 1.08, 1.09, 1.1, 1.11, 1.12], "shown": [7, 8, 9, 10, 11, 12],
-		"down": "최대 체력 -20", "hp": -20,
+		"down": "최대 체력 -20%", "hp_share": -0.2,
 		"special": "맞은 뒤 무적 동안 걷기 +30%", "hurt_haste": 1.3 },
 	"iron_mail": { "name": "쇠미늘 갑옷", "slot": "clothes", "rarity": 2, "region": "ruins",
-		"up": "최대 체력 +20, 맞은 뒤 무적 +%s%%", "values": [1.1, 1.15, 1.2, 1.25, 1.3, 1.35], "shown": [10, 15, 20, 25, 30, 35], "hp": 20,
+		"up": "최대 체력 +20%%, 맞은 뒤 무적 +%s%%", "values": [1.1, 1.15, 1.2, 1.25, 1.3, 1.35], "shown": [10, 15, 20, 25, 30, 35], "hp_share": 0.2,
 		"down": "걷기 -7%", "slow": 0.93,
 		"special": "맞아도 밀리거나 멈칫하지 않는다" },
 	"shadow_cloak": { "name": "그림자 망토", "slot": "clothes", "rarity": 3, "region": "heart",
@@ -890,7 +896,7 @@ const GEAR := {
 		"down": "연료 소모 +15%", "burn": 1.15,
 		"special": "횃불이 5초마다 빛 안의 적을 쏜다", "spark_every": 5.0 },
 	"fang_necklace": { "name": "송곳니 목걸이", "slot": "trinket", "rarity": 2,
-		"up": "처치 %s번에 체력 20 회복 (밤마다 1번)", "values": [14, 13, 12, 11, 10, 9], "shown": [14, 13, 12, 11, 10, 9], "most": 1, "heal": 20,
+		"up": "처치 %s번에 체력 20%% 회복 (밤마다 1번)", "values": [14, 13, 12, 11, 10, 9], "shown": [14, 13, 12, 11, 10, 9], "most": 1, "heal_share": 0.2,
 		"down": "열매가 나지 않는다",
 		"special": "보스를 쓰러뜨리면 체력 전부 회복" },
 	"feather": { "name": "바람 깃털", "slot": "trinket", "rarity": 1,
@@ -898,8 +904,8 @@ const GEAR := {
 		"down": "맞은 뒤 무적 -20%", "invuln": 0.8,
 		"special": "돌진 끝에 곁의 적을 밀친다", "shove": { "reach": 30.0, "push": 1.6 } },
 	"glass_charm": { "name": "유리 부적", "slot": "trinket", "rarity": 3,
-		"up": "피해 +20, 공격 간격 -%s%%", "values": [0.97, 0.95, 0.93, 0.91, 0.89, 0.87], "shown": [3, 5, 7, 9, 11, 13], "damage": 20,
-		"down": "받는 피해 +20", "hurt_more": 20,
+		"up": "피해 +50%%, 공격 간격 -%s%%", "values": [0.97, 0.95, 0.93, 0.91, 0.89, 0.87], "shown": [3, 5, 7, 9, 11, 13], "damage_share": 0.5,
+		"down": "받는 피해 +50%", "hurt_share": 0.5,
 		"special": "쓰러질 타격을 버틴다 (밤마다 1번)" },
 }
 
@@ -915,5 +921,6 @@ const GEAR_RAISE := { "most": 5, "special": 3, "shards": [40, 70, 110, 160, 230]
 ## the run's own rng, so the run plays the same with or without them.
 const GEAR_CHESTS := {
 	"size": 3, "most": 3, "clear_lift": 1,
-	"weights": [[0.7, 0.25, 0.05], [0.55, 0.33, 0.12], [0.42, 0.38, 0.2], [0.3, 0.42, 0.28], [0.2, 0.42, 0.38]],
+	"weights": [[0.7, 0.25, 0.05], [0.55, 0.33, 0.12], [0.42, 0.38, 0.2], [0.3, 0.42, 0.28], [0.2, 0.42, 0.38],
+		[0.12, 0.4, 0.48], [0.06, 0.36, 0.58]],
 }

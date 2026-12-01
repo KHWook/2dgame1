@@ -2065,7 +2065,7 @@ static func _woodcutter() -> Array:
 	var back = _planted(sw, "slime", Vector2(-(body + R - 1.0), 0.0))
 	_play(sw, 1, "attack")
 	_play(sw, SWING * 2)
-	_expect(out, "the woodcutter's spin goes round: the slime at his back is struck", back.dead, true)
+	_expect(out, "the woodcutter's spin goes round: the slime at his back is struck", back.hp < back.full_hp, true)
 	# The blow: not before attack_hit_at, 2 a blow, push times the sword's knockback.
 	var w = _night(DARK, [], "woodcutter")
 	var slime = _add(w, "slime", Vector2(C.chop.ahead, 0.0))
@@ -2077,7 +2077,7 @@ static func _woodcutter() -> Array:
 	_expect(out, "the axe's blow has not landed before attack_hit_at", slime.hp, Config.ENEMY_TYPES.slime.hp)
 	_play(w, 1)
 	var axe_knock: float = big.knock.length() # in the step the blow lands
-	_expect(out, "the axe lands on the step attack_hit_at is reached", [slime.dead, big.hp], [true, Config.ENEMY_TYPES.big_slime.hp - C.damage])
+	_expect(out, "the axe lands on the step attack_hit_at is reached", [slime.hp, big.hp], [maxi(0, Config.ENEMY_TYPES.slime.hp - C.damage), Config.ENEMY_TYPES.big_slime.hp - C.damage])
 	var k = _night(DARK)
 	var kbig = _add(k, "big_slime", NEAR)
 	k.player.attack_t = 0.0
@@ -2219,7 +2219,7 @@ static func _mage() -> Array:
 	var out := []
 	var B: Dictionary = World.character_stats("mage").bolt
 	var w = _night(DARK, [], "mage")
-	_expect(out, "the mage has 3 hearts' worth of hp", [w.max_hp(), w.player.hp], [3 * HEART, 3 * HEART])
+	_expect(out, "the mage has 4 hearts' worth of hp", [w.max_hp(), w.player.hp], [4 * HEART, 4 * HEART])
 	var slime = _add(w, "big_slime", Vector2(40.0, 0.0))
 	slime.T = slime.T.duplicate()
 	slime.T.speed = 0.0
@@ -2612,14 +2612,14 @@ static func _chop_fx() -> Array:
 		if not painter.chop_marks(spun).is_empty():
 			out.append("a spin draws a chop's dent")
 	_expect(out, "the woodcutter's spin sweeps a smear round", swept > 0, true)
-	# Slimes in the round, killed by one chop: three never shake the field, they throw one crush wave (Effects.CRUSH);
+	# Bats in the round, killed by one chop: three never shake the field, they throw one crush wave (Effects.CRUSH);
 	# two throw none.
 	var crushes := []
 	for n in [3, 2]:
 		var w = _night(DARK, [], "woodcutter")
 		w.player.invuln = NEVER # a hurt would flash the edge
 		for i in n:
-			_planted(w, "slime", Vector2(w.chop_ahead(), 0.0) + Vector2.from_angle((i - 1) * 1.6) * 4.0)
+			_planted(w, "bat", Vector2(w.chop_ahead(), 0.0) + Vector2.from_angle((i - 1) * 1.6) * 4.0)
 		var juice = Juice.new(1)
 		var fx = Effects.new(1)
 		var shook := false
@@ -4948,6 +4948,15 @@ static func _endless_clean() -> Array:
 ## over row n's tier shares (none of it before), spawns row n's spawn times as far apart, makes the night's bosses
 ## boss_strength more per level as strong, and pays shards more per level on top of the rest. It is held within
 ## 0 and most, and endless has none, whatever it is given. The same level, the same run.
+static func _hits_to_fall(w) -> int:
+	var hits := 0
+	while not w.player.dead and hits < 20:
+		w.player.invuln = 0.0
+		w.player.hurt(w.player.pos + Vector2.RIGHT)
+		hits += 1
+	return hits
+
+
 static func _mastery() -> Array:
 	var out := []
 	var M: Dictionary = Config.MASTERY
@@ -4978,6 +4987,21 @@ static func _mastery() -> Array:
 		b.bosses_killed = 2
 		var base_shards: int = 5 * Config.SHARDS.night + 20 + 2 * Config.SHARDS.boss + Config.REGIONS.forest.clear_shards
 		_expect(out, "mastery %d: shards" % n, [b.shards().mastery, b.shards().total], [roundi(base_shards * M.shards * n), base_shards + roundi(base_shards * M.shards * n)])
+	# the last levels' own rules (berry, hurt), kept by every level after the one that brings them; each level harder
+	# than the one before; the map has words for every level; the chests draw rarer up to the top level's clear
+	for n in range(0, M.most + 1):
+		var w = World.new(1, "knight", "forest", { "sweet_berry": 1 }, n)
+		var row: Dictionary = M.levels[n - 1] if n > 0 else {}
+		_expect(out, "mastery %d: seconds between berries" % n, snappedf(w.berry_every(), 0.0001), snappedf(Config.CAMP.sweet_berry.levels[0].every * row.get("berry", 1.0), 0.0001))
+		w.player.hurt(w.player.pos + Vector2.RIGHT)
+		_expect(out, "mastery %d: what a hit costs" % n, w.max_hp() - w.player.hp, HEART + row.get("hurt", 0))
+		if n > 0:
+			_expect(out, "mastery %d has words for the map" % n, String(row.get("text", "")) != "", true)
+		if n > 1:
+			var was: Dictionary = M.levels[n - 2]
+			_expect(out, "mastery %d is no easier than %d" % [n, n - 1], [row.spawn <= was.spawn, row.tiers[0] <= was.tiers[0], row.get("berry", 1.0) >= was.get("berry", 1.0), row.get("hurt", 0) >= was.get("hurt", 0)], [true, true, true, true])
+	_expect(out, "mastery 5: a hit costs the knight 30 and the mage falls to its third", [World.new(1, "knight", "heart", {}, 5).stats.hurt_hp, _hits_to_fall(World.new(1, "mage", "heart", {}, 5))], [30, 3])
+	_expect(out, "the chests have a row for every mastery's clear", Config.GEAR_CHESTS.weights.size(), M.most + 1 + Config.GEAR_CHESTS.clear_lift)
 	# with mastery, tiers above the first come out of the dark on the first night already
 	var t = _journey_night("forest", 1, {})
 	t.mastery = M.most
@@ -6216,12 +6240,12 @@ static func _new_sounds() -> Array:
 
 
 
-## Health counted in hp (Config.HEART hp a heart, docs/DECISIONS.md) keeps every outcome the hearts gave. Every hp,
-## blow and heal the tables hold is a whole number of hearts' worth; a tier's and a boss night's hp round up to whole
-## hearts, as the hearts did. So a slime still takes two of the knight's blows and a big slime five (the woodcutter's
-## three), a stronger bat two and a red slime four; the knight falls to the fifth hit, the mage to the third and a
-## knight with the glass charm to the third. A blow is exact: the same blow takes the same hp and draws nothing from
-## the rng (no spread).
+## Health counted in hp (Config.HEART hp a heart, docs/DECISIONS.md). Every hp and heal the tables hold is a whole
+## number of hearts' worth, every blow a whole hp (the woodcutter's 30: two chops for a slime, docs/DECISIONS.md); a
+## tier's and a boss night's hp round up to whole hearts. So a slime takes two of the knight's blows and a big slime
+## five (the woodcutter's two and four, his one for a bat), a stronger bat two and a red slime four; the knight falls
+## to the fifth hit, the mage to the fourth, a knight with the glass charm (a hit costs half again) to the fourth and
+## the mage with it to the third. A blow is exact: the same blow takes the same hp and draws nothing from the rng.
 static func _hp_scale() -> Array:
 	var out := []
 	var found := []
@@ -6236,8 +6260,8 @@ static func _hp_scale() -> Array:
 		for row in Config.CAMP_CHARACTERS[item[0]][item[1]].levels:
 			found.append(["CAMP_CHARACTERS.%s.%s.%s" % item, row[item[2]]])
 	_expect(out, "the tables name hp, blows and heals (%d of them)" % found.size(), found.size() > 60, true)
-	_expect(out, "every hp, blow and heal in the tables is a whole number of hearts' worth (Config.HEART)",
-		found.filter(func(f): return typeof(f[1]) != TYPE_INT or f[1] % HEART != 0), [])
+	_expect(out, "every hp and heal in the tables is a whole number of hearts' worth (Config.HEART), every blow a whole hp",
+		found.filter(func(f): return typeof(f[1]) != TYPE_INT or (f[1] % HEART != 0 and not String(f[0]).ends_with("damage"))), [])
 	for kind in Config.ENEMY_TYPES:
 		for tier in ([1] if Config.ENEMY_TYPES[kind].get("boss", false) else [1, 2, 3]):
 			_expect(out, "%s at tier %d has whole hearts' worth of hp" % [kind, tier], Enemy.row(kind, tier).hp % HEART, 0)
@@ -6246,7 +6270,8 @@ static func _hp_scale() -> Array:
 			var hearts: int = Config.ENEMY_TYPES[kind].hp / HEART
 			_expect(out, "%s at strength %.2f: as many hearts' worth of hp as it had hearts" % [kind, k], Enemy.scaled_hp(Config.ENEMY_TYPES[kind].hp, k), ceili(hearts * k) * HEART)
 	# blows to fell, as with hearts
-	for case in [["knight", "slime", 1, 2], ["knight", "big_slime", 1, 5], ["woodcutter", "big_slime", 1, 3], ["woodcutter", "slime", 1, 1],
+	for case in [["knight", "slime", 1, 2], ["knight", "big_slime", 1, 5], ["woodcutter", "big_slime", 1, 4], ["woodcutter", "slime", 1, 2],
+			["woodcutter", "bat", 1, 1], ["woodcutter", "shieldman", 1, 2],
 			["knight", "bat", 2, 2], ["knight", "slime", 3, 4], ["knight", "moth", 3, 1], ["knight", "shieldman", 1, 3]]:
 		var w = _night(DARK, [], case[0])
 		var e = _planted(w, case[1], Vector2(60.0, 0.0))
@@ -6264,7 +6289,8 @@ static func _hp_scale() -> Array:
 		_expect(out, "the %s fells a tier %d %s in %d blows, as with hearts" % [case[0], case[2], case[1], case[3]], blows, case[3])
 		_expect(out, "the %s's blows on a %s are exact and draw nothing from the rng" % [case[0], case[1]], [took.all(func(t): return t == w.stats.damage), w.rng.state()], [true, state])
 	# hits to fall, as with hearts
-	for case in [["knight", {}, 5], ["mage", {}, 3], ["woodcutter", {}, 5], ["knight", { "gear": { "knight": { "glass_charm": 0 } } }, 3]]:
+	for case in [["knight", {}, 5], ["mage", {}, 4], ["woodcutter", {}, 5], ["knight", { "gear": { "knight": { "glass_charm": 0 } } }, 4],
+			["mage", { "gear": { "mage": { "glass_charm": 0 } } }, 3]]:
 		var w = World.new(1, case[0], "forest" if case[1].has("gear") else "", case[1])
 		var hits := 0
 		while not w.player.dead and hits < 20:

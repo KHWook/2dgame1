@@ -306,6 +306,7 @@ func reset() -> void:
 	gear_state = {}
 	_dusk()
 	stats = run_stats(character, meta)
+	stats.hurt_hp += mastery_row().get("hurt", 0) # the last mastery levels: every hit costs more
 	_light_fuel = NAN # the light is worked out again with these stats (the gear's hungry ring)
 	player = Player.new(stats)
 	Terrain.lay(self) # endless: nothing, and no draw from rng
@@ -1101,9 +1102,16 @@ func _forage() -> void:
 			break
 
 
-## What the seconds between berries are multiplied by: the camp's sweet berry's every, 1 without it.
+## What the seconds between berries are multiplied by: the camp's sweet berry's every (1 without it), and the
+## mastery level's berry (Config.MASTERY: berries come further apart).
 func berry_every() -> float:
-	return camp_row(meta, "sweet_berry").every if camp_level(meta, "sweet_berry") > 0 else 1.0
+	var k: float = camp_row(meta, "sweet_berry").every if camp_level(meta, "sweet_berry") > 0 else 1.0
+	return k * mastery_row().get("berry", 1.0)
+
+
+## The run's mastery level's row of Config.MASTERY, {} at none.
+func mastery_row() -> Dictionary:
+	return Config.MASTERY.levels[mastery - 1] if mastery > 0 else {}
 
 
 ## Fuel the torch uses per second right now: tonight's burn with upgrades (and the camp's banked embers early in the

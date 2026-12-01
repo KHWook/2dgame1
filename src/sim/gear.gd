@@ -70,9 +70,24 @@ static func apply(out: Dictionary, who: String, levels: Dictionary) -> void:
 	if on.is_empty():
 		return
 	out.gear = on.duplicate()
+	var base: Dictionary = Config.PLAYER.duplicate()
+	base.merge(Config.CHARACTERS[who].get("stats", {}), true)
 	for id in on:
-		_apply(out, id, on[id])
+		_apply(out, id, on[id], base)
 	out.hp = maxi(Config.HEART, out.hp)
+
+
+## A share of the keeper's own hp (its character's, before the camp and the gear) as whole hearts (Config.HEART), at
+## least one either way: what a "최대 체력 ±N%" item adds, so every keeper's hp stays whole hearts and the item always
+## does something (docs/DECISIONS.md).
+static func hp_share(base_hp: int, share: float) -> int:
+	var hearts := maxi(1, roundi(absf(base_hp * share) / Config.HEART))
+	return hearts * Config.HEART * (1 if share > 0.0 else -1)
+
+
+## A share of a number of hp, rounded to a whole hp: a blow's "피해 +N%" of the keeper's own, a hit's "받는 피해 +N%".
+static func share_of(hp: int, share: float) -> int:
+	return roundi(hp * share)
 
 
 static func _times(out: Dictionary, mult: float) -> void:
@@ -85,7 +100,7 @@ static func _bolt(out: Dictionary) -> Dictionary:
 	return out.bolt
 
 
-static func _apply(out: Dictionary, id: String, n: int) -> void:
+static func _apply(out: Dictionary, id: String, n: int, base: Dictionary) -> void:
 	var row: Dictionary = Config.GEAR[id]
 	var v = value(id, n)
 	var awake := special(n)
@@ -104,7 +119,7 @@ static func _apply(out: Dictionary, id: String, n: int) -> void:
 				out.kill_charge = true
 				out.charge_damage = row.charge_damage
 		"heavy_axe":
-			out.damage += row.damage
+			out.damage += share_of(base.damage, row.damage_share)
 			out.chop = out.chop.duplicate()
 			out.chop.radius += v
 			_times(out, row.slow)
@@ -139,11 +154,11 @@ static func _apply(out: Dictionary, id: String, n: int) -> void:
 		"wind_cloak":
 			out.speed *= v
 			out.carry_speed *= v
-			out.hp += row.hp
+			out.hp += hp_share(base.hp, row.hp_share)
 			if awake:
 				out.hurt_haste = row.hurt_haste
 		"iron_mail":
-			out.hp += row.hp
+			out.hp += hp_share(base.hp, row.hp_share)
 			out.invuln *= v
 			out.speed *= row.slow
 			out.carry_speed *= row.slow
@@ -166,7 +181,7 @@ static func _apply(out: Dictionary, id: String, n: int) -> void:
 				out.spark_every = row.spark_every
 		"fang_necklace":
 			out.fang = v
-			out.fang_heal = row.heal
+			out.fang_heal = row.heal_share
 			out.fang_most = row.most
 			out.no_berries = true
 			if awake:
@@ -177,11 +192,11 @@ static func _apply(out: Dictionary, id: String, n: int) -> void:
 			if awake:
 				out.dash_shove = row.shove
 		"glass_charm":
-			out.damage += row.damage
+			out.damage += share_of(base.damage, row.damage_share)
 			if out.has("bolt"):
-				_bolt(out).damage += row.damage
+				_bolt(out).damage += share_of(base.bolt.damage, row.damage_share)
 			_times(out, v)
-			out.hurt_more = row.hurt_more
+			out.hurt_more = share_of(base.hurt_hp, row.hurt_share)
 			if awake:
 				out.last_stand = 1
 
@@ -234,11 +249,16 @@ static func killed(w, e, blade: bool) -> void:
 		if w.gear_state.fang >= s.fang and w.player.hp < w.max_hp() and not w.player.dead and w.gear_state.get(night_key, 0) < s.fang_most:
 			w.gear_state.fang = 0
 			w.gear_state[night_key] = w.gear_state.get(night_key, 0) + 1
-			w.player.hp = mini(w.max_hp(), w.player.hp + s.fang_heal)
+			w.player.hp = mini(w.max_hp(), w.player.hp + fang_heal(w))
 			w.events.append({ "kind": "healed", "pos": w.player.pos })
 	if s.has("boss_heal") and e.T.get("boss", false) and not w.player.dead and w.player.hp < w.max_hp():
 		w.player.hp = w.max_hp()
 		w.events.append({ "kind": "healed", "pos": w.player.pos })
+
+
+## What the fang necklace heals: its share of the keeper's most hp right now, a whole hp.
+static func fang_heal(w) -> int:
+	return share_of(w.max_hp(), w.stats.fang_heal)
 
 
 ## How much faster or slower the keeper walks for what it wears, where it stands now: the shadow cloak's (lit_walk in
