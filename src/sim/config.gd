@@ -664,14 +664,14 @@ const CAMP_CHARACTERS := {
 	},
 	"woodcutter": {
 		"dry_wood": { "name": "나무 보는 눈", "levels": [
-			{ "cost": 50, "text": "장작 연료 +3", "value": 3.0 }, { "cost": 120, "text": "장작 연료 +5", "value": 5.0 }] },
+			{ "cost": 50, "text": "장작 연료 +2", "value": 2.0 }, { "cost": 120, "text": "장작 연료 +4", "value": 4.0 }] },
 		"wide_chop": { "name": "넓은 도끼날", "levels": [
 			{ "cost": 45, "text": "찍기 반경 +3", "value": 3.0 }, { "cost": 110, "text": "찍기 반경 +6", "value": 6.0 }] },
 		"quick_chop": { "name": "손에 익은 도끼", "levels": [
 			{ "cost": 50, "text": "도끼질 간격 -6%", "value": 0.94 },
 			{ "cost": 130, "text": "도끼질 간격 -12%", "value": 0.88 }] },
 		"ember_axe": { "name": "숯 도끼", "levels": [
-			{ "cost": 150, "text": "도끼 처치마다 연료 +3", "value": 3.0 }] },
+			{ "cost": 150, "text": "도끼 처치마다 연료 +2", "value": 2.0 }] },
 		"log_guard": { "name": "장작 방패", "levels": [
 			{ "cost": 70, "text": "들고 맞으면 체력 대신 장작을 잃는다 (밤마다 1번)", "value": 1 },
 			{ "cost": 160, "text": "들고 맞으면 체력 대신 장작을 잃는다 (밤마다 2번)", "value": 2 }] },
