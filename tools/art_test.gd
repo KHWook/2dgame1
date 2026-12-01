@@ -12,6 +12,7 @@ const BossPainter := preload("res://src/art/boss_painter.gd")
 const Sprites := preload("res://src/art/sprites.gd")
 const World := preload("res://src/sim/world.gd")
 const Night := preload("res://src/art/night.gd")
+const TerrainPainter := preload("res://src/art/terrain_painter.gd")
 
 const SLACK := 2 # pixels of an area whose middle lies on the polygon's very line, which either side may claim
 
@@ -23,6 +24,7 @@ static func run() -> Array:
 	out.append_array(_lord_band())
 	out.append_array(_tier_colours())
 	out.append_array(_night_lights())
+	out.append_array(_terrain_pieces())
 	return out
 
 
@@ -211,4 +213,55 @@ static func _night_lights() -> Array:
 	_expect(out, "the night's pictures are the view and a margin, a pixel a game pixel", [Vector2(night.lit.size), Vector2(night.casts.size)], [Painter.VIEW + Night.MARGIN * 2.0, Painter.VIEW + Night.MARGIN * 2.0])
 	_expect(out, "the painter lays the long shadows from the night's picture", painter.cast_layer != null, true)
 	night.free()
+	return out
+
+
+## The obstacles made of hand-drawn pieces (src/art/terrain_tiles.gd) are drawn exactly their rect whichever way they
+## lie and however thick or short they are, with no column or row of it left empty (what blocks is seen along its
+## whole length). A bog is painted inside the circle that slows and fills most of it. The grove's ragged edge only
+## adds to its rect, and stays within TerrainPainter's reach of it. An obstacle's rim for the dark is a ring just
+## outside its solid pixels.
+static func _terrain_pieces() -> Array:
+	var out := []
+	for kind in TerrainPainter.TILED:
+		for size in [Vector2i(14, 70), Vector2i(70, 14), Vector2i(26, 200), Vector2i(9, 30), Vector2i(34, 9), Vector2i(20, 14), Vector2i(37, 11), Vector2i(11, 37), Vector2i(12, 9), Vector2i(5, 9), Vector2i(150, 9)]:
+			var img: Image = TerrainPainter.piece(kind, Rect2(Vector2(13.4, 7.7), Vector2(size)))
+			var bare := 0 # columns (lying) or rows (standing) with nothing solid in them
+			var upright: bool = size.y > size.x
+			for i in (size.y if upright else size.x):
+				var solid := false
+				for j in (size.x if upright else size.y):
+					solid = solid or _lit(img, j if upright else i, i if upright else j)
+				bare += 0 if solid else 1
+			_expect(out, "%s at %s is drawn exactly its rect, something of it all the way along" % [kind, size], [img.get_size(), bare], [size, 0])
+	for patch in [{ "pos": Vector2(100.3, 80.6), "radius": 13.0 }, { "pos": Vector2(61.0, 40.0), "radius": 22.0 }]:
+		var bog: Image = Painter.bog_image(patch, Painter.LOOKS.swamp.bog)
+		var at: Vector2i = Painter.disc_rect(patch).position
+		var outside := 0
+		var painted := 0
+		var inside := 0
+		for y in bog.get_height():
+			for x in bog.get_width():
+				var within: bool = (Vector2(at.x + x, at.y + y) + Vector2(0.5, 0.5)).distance_to(patch.pos) < patch.radius
+				inside += 1 if within else 0
+				painted += 1 if _lit(bog, x, y) else 0
+				outside += 1 if _lit(bog, x, y) and not within else 0
+		_expect(out, "a bog of radius %d is painted only where it slows, and over most of that" % patch.radius, [outside, float(painted) / inside > 0.8], [0, true])
+	var ground := Image.create_empty(480, 270, false, Image.FORMAT_RGBA8)
+	var grove := Rect2i(350, 8, 122, 254)
+	TerrainPainter.paint_grove(ground, grove)
+	var missed := 0
+	var far := 0
+	var reach: int = TerrainPainter.GROVE_EDGE.max() + TerrainPainter.GROVE_SEAM
+	for y in 270:
+		for x in 480:
+			var dark := _lit(ground, x, y)
+			missed += 1 if grove.has_point(Vector2i(x, y)) and not dark else 0
+			far += 1 if dark and not grove.grow(reach).has_point(Vector2i(x, y)) else 0
+	_expect(out, "the grove's ground covers its rect and reaches no further than its ragged edge and seam", [missed, far], [0, 0])
+	_expect(out, "its side by the map's edge stays straight, its side toward the field does not", [_lit(ground, 473, 100), _lit(ground, 349, 34) or _lit(ground, 349, 35)], [false, true])
+	var block := Image.create_empty(4, 3, false, Image.FORMAT_RGBA8)
+	block.fill(Color.WHITE)
+	var rim: Image = TerrainPainter.rim(block)
+	_expect(out, "an obstacle's rim is a ring one pixel outside it: bigger by one all round, clear inside, no corners", [rim.get_size(), _lit(rim, 1, 0), _lit(rim, 2, 2), _lit(rim, 0, 0)], [Vector2i(6, 5), true, false, false])
 	return out

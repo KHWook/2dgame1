@@ -499,11 +499,12 @@ static func art() -> Array:
 		out.append_array(decor_problems("%s clearing" % id, [look.dirt], look.ground, "%s ground" % id))
 	out.append_array(decor_problems("forest grove", [TerrainPainter.GROVE], Painter.LOOKS.forest.ground, "forest ground"))
 	out.append_array(decor_problems("heart road", [TerrainPainter.ROAD], Painter.LOOKS.heart.ground, "heart ground"))
+	out.append_array(TerrainPainter.Tiles.problems())
 	var lying := obstacles()
 	for id in lying:
 		for look in lying[id]:
-			var sample := Rect2(0.0, 0.0, 40.0, 12.0) # the ones drawn to their size, at a typical one
-			out.append_array(obstacle_problems(look, TerrainPainter.piece(look, sample), Painter.LOOKS[id].ground, "%s ground" % id))
+			for sample in [Rect2(0.0, 0.0, 40.0, 12.0), Rect2(0.0, 0.0, 12.0, 40.0)]: # the ones drawn to their size, at a typical one, lying and standing
+				out.append_array(obstacle_problems(look, TerrainPainter.piece(look, sample), Painter.LOOKS[id].ground, "%s ground" % id))
 	return out
 
 

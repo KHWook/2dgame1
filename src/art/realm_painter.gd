@@ -1,5 +1,4 @@
-## How the ruins' and the heart's things look: the rubble walls' picture (wall_image, which src/art/terrain_painter.gd
-## draws with the other obstacles), the braziers and their rings, the archers' arrows and lines, the shieldmen's
+## How the ruins' and the heart's things look (the rubble walls are src/art/terrain_tiles.gd's): the braziers and their rings, the archers' arrows and lines, the shieldmen's
 ## shields and braces, the gargoyles turned to stone, the leeches' grip. Reads the world, never writes to it (D4).
 ## src/art/painter.gd calls overlay() on the unshaded layer.
 extends RefCounted
@@ -10,15 +9,6 @@ const Foes := preload("res://src/sim/foes.gd")
 const Realm := preload("res://src/sim/realm.gd")
 const Pixels := preload("res://src/art/pixels.gd")
 
-## A wall is painted as flat broken stone: its top in WALL_TOP, a darker lip along its bottom WALL_LIP pixels high
-## (the light falls from the top, as on every sprite), and a speck of WALL_SPECK in WALL_SPECKS of a hundred pixels.
-## No dark outline: it is part of the ground, a little lighter than it, so it reads as stone and not as a creature.
-const WALL_TOP := "T"
-const WALL_LIP := "z"
-const WALL_LIP_H := 2
-const WALL_SPECK := "t"
-const WALL_SPECKS := 9
-const WALL_CRACK := "Z"
 const ARROW := "a" # an arrow's line while it is drawn, and the arrow
 const ARROW_LINE := [0.5, 0.25] # how solid the line is: blinking between
 const ARROW_LENGTH := 6.0 # pixels of shaft behind the tip
@@ -29,24 +19,6 @@ const STONE := Color(0.62, 0.62, 0.66, 0.55) # the grey laid over a gargoyle tha
 const RING := "F" # a lit brazier's ring
 const RING_DASHES := 16
 const BLINK_STEPS := 4
-
-## A wall as a picture: exactly its rect, stone with a lip and a few cracks (by a hash of each pixel).
-static func wall_image(r: Rect2) -> Image:
-	var size := Vector2i(r.size)
-	var img := Image.create_empty(maxi(1, size.x), maxi(1, size.y), false, Image.FORMAT_RGBA8)
-	for y in size.y:
-		for x in size.x:
-			var h := _hash(int(r.position.x) + x, int(r.position.y) + y)
-			var key := WALL_TOP
-			if y >= size.y - WALL_LIP_H:
-				key = WALL_LIP
-			elif h % 100 < WALL_SPECKS:
-				key = WALL_SPECK
-			elif h % 100 < WALL_SPECKS + 3:
-				key = WALL_CRACK
-			img.set_pixel(x, y, Sprites.PALETTE[key])
-	return img
-
 
 ## On the layer the night does not shade: braziers, arrows, shields, braces, stone, grips. (The walls and their rims
 ## in the dark are src/art/terrain_painter.gd's, with every other obstacle.)

@@ -64,6 +64,14 @@ const FOG := { "colour": Color("#c8d6c4"), "alpha": 0.06, "layers": [[1.0, 3], [
 ## A bog's rim also shows out in the dark, faintly, on the layer the night does not shade: the mud slows you there too.
 const BOG_RIM := { "fill": ".", "edge": ".", "rim": "~", "speck": ".", "edge_width": 0.0, "specks": 0 }
 const BOG_RIM_ALPHA := 0.22
+const BOG_DENTS := [0, 1, 2, 1, 0, 0, 1, 1, 0, 0, 1, 2, 2, 1, 0, 0] # pixels a bog's edge sits inside its circle, round it by sixteenths of a turn (bog_image)
+const BOG_SHORE := [0, 1, 3, 2, 0, 0, 1, 3, 3, 1, 0, 1, 2, 3, 1, 0] # pixels further in its water starts, the same way round
+const BOG_SHADE := "u" # the line of shade on the water under its top bank
+const BOG_GLINT := "~" # a glint on the water along its bottom bank, on BOG_GLINTS of a hundred pixels there
+const BOG_GLINTS := 22
+const BOG_MUD_SPECK := "*"
+const BOG_MUD_SPECKS := 18
+const BOG_RIPPLES := 24 # of a hundred places three pixels long on every third row of its water: a ripple
 const PUDDLE := { "fill": "P", "edge": "p", "rim": "q", "speck": "g", "edge_width": 2.0, "specks": 8 } # a poison puddle (disc_image)
 const PUDDLE_FADE := 1.0 # seconds before it dries that it fades out
 const POISON_BUBBLE := "g" # the bubbles that rise off a poisoned keeper
@@ -2052,8 +2060,8 @@ func _bogs(c: CanvasItem, w) -> void:
 		_bogs_for = key
 		_bog_textures = []
 		for b in w.bogs:
-			_bog_textures.append([ImageTexture.create_from_image(disc_image(b, look.get("bog", LOOKS.swamp.bog))),
-				ImageTexture.create_from_image(disc_image(b, BOG_RIM)), Vector2(disc_rect(b).position)])
+			var img := bog_image(b, look.get("bog", LOOKS.swamp.bog))
+			_bog_textures.append([ImageTexture.create_from_image(img), ImageTexture.create_from_image(bog_rim(img)), Vector2(disc_rect(b).position)])
 	for t in _bog_textures:
 		c.draw_texture(t[0], t[2])
 
@@ -2118,6 +2126,66 @@ static func disc_rect(patch: Dictionary) -> Rect2i:
 	var from := Vector2i(floori(patch.pos.x - r), floori(patch.pos.y - r))
 	var to := Vector2i(ceili(patch.pos.x + r), ceili(patch.pos.y + r))
 	return Rect2i(from, to - from)
+
+
+## A bog as it is painted: the circle that slows (patch) with its edge dented in by hand (BOG_DENTS, by sixteenths
+## of a turn, never out: what looks like mud is mud). From the outside in: a lip of mud, lit along the top of the
+## bog and dark along the bottom (the light falls from the top, A8); the mud bank, speckled; where the water starts
+## (BOG_SHORE further in, so the shore wanders) a line of shade under the top bank and a paler line along the bottom
+## one with a glint here and there; the water with short ripples; two tufts of reed on its rim and a lily on the
+## water (src/art/terrain_tiles.gd's TUFTS), placed by the bog's own position. Everything stays near the bog's
+## colours: it is walked through.
+static func bog_image(patch: Dictionary, keys: Dictionary) -> Image:
+	var box := disc_rect(patch)
+	var img := Image.create_empty(maxi(1, box.size.x), maxi(1, box.size.y), false, Image.FORMAT_RGBA8)
+	var n := BOG_DENTS.size()
+	for y in box.size.y:
+		for x in box.size.x:
+			var gx: int = box.position.x + x
+			var gy: int = box.position.y + y
+			var off: Vector2 = Vector2(gx, gy) + Vector2(0.5, 0.5) - patch.pos
+			var d: float = off.length()
+			var turn: float = fposmod(off.angle() / TAU, 1.0) * n
+			var i := int(turn) % n
+			var j := (i + 1) % n
+			var outer: float = patch.radius - lerpf(BOG_DENTS[i], BOG_DENTS[j], turn - floorf(turn))
+			if d >= outer:
+				continue
+			var shore: float = outer - 1.5 - keys.edge_width - lerpf(BOG_SHORE[i], BOG_SHORE[j], turn - floorf(turn))
+			var h := _hash(gx, gy)
+			var key: String = keys.fill
+			if d > outer - 1.5:
+				key = keys.rim if off.y < 0.0 else keys.edge
+			elif d > shore:
+				key = BOG_MUD_SPECK if h % 100 < BOG_MUD_SPECKS else keys.edge
+			elif d > shore - 1.5:
+				key = BOG_SHADE if off.y < -1.0 else (keys.speck if off.y < outer * 0.4 else (BOG_GLINT if h % 100 < BOG_GLINTS else keys.speck))
+			elif gy % 3 == 0 and _hash(gx / 3, gy) % 100 < BOG_RIPPLES:
+				key = keys.speck
+			img.set_pixel(x, y, Sprites.PALETTE[key])
+	var seed_ := _hash(int(patch.pos.x), int(patch.pos.y))
+	var grows := [["tuft_a", TAU * (0.56 + 0.2 * ((seed_ % 16) / 16.0)), 0.74], ["tuft_b", TAU * (0.86 + 0.12 * ((seed_ / 16 % 16) / 16.0)), 0.76],
+		["lily", TAU * ((seed_ / 256 % 16) / 16.0), 0.28]] # [what, the way from the middle, how far out as a share of the radius]
+	for g in grows:
+		var tuft: Image = TerrainPainter.Tiles.image(TerrainPainter.Tiles.TUFTS[g[0]])
+		var at: Vector2 = patch.pos + Vector2.from_angle(g[1]) * patch.radius * g[2] - Vector2(box.position) - Vector2(tuft.get_size()) / 2.0
+		img.blend_rect(tuft, Rect2i(Vector2i.ZERO, tuft.get_size()), Vector2i(at.round()).clamp(Vector2i.ZERO, box.size - tuft.get_size()))
+	return img
+
+
+## A bog's rim for the dark: the outermost pixels of its picture, in BOG_RIM's colour.
+static func bog_rim(img: Image) -> Image:
+	var out := Image.create_empty(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8)
+	for y in img.get_height():
+		for x in img.get_width():
+			if img.get_pixel(x, y).a < 0.5:
+				continue
+			for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var q: Vector2i = Vector2i(x, y) + d
+				if q.x < 0 or q.y < 0 or q.x >= img.get_width() or q.y >= img.get_height() or img.get_pixelv(q).a < 0.5:
+					out.set_pixel(x, y, Sprites.PALETTE[BOG_RIM.rim])
+					break
+	return out
 
 
 static func disc_image(patch: Dictionary, keys: Dictionary) -> Image:
