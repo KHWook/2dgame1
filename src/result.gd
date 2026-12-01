@@ -28,17 +28,17 @@ const NEXT_KEYS := [KEY_RIGHT, KEY_D]
 const KEYS := { KEY_R: RESTART, KEY_T: RETRY, KEY_C: TO_CAMP, KEY_ESCAPE: TO_MAP } # each way's own key, where it is open
 const WON := "won" # gather's phase for a won run left from the win box (the world's own is still a night)
 ## What comes next, said in a line (steps): the first two that hold.
-const STEP_CHESTS := "상자 %d개를 얻었다"
-const STEP_CHESTS_GO := "하나씩 골라라"
-const STEP_FINALE := "밤의 군주가 쓰러졌다. 긴 밤이 끝났다"
-const STEP_OPENED := "%s 열렸다"
+const STEP_CHESTS := "상자 %d개 얻음"
+const STEP_CHESTS_GO := "하나씩 고르세요"
+const STEP_FINALE := "밤의 군주가 쓰러짐. 긴 밤이 끝남"
+const STEP_OPENED := "%s 열림"
 const STEP_MASTERY := "다음은 숙련 %d"
 const STEP_GEAR := "새 장비: %s"
-const STEP_CAMP := "불씨 조각 %d · 야영지에서 단련할 수 있다"
-const TIP_LORD := "화로에 장작을 넣으면 군주가 휘청인다"
-const TIP_BOSS := "보스의 예고를 피하고 틈에 베어라"
-const TIP_OUT := "장작은 하나씩 든다. 불이 줄기 전에 넣어라"
-const TIP_DEAD := "열매를 밟으면 체력을 회복한다"
+const STEP_CAMP := "불씨 조각 %d · 야영지에서 단련할 수 있음"
+const TIP_LORD := "화로에 장작을 넣으면 군주가 휘청임"
+const TIP_BOSS := "보스의 예고를 피하고 틈에 베세요"
+const TIP_OUT := "장작은 하나씩 듦. 불이 줄기 전에 넣으세요"
+const TIP_DEAD := "열매를 밟으면 체력 회복"
 
 var open := false
 var quiet := 0.0 # real seconds until it listens
