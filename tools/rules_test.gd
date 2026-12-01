@@ -1573,9 +1573,9 @@ static func _surges() -> Array:
 					[pack.all(func(e): return absf((e.pos - edge).dot(along.orthogonal())) < 0.001), pack.any(func(e): return Config.FIELD.has_point(e.pos))], [true, false])
 	_expect(out, "packs were seen, of more than one kind, and on a late night of more than one tier", [packs_seen >= 40, kinds_seen.size() > 1, tiers_seen.size() > 1], [true, true, true])
 	_expect(out, "the line for a pack on its way", Config.SURGE.kinds.map(func(k): return Ui.coming_line(Ui.PACK % Looks.kind_name(k), Ui.PACK_COMING)),
-		["슬라임 떼가 몰려온다!", "박쥐 떼가 몰려온다!", "그림자 떼가 몰려온다!", "도둑 비버 떼가 몰려온다!", "멧돼지 떼가 몰려온다!", "불나방 떼가 몰려온다!"])
+		["슬라임 떼 몰려옴!", "박쥐 떼 몰려옴!", "그림자 떼 몰려옴!", "도둑 비버 떼 몰려옴!", "멧돼지 떼 몰려옴!", "불나방 떼 몰려옴!"])
 	_expect(out, "the line for a boss on its way names each boss", Config.BOSS.kinds.map(func(k): return Ui.coming_line(Config.ENEMY_TYPES[k].name, Ui.BOSS_COMING)),
-		["슬라임 왕이 다가온다!", "그림자 군주가 다가온다!", "멧돼지 대장이 다가온다!"])
+		["슬라임 왕 등장!", "그림자 군주 등장!", "멧돼지 대장 등장!"])
 	return out
 
 
@@ -2666,9 +2666,9 @@ static func _keeper_words() -> Array:
 	_expect(out, "불씨 술사 ends in a vowel", ["를", "가"].map(func(p): return Looks.particle("불씨 술사", p)), ["를", "가"])
 	_expect(out, "로 after ㄹ, 이 after it", [Looks.particle("슬라임 왕", "로"), Looks.particle("슬라임 왕", "가"), Looks.particle("횃불", "로")], ["으로", "이", "로"])
 	_expect(out, "a word not ending in Korean reads as ending in a vowel", [Looks.particle("Bot", "를"), Looks.particle("", "가")], ["를", "가"])
-	_expect(out, "the bat's hint names the woodcutter", Looks.hint("bat", "woodcutter"), "박쥐: 나무꾼을 쫓는다. 빛 밖에서 더 빠르다")
-	_expect(out, "the bat's hint names the mage", Looks.hint("bat", "mage"), "박쥐: 불씨 술사를 쫓는다. 빛 밖에서 더 빠르다")
-	_expect(out, "the bat's hint names the knight", Looks.hint("bat"), "박쥐: 기사를 쫓는다. 빛 밖에서 더 빠르다")
+	_expect(out, "the bat's hint names the woodcutter", Looks.hint("bat", "woodcutter"), "박쥐: 나무꾼을 쫓음. 빛 밖에서 더 빠름")
+	_expect(out, "the bat's hint names the mage", Looks.hint("bat", "mage"), "박쥐: 불씨 술사를 쫓음. 빛 밖에서 더 빠름")
+	_expect(out, "the bat's hint names the knight", Looks.hint("bat"), "박쥐: 기사를 쫓음. 빛 밖에서 더 빠름")
 	_expect(out, "every particle after {who} is put in its form", Looks.say("{who}를 {who}가 {who}는 {who}와 {who}로 {who}의", "woodcutter"), "나무꾼을 나무꾼이 나무꾼은 나무꾼과 나무꾼으로 나무꾼의")
 	_expect(out, "the keeper's side is named for the character", [Looks.side_name("keeper", "woodcutter"), Looks.side_name("keeper", "mage"), Looks.side_name("torch", "mage")], ["나무꾼의 힘", "불씨 술사의 힘", "횃불의 힘"])
 	for who in Config.CHARACTERS:

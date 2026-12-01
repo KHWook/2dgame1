@@ -2,7 +2,7 @@
 ## next outpost, a dotted way runs from the keeper along the road's points to the next stand, marching toward it;
 ## round that stand the ring of where the torch is set down (Config.CLIMB.reach: inside it, or past the stand's line
 ## up the road, the night begins there) pulses out, and a bobbing arrow stands over it. The words that go with it
-## (the stand's name, "다 왔다" close by, "횃불을 들었다" for a moment as it sets out) are src/ui.gd's Label, placed by label().
+## (the stand's name, "곧 도착" close by, "횃불을 듦" for a moment as it sets out) are src/ui.gd's Label, placed by label().
 ## Drawn in the world's pixels on the layer the night does not shade (src/art/painter.gd's paint_overlay), so it
 ## scrolls with the road; whole pixels only (A8: Pixels' rings, squares of pixels, the arrow a sprite with its
 ## outline). Reads the world, never writes to it (D4).
@@ -26,14 +26,14 @@ const ARROW := "coach_arrow" # the arrow over the stand: the step guide's, point
 const ARROW_ABOVE := 12.0 # pixels from the stand up to the arrow's tip
 const ARROW_BOB := 2.0
 const ARROW_BOB_STEPS := 20
-const NEAR := 70.0 # within this of the stand the words say it is close: "다 왔다"
+const NEAR := 70.0 # within this of the stand the words say it is close: "곧 도착"
 const SET_OUT := 3.0 # seconds from setting out the words over the keeper say the torch is in hand (src/ui.gd counts)
 const WORD_GAP := 2.0 # pixels between the arrow (or the keeper's head) and the words over it
 const UNDER := 8.0 # pixels below the feet (or the stand) the words go when they cannot go over
 const KEEPER_HEAD := 20.0 # pixels from the keeper's feet up past its head and the flame it carries
 const WORD_STAND := "초소"
-const WORD_NEAR := "다 왔다"
-const WORD_SET_OUT := "횃불을 들었다"
+const WORD_NEAR := "곧 도착"
+const WORD_SET_OUT := "횃불을 듦"
 
 
 ## Whether the climb's guide is up: on the road at dawn, the keeper standing.
@@ -108,7 +108,7 @@ static func arrow_at(w) -> Vector2:
 
 ## The words of the guide and the world's point their bottom middle sits on: just set out (fresh: the ui's count of
 ## SET_OUT seconds since dawn), the torch in hand over the keeper, wherever dawn found it (the torch leaves its stand
-## for the keeper's shoulder at once); close to the stand, "다 왔다" over the arrow; else the stand's name over it. under: how far
+## for the keeper's shoulder at once); close to the stand, "곧 도착" over the arrow; else the stand's name over it. under: how far
 ## down from that point the words' top goes when the HUD is over it (below the keeper's feet or the stand). {} when
 ## the guide is not up.
 static func words(w, fresh := false) -> Dictionary:

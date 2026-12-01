@@ -435,7 +435,7 @@ static func _walk_past() -> Array:
 
 ## The guide on the road (src/art/climb_guide.gd): the dotted way starts at the keeper and ends at the next stand,
 ## through the gap of the leg's block; its dots lie along it, stop at the ring, and move on toward the stand as the
-## steps go by. The words: the torch in hand by the stand left behind, the stand's name far off, "다 왔다" close by.
+## steps go by. The words: the torch in hand by the stand left behind, the stand's name far off, "곧 도착" close by.
 static func _climb_guide() -> Array:
 	var out := []
 	var w = _on_road(5)
