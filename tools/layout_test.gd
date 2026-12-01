@@ -59,7 +59,6 @@ static func run() -> Array:
 	out.append_array(_map(ui, w))
 	out.append_array(_hud(ui))
 	out.append_array(_screens(ui))
-	out.append_array(_end_ways(ui))
 	out.append_array(_frame(ui))
 	out.append_array(_hints_once(ui))
 	out.append_array(_flow())
@@ -318,42 +317,6 @@ static func _screens(ui) -> Array:
 	return out
 
 
-## An ending where the map is the root: its four buttons (again, the same seed, the camp, the map) fit the box and
-## the view, are thumb-sized and apart, say their keys (or not, on a phone), and go to the touch controls.
-static func _end_ways(ui) -> Array:
-	var out := []
-	var w = World.new(1, "knight", "forest")
-	w.phase = "dead"
-	ui.maps_back = true
-	for touching in [false, true]:
-		ui.touch = touching
-		for i in 3:
-			ui.frame(w, 0.1)
-		_settle(ui.box)
-		var t: Dictionary = ui.targets(w)
-		var what := "an ending's buttons%s" % (" on a phone" if touching else "")
-		_expect(out, what + ": the four ways", t.keys(), ["restart", "retry", "to_camp", "to_map"])
-		var inside: Rect2 = ui.box.get_global_rect()
-		var keys: Array = t.keys()
-		for i in keys.size():
-			var a: Rect2 = t[keys[i]]
-			if not inside.encloses(a) or not VIEW.encloses(a.grow(Touch.TARGET_PAD)) or a.size.x < Ui.BUTTON.x or a.size.y < Ui.BUTTON.y:
-				out.append("%s: %s is outside the box or the view, or smaller than a thumb: %s in %s" % [what, keys[i], a, inside])
-			for j in range(i + 1, keys.size()):
-				if a.grow(Touch.TARGET_PAD).intersects(t[keys[j]].grow(Touch.TARGET_PAD)):
-					out.append("%s: %s and %s touch" % [what, keys[i], keys[j]])
-		_expect(out, what + ": their words, with no key in them", [ui.camp_end_words.text, ui.map_end_words.text], [Ui.END_CAMP, Ui.END_MAP])
-		_expect(out, what + ": the keys on the line under them, not on a phone", [ui.end_keys.visible, ui.end_keys.text], [not touching, Ui.END_KEYS + Ui.END_KEYS_MAP])
-		var style_a: StyleBoxFlat = ui.second_box.get_theme_stylebox("panel")
-		var style_b: StyleBoxFlat = ui.camp_end_box.get_theme_stylebox("panel")
-		_expect(out, what + ": the new ones look like the second button", [style_b.bg_color, style_b.border_color], [style_a.bg_color, style_a.border_color])
-	ui.maps_back = false
-	ui.frame(w, 0.1)
-	_expect(out, "without the map (--region, --char) an ending has only its two buttons", ui.targets(w).keys(), ["restart", "retry"])
-	ui.touch = false
-	return out
-
-
 ## One frame for every menu screen (src/frame.gd, docs/DECISIONS.md): each screen's title, counter, way back and line
 ## of keys are where the frame puts them and look as the frame says; the ways on are the frame's buttons from the
 ## right; the line of keys fits its line with keys and on a phone, names Esc exactly where there is a way back, and
@@ -420,7 +383,7 @@ static func _frame(ui) -> Array:
 	w.phase = "dead"
 	ui.frame(w, 0.1)
 	var buttons: Array = [ui.camp_leave, ui.camp_up, ui.camp_down, ui.map_go, ui.map_less, ui.map_more, ui.to_map, ui.choose_long, ui.reroll,
-		ui.first_box, ui.second_box, ui.camp_end_box, ui.map_end_box, ui.guide_left, ui.guide_right,
+		ui.first_box, ui.second_box, ui.guide_left, ui.guide_right, ui.guide_replay,
 		gv.back, gv.raise_button, gv.camp_button, gv.chest_take, bv.map_button, bv.camp_button, bv.page_up, bv.page_down] + bv.buttons.values() + bv.box_buttons.values()
 	var key_first := RegEx.create_from_string("^(Esc|Enter|[A-Z]) ")
 	for b in buttons:
@@ -467,14 +430,16 @@ static func _hints_once(ui) -> Array:
 	return out
 
 
-## The ways between the screens: a new player's very first run goes straight in (Main.first_run), and an ending
-## answers the camp's and the map's buttons (Main.asks_again) as it answers the again buttons, never the bot's.
+## The ways between the screens: a new player's very first run goes straight in (Main.first_run), and an ended run's
+## result screen goes up once its field has been seen for a beat (Main.result_due), at once for a won run left.
 static func _flow() -> Array:
 	var out := []
 	_expect(out, "first run: only with no run, no journey, no flag", [Main.first_run(true, true, false), Main.first_run(false, true, false), Main.first_run(true, false, false), Main.first_run(true, true, true)], [true, false, false, false])
-	for asked in ["to_camp", "to_map", "restart", "retry"]:
-		_expect(out, "an ending asked %s" % asked, [Main.asks_again({ asked: true }, true, false), Main.asks_again({ asked: true }, false, false), Main.asks_again({ asked: true }, true, true)], [asked, "", ""])
-	_expect(out, "the camp's key is C", Main.KEYS.get(KEY_C, ""), "to_camp")
+	_expect(out, "a result is due: not while the run goes on, not in the beat after its end, then; at once for a won run left; never twice",
+		[Main.result_due(false, false, false, 999), Main.result_due(true, false, false, Main.END_BEAT - 1), Main.result_due(true, false, false, Main.END_BEAT), Main.result_due(false, true, false, 0), Main.result_due(true, true, true, 999)],
+		[false, false, true, true, false])
+	_expect(out, "no key of the field asks for a new run, the same seed, the camp or the map: only the result screen's do",
+		Main.KEYS.values().filter(func(a): return a in ["restart", "retry", "to_camp", "to_map"]), [])
 	return out
 
 

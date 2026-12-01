@@ -18,6 +18,8 @@ const Ui := preload("res://src/ui.gd")
 const Touch := preload("res://src/touch.gd")
 const Guide := preload("res://src/guide.gd")
 const Looks := preload("res://src/art/looks.gd")
+const Coach := preload("res://src/coach.gd")
+const Result := preload("res://src/result.gd")
 const Picker := preload("res://src/picker.gd")
 const GroundShader := preload("res://src/art/ground.gdshader")
 const Night := preload("res://src/art/night.gd")
@@ -37,11 +39,11 @@ const KEYS := {
 	KEY_UP: "up", KEY_W: "up", KEY_DOWN: "down", KEY_S: "down",
 	KEY_X: "attack", KEY_J: "attack", KEY_SPACE: "attack",
 	KEY_SHIFT: "dash", KEY_K: "dash",
-	KEY_1: "pick_1", KEY_2: "pick_2", KEY_3: "pick_3", KEY_R: "restart",
-	KEY_T: "retry", # from an ending: the same seed and keeper again
-	KEY_C: "to_camp", # from an ending: straight to the camp, to spend what the run earned
+	KEY_1: "pick_1", KEY_2: "pick_2", KEY_3: "pick_3",
 }
-const TO_MAP_KEY := KEY_ESCAPE # from an ending: back to the journey's map (as from the choosing screen); no pause there
+## How long an ended run's field stays in view before its result screen covers it (physics steps): the torch is
+## seen to go out, the keeper to fall. Nothing is heard meanwhile, nor for Result.WAIT after.
+const END_BEAT := 45
 const PAUSE_KEYS := [KEY_P, KEY_ESCAPE]
 const HELP_KEY := KEY_H # brings the first screen back
 const MUSIC_KEY := KEY_M # the music on or off; the effects stay
@@ -89,7 +91,12 @@ var chosen_by_flag := false # --char=ID picked the character: the choosing scree
 var mapping := false # the journey's map is up (src/journey.gd): the world waits until a place is taken
 var camping := false # the camp is up (src/camp.gd), opened from the map
 var gearing := false # the equipment screen is up (src/gear_screen.gd), opened from the camp
-var chesting := false # a journey run's chests are up (src/chest_screen.gd), over its ending
+var chesting := false # a journey run's chests are up (src/chest_screen.gd), over its result
+var resulting := false # the result screen is up (src/result.gd): the run has ended, and only its buttons lead on
+var won_left := false # the run was won and left from the win box: its result is shown though its night never ended
+var ended_for := 0 # physics steps the run has been over with its field still in view (END_BEAT)
+var result_taken: Array = [] # the items taken from the chests of the run that just ended, for its result
+var result_new: Array = [] # those of them not owned before
 var chest_total := 0 # how many offers the run that just ended left (src/meta.gd's last_chests when they came up)
 var chests_first := false # the chests up are ones an earlier session left unchosen: once taken, the run's start goes on
 var boarding := false # the leaderboard is up (src/board_screen.gd), opened from the map or the camp
@@ -222,7 +229,8 @@ func _ready() -> void:
 	ui.setup(painter, records, overlay, bot.pick if bot != null else 0, world)
 	ui.meta = meta
 	ui.maps_back = maps_back()
-	ui.coach.on = bot == null and not records.guide_read() # the first night is coached until the guide has been read once
+	if bot == null and not records.was_told(Coach.TOLD): # the step guide, until its first dawn (or Q)
+		ui.coach.start()
 	_set_intro(bot == null) # the demo bot starts at once
 	ui.board_view.asked.connect(_board_act)
 	ui.chosen.connect(func(slot: int): pending["pick_%d" % (slot + 1)] = true)
@@ -240,6 +248,7 @@ func _ready() -> void:
 		_sound("click")
 		records.set_music(not records.music))
 	touch.numbers_pressed.connect(_toggle_numbers)
+	touch.skip_pressed.connect(_skip_coach)
 	get_tree().root.size_changed.connect(_fit)
 	_fit()
 
@@ -282,6 +291,11 @@ func _mastery(id: String) -> int:
 func _set_mapping(on: bool) -> void:
 	mapping = on
 	ui.mapping = on
+	if not on:
+		ui.map_first = false
+	elif not records.was_told("map"): # the first time the map is seen, it says what it is for
+		ui.map_first = true
+		records.tell("map")
 	if on:
 		var closed := {}
 		var chosen := {}
@@ -297,6 +311,11 @@ func _set_mapping(on: bool) -> void:
 func _set_camping(on: bool) -> void:
 	camping = on
 	ui.camping = on
+	if not on:
+		ui.camp_first = false
+	elif not records.was_told("camp"): # and the camp
+		ui.camp_first = true
+		records.tell("camp")
 	if on:
 		ui.camp.show(Camp.SHARED)
 
@@ -309,7 +328,51 @@ func _set_gearing(on: bool, who := "knight") -> void:
 		ui.gear.show(who, meta.wearing(who, "weapon"))
 
 
-## The chests of the run that just ended (meta.last_chests), one offer after another; closing shows its ending.
+## The result screen goes up (read anew from the run, the store and the records, and deaf for Result.WAIT) or away.
+func _set_resulting(on: bool) -> void:
+	resulting = on
+	ui.resulting = on
+	if on:
+		ui.result.show(Result.gather(world, meta, records, maps_back(), result_taken, result_new, won_left))
+	else:
+		ui.result.close()
+
+
+## What the result screen's button or key asked for: the run's chests (the result waits under them), a new run, the
+## same one again, or a way on to the camp, the map, the region the clear opened or the equipment.
+func _result_act(did: String) -> void:
+	if did == "":
+		return
+	_sound("click")
+	if did == Result.CHESTS:
+		_set_chesting(true)
+		return
+	var next: String = ui.result.info.get("next", "")
+	_set_resulting(false)
+	match did:
+		Result.RESTART:
+			_again(false)
+		Result.RETRY:
+			_again(true)
+		Result.TO_CAMP:
+			_set_camping(true)
+		Result.TO_GEAR:
+			_set_gearing(true, world.character)
+		Result.NEXT:
+			region = next # the map opens on the region the clear opened
+			_set_mapping(true)
+		_:
+			_set_mapping(true)
+
+
+## The step guide is skipped (Q, or a tap on its line): gone for good (src/ui.gd has the records keep it).
+func _skip_coach() -> void:
+	if ui.coach.on:
+		_sound("click")
+		ui.coach.skip()
+
+
+## The chests of the run that just ended (meta.last_chests), one offer after another; closing shows its result.
 func _set_chesting(on: bool) -> void:
 	chesting = on
 	ui.chesting = on
@@ -441,12 +504,19 @@ func _gear_act(did: String) -> void:
 		else:
 			view.told(Ui.short_of(Ui.SHARD_WORD if meta.shards < cost.shards else GearView.SPARE_WORD), false)
 	elif did.begins_with(ChestScreen.TAKEN):
-		meta.take_chest(did.substr(ChestScreen.TAKEN.length()))
+		var item := did.substr(ChestScreen.TAKEN.length())
+		if not chests_first: # the run's own: its result names them, the new ones in gold
+			result_taken.append(item)
+			if not meta.owns(item):
+				result_new.append(item)
+		meta.take_chest(item)
 		if meta.last_chests.is_empty():
 			_set_chesting(false)
 			if chests_first: # an earlier session's chests, offered at the start: now the start goes on
 				chests_first = false
 				_new_run()
+			elif resulting: # back on the run's result, which now says what was won and where to go
+				_set_resulting(true)
 		else:
 			ui.chest_region = meta.last_chests[0].get("region", world.region)
 			ui.chests.show(meta.last_chests[0], chest_total - meta.last_chests.size() + 1, chest_total)
@@ -478,7 +548,7 @@ func _take_place(id: String, straight := false) -> void:
 ## Where a person's first run begins, once the guide is closed: the chests an earlier session left unchosen first
 ## (src/meta.gd saves them), then the map, or with --region=ID the choosing screen. The very first run of a new
 ## player (first_run) goes straight into the first region with the knight: the map and the choosing screen would
-## offer nothing else yet, so they first show after it ends (its end screen's buttons lead there). A run after it
+## offer nothing else yet, so they first show after it ends (its result screen's buttons lead there). A run after it
 ## begins at the choosing screen as before (_again), which can go back to the map (maps_back).
 func _new_run() -> void:
 	if not meta.last_chests.is_empty() and bot == null:
@@ -557,7 +627,7 @@ func _set_intro(on: bool) -> void:
 	intro = on
 	ui.intro = on
 	if on:
-		ui.guide.show(records.guide_read(), world.steps > 0)
+		ui.guide.show(records.guide_read(), world.steps > 0, records.was_told(Coach.TOLD))
 
 
 func _set_choosing(on: bool) -> void:
@@ -578,19 +648,22 @@ func _set_winning(on: bool) -> void:
 		ui.winbox.close()
 
 
-## The win box's answer: "go_on" plays on from the same step; "restart" records the run as it stands and starts anew.
+## The win box's answer: "go_on" plays on from the same step; "restart" records the run as it stands (and it earns
+## its shards) and shows its result, whose buttons lead on to a new run.
 func _win_answer(did: String) -> void:
 	_sound("click")
 	_set_winning(false)
 	if did == "restart":
 		records.close(world, seed_value, Time.get_datetime_string_from_system(false, true))
+		meta.close(world)
 		if online != null:
 			online.close(world, seed_value)
-		_again(false)
+		won_left = true
+		_set_resulting(true)
 
 
-## A new run from an ending or the win box: the same seed and keeper at once (same), or the choosing screen (the
-## keeper --char=ID named, without it).
+## A new run from a result screen: the same seed and keeper at once (same), or the choosing screen (the keeper
+## --char=ID named, without it).
 func _again(same: bool) -> void:
 	if same or unasked(bot != null, chosen_by_flag):
 		_take_character(world.character, same)
@@ -603,6 +676,10 @@ func _again(same: bool) -> void:
 ## screen has it on, moves the dawn that wins.
 func _take_character(id: String, same := false) -> void:
 	seed_value = _next_seed(same)
+	won_left = false
+	ended_for = 0
+	result_taken = []
+	result_new = []
 	var long: bool = ui.chooser.long and world.region == "" # the long night is endless's: a journey ends at its clear
 	records.mode = "long" if long else ""
 	if goal_flag <= 0:
@@ -677,15 +754,10 @@ static func won_in(events: Array) -> bool:
 	return events.any(func(ev): return ev.kind == "won")
 
 
-## What the presses of a step ask of an ending: "retry" (the same seed and keeper again), "restart" (a new run), or
-## "" for neither, while the run has not ended, and for the demo bot.
-static func asks_again(pressed: Dictionary, ended: bool, is_bot: bool) -> String:
-	if not ended or is_bot:
-		return ""
-	for asked in ["retry", "restart", "to_camp", "to_map"]:
-		if pressed.has(asked):
-			return asked
-	return ""
+## Whether an ended run's result screen goes up on this physics step: once its field has been in view for END_BEAT
+## steps (ended_for counts them), or at once for a won run left from the win box. Never while it is already up.
+static func result_due(ended: bool, left: bool, up: bool, ended_for_: int) -> bool:
+	return not up and (left or (ended and ended_for_ >= END_BEAT))
 
 
 ## A run's seed, 1 to SEED_MOST, from two clocks in microseconds: the system's, which tells one launch from another,
@@ -746,7 +818,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if k != null and not k.echo and bot == null:
 			did = ui.winbox.key(k.keycode)
 		elif own_click(event) and bot == null and ui.winbox.listening():
-			did = touch.box_press(click.position, false)
+			did = touch.box_press(click.position)
 		if did != "":
 			_win_answer(did)
 		return
@@ -759,6 +831,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				ui.guide.press(click.position)
 			else:
 				did = ui.guide.release(click.position)
+		if did == "replay": # the step guide once more, from its first line
+			records.untell(Coach.TOLD)
+			ui.coach.start()
+			did = "start"
 		if did == "start":
 			_sound("click")
 			records.read_guide()
@@ -853,20 +929,33 @@ func _unhandled_input(event: InputEvent) -> void:
 			_set_choosing(false)
 			_take_character(took)
 		return
-	if own_click(event): # on an ending's two buttons it asks what a tap there does; anywhere else, nothing
-		var asked: String = touch.box_press(click.position, false) if bot == null else ""
-		if asked != "":
-			pending[asked] = true
+	if resulting: # the result screen takes every key and click: only its buttons lead on from an ended run
+		var did := ""
+		if bot != null:
+			return
+		if k != null and k.pressed and not k.echo:
+			did = ui.result.key(k.keycode)
+		elif click != null and click.button_index == MOUSE_BUTTON_LEFT:
+			if click.pressed:
+				ui.result.press(click.position)
+			else:
+				did = ui.result.release(click.position)
+		_result_act(did)
+		return
+	if own_click(event): # on the step guide's line it skips the guide; anywhere else, nothing
+		if bot == null and ui.coach_rect().has_point(click.position):
+			_skip_coach()
+		return
+	if k != null and k.pressed and not k.echo and k.keycode == Coach.SKIP_KEY and ui.coach.on and bot == null:
+		_skip_coach()
 		return
 	if k != null and k.pressed and not k.echo and k.keycode == HELP_KEY:
 		_sound("click")
 		_set_intro(true)
 		return
-	if k != null and k.pressed and not k.echo and k.keycode == TO_MAP_KEY and Ui.ENDINGS.has(world.phase) and maps_back():
-		pending["to_map"] = true # an ending's way back to the map: an ended run has nothing to pause
-		return
 	if k != null and k.pressed and not k.echo and PAUSE_KEYS.has(k.keycode):
-		_toggle_pause()
+		if not Ui.ENDINGS.has(world.phase): # an ended run has nothing to pause
+			_toggle_pause()
 		return
 	# While the torch's offer is up, ← → (A D) move the focus between its cards and Enter or Space takes it
 	# (src/picker.gd), as the same pick_N action a number key or a click on the card sends; they do not walk or swing.
@@ -914,17 +1003,12 @@ func _physics_process(_delta: float) -> void:
 		elif bot == null and (f.pressed.has("go_on") or f.pressed.has("restart")):
 			_win_answer("go_on" if f.pressed.has("go_on") else "restart")
 		return
-	var again := asks_again(f.pressed, Ui.ENDINGS.has(world.phase), bot != null)
-	if again in ["to_camp", "to_map"] and not maps_back(): # --region=ID or --char=ID: no map, no camp
-		again = ""
-	if again != "":
-		_sound("click")
-		if again == "to_camp":
-			_set_camping(true)
-		elif again == "to_map":
-			_set_mapping(true)
-		else:
-			_again(again == "retry")
+	# An ended run: its field stays in view for a beat, then its result screen covers it and the world waits under
+	# it. No press starts a run from here: only the screen's buttons do (_result_act).
+	ended_for = ended_for + 1 if Ui.ENDINGS.has(world.phase) else 0
+	if result_due(Ui.ENDINGS.has(world.phase), won_left, resulting, ended_for):
+		_set_resulting(true)
+	if resulting:
 		return
 	# Hit-stop and a boss's slowed fall: the world is not stepped, so it is the same step a moment later, and what was
 	# pressed meanwhile is kept for it (Juice.gate). Nothing is caught up afterwards.
@@ -953,8 +1037,6 @@ func _physics_process(_delta: float) -> void:
 		meta.step(world) # the run's ember shards, on the step it ends
 		if online != null:
 			online.step(world, seed_value) # the run goes up, if it counts (Online.counts)
-		if not chesting and not meta.last_chests.is_empty() and Ui.ENDINGS.has(world.phase):
-			_set_chesting(true) # its chests come up over its ending
 	painter.step(world)
 	juice.step(world, Painter.fuel_low(world))
 	var stung := [] # the music's stings that play this step
@@ -982,8 +1064,9 @@ func _process(delta: float) -> void:
 		ui.board_screen.status = online.status_text()
 		ui.board_screen.me = online.user_id
 		ui.board_screen.my_name = online.my_name
-	touch.mode = "off" if intro or choosing or mapping or camping or gearing or chesting or boarding else "paused" if paused else "won" if winning else "ended" if Ui.ENDINGS.has(world.phase) else world.phase if world.phase == "pick" else "play"
+	touch.mode = "off" if intro or choosing or mapping or camping or gearing or chesting or boarding or resulting else "paused" if paused else "won" if winning else world.phase if world.phase == "pick" else "play"
 	touch.targets = ui.targets(world)
+	touch.skip_rect = ui.coach_rect()
 	touch.music_on = records.music
 	touch.numbers_on = records.numbers
 	painter.numbers.shown = records.numbers

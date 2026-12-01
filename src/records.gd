@@ -42,6 +42,7 @@ const CHARACTER_FILE := "user://character.json"
 const ASIDE := "%s.unread%s.%s" # where a file that could not be read goes: its name, a number from the second on, its extension
 const ASIDE_MOST := 99
 const PART := "%s.part" # a save's own name until it is whole: the file's, with this after it
+const TUTORIAL := "tutorial" # in told: the first night's step guide (src/coach.gd) was finished or skipped
 const LONG := "long" # in fresh: the long night (Config.UNLOCKS.long), which a first win opens
 const AS_READ := "char as read" # in a run in memory only: its "char" in the file, when that is no character here
 
@@ -257,6 +258,13 @@ func tell(thing: String) -> void:
 		save()
 
 
+## Forgets that a thing was told, so that it is told again (the step guide, started again from the guide).
+func untell(thing: String) -> void:
+	if told.has(thing):
+		told.erase(thing)
+		save()
+
+
 ## Whether a thing's first-sight hint has been shown on this device.
 func was_told(thing: String) -> bool:
 	return told.has(thing)
@@ -371,6 +379,8 @@ func _load() -> void:
 		for thing in data.told:
 			if typeof(thing) == TYPE_STRING and not told.has(thing):
 				told.append(thing)
+	if not runs.is_empty() and not told.has(TUTORIAL): # a file from before the step guide, or of a player who has
+		told.append(TUTORIAL) # ended a run: it is not started for them (the guide's last page starts it again)
 	numbers = not is_same(data.get("numbers"), false)
 	online = not is_same(data.get("online"), false)
 
