@@ -1,7 +1,9 @@
-## The night over the field, in the art's own pixels (A8): the dark and every light in it as four hard steps with a
-## checkered seam between them (night.gdshader, one rectangle over the view that multiplies what is under it), and
-## the long shadows the torch throws (cast.gdshader), drawn into a picture with one pixel for each game pixel so that
-## a shape turned and stretched away from the torch still comes out as whole pixels. src/main.gd makes one and calls
+## The night over the field, in the art's own pixels (A8). Two pictures with one pixel for each game pixel, each the
+## view and a margin: the dark and every light in it as four hard steps with a checkered seam between them
+## (night.gdshader), laid over the field to multiply what is under it; and the long shadows the torch throws
+## (cast.gdshader), where a shape turned and stretched away from the torch comes out as whole pixels. Working the
+## light out once per game pixel instead of once per screen pixel is also what makes it cheap: the window pays one
+## texture read and a multiply, whatever its size and however many lights burn. src/main.gd makes one and calls
 ## frame() every drawn frame; src/art/painter.gd says what the lights are and paints the shadows' shapes. Reads the
 ## world, never writes to it (D4).
 extends Node2D
@@ -9,6 +11,8 @@ extends Node2D
 const Painter := preload("res://src/art/painter.gd")
 const NightShader := preload("res://src/art/night.gdshader")
 const CastShader := preload("res://src/art/cast.gdshader")
+const ShadeShader := preload("res://src/art/shade.gdshader")
+const GlowShader := preload("res://src/art/glow.gdshader")
 
 const LIGHTS := 9 # the lights night.gdshader takes besides the torch: the keeper's ember and Painter.MAX_LIGHTS more
 const MARGIN := Vector2(16.0, 16.0) # how far past the view the night and the shadows' picture reach: more than any shake
@@ -16,8 +20,10 @@ const ABOVE := 50 # the night's z: over everything the field paints, under the l
 
 var painter
 var world = null
-var shade := ColorRect.new() # the night itself
+var shade := Sprite2D.new() # the night's picture over the field, multiplying it
+var glow := Sprite2D.new() # and over that the part of the light past 1, added (glow.gdshader)
 var night := ShaderMaterial.new()
+var lit := SubViewport.new() # the night's picture: the view and its margin, a pixel a game pixel
 var casts := SubViewport.new() # the long shadows' picture: the view and its margin, a pixel a game pixel
 var caster := Node2D.new() # what paints into it
 var spent := 0 # microseconds the shadows took to paint since frame() was last asked
@@ -31,17 +37,27 @@ func _init(p) -> void:
 	night.set_shader_parameter("from", Painter.LIGHT_STEPS_FROM)
 	night.set_shader_parameter("bright", Painter.LIGHT_STEPS)
 	night.set_shader_parameter("seam", Painter.LIGHT_SEAM)
-	shade.size = Painter.VIEW + MARGIN * 2.0
-	shade.z_index = ABOVE
-	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	shade.material = night
-	add_child(shade)
-	casts.size = Vector2i(shade.size)
+	var size: Vector2 = Painter.VIEW + MARGIN * 2.0
+	for picture in [lit, casts]:
+		picture.size = Vector2i(size)
+		picture.disable_3d = true
+		picture.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		picture.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+		add_child(picture)
 	casts.transparent_bg = true
-	casts.disable_3d = true
-	casts.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	casts.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
-	add_child(casts)
+	var sheet := ColorRect.new() # the whole of the night's picture, painted by its shader
+	sheet.size = size
+	sheet.material = night
+	lit.add_child(sheet)
+	for layer in [[shade, ShadeShader], [glow, GlowShader]]:
+		var sprite: Sprite2D = layer[0]
+		sprite.texture = lit.get_texture()
+		sprite.centered = false
+		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		sprite.z_index = ABOVE
+		sprite.material = ShaderMaterial.new()
+		sprite.material.shader = layer[1]
+		add_child(sprite)
 	caster.material = ShaderMaterial.new()
 	caster.material.shader = CastShader
 	caster.draw.connect(_paint_casts)
@@ -56,6 +72,9 @@ func frame(w, torch_colour: Color, energy: float) -> int:
 	world = w
 	var from: Vector2 = painter.cam.floor() - MARGIN # a whole pixel, so the steps and the shadows sit on the art's grid
 	shade.position = from
+	glow.position = from
+	var ground: Color = painter.look.ground
+	glow.material.set_shader_parameter("ground", Vector3(ground.r, ground.g, ground.b))
 	painter.cast_from = from
 	var day: float = painter.daylight(w)
 	var sky: Color = painter.sky(w)

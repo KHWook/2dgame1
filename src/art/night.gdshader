@@ -1,12 +1,11 @@
 shader_type canvas_item;
 render_mode unshaded;
 
-// The night and every light in it, in the art's own pixels: worked out once per game pixel and cut into four hard
-// steps, with a narrow checkered seam (a 4x4 Bayer pattern) where one step meets the next, the way pixel art fades.
-// It is laid over the field and multiplies what is under it; what the night must not dim (eyes, telegraphs, the
-// HUD) is on a layer above. Past a light's radius its share is 0: out there only the sky is left, nearly black, so
-// what stands in the dark shows by its eyes alone.
-uniform sampler2D screen : hint_screen_texture, filter_nearest;
+// The night and every light in it, in the art's own pixels: painted into a picture with one pixel for each game
+// pixel (src/art/night.gd), cut into four hard steps with a narrow checkered seam (a 4x4 Bayer pattern) where one
+// step meets the next, the way pixel art fades. That picture is laid over the field and multiplies what is under
+// it; what the night must not dim (eyes, telegraphs, the HUD) is on a layer above. Past a light's radius its share
+// is 0: out there only the sky is left, nearly black, so what stands in the dark shows by its eyes alone.
 uniform vec2 origin = vec2(0.0); // the world's point at this rectangle's top left, a whole pixel
 uniform vec3 sky = vec3(0.08, 0.07, 0.16);
 uniform vec2 torch = vec2(240.0, 135.0);
@@ -52,5 +51,5 @@ void fragment() {
 	for (int i = 0; i < count; i++) {
 		m += stepped(share_of(length(mid - lights[i].xy), lights[i].z), th) * colours[i];
 	}
-	COLOR = vec4(texture(screen, SCREEN_UV).rgb * m, 1.0);
+	COLOR = vec4(m * 0.5, 1.0); // half the light: the picture holds up to 1, the light goes up to 2
 }
