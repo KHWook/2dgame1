@@ -38,6 +38,7 @@ const BURSTS := {
 	"heal": { "count": 9, "fan": 1.0, "speed": [20.0, 55.0], "life": [0.4, 0.8], "keep": 0.15 }, # rise off the keeper
 	# the keeper's own blows (STRIKES); "streak" draws a pixel as a short line along its flight, "fall" pulls it down (px/s²)
 	"clang": { "count": 6, "fan": 0.6, "speed": [100.0, 170.0], "life": [0.07, 0.14], "keep": 0.01, "streak": true },
+	"pierce": { "count": 7, "fan": 0.14, "speed": [150.0, 240.0], "life": [0.07, 0.13], "keep": 0.01, "streak": true },
 	"boss_hit": { "count": 8, "fan": 0.9, "speed": [110.0, 190.0], "life": [0.08, 0.16], "keep": 0.01, "streak": true }, # a blow on a boss
 	"chop": { "count": 10, "fan": 1.1, "speed": [50.0, 120.0], "life": [0.3, 0.5], "keep": 0.05, "fall": 300.0, "chip": true },
 	"pick": { "count": 5, "fan": 1.2, "speed": [25.0, 55.0], "life": [0.2, 0.35], "keep": 0.05, "fall": 160.0, "chip": true }, # bark off a log picked up
@@ -83,6 +84,9 @@ const STRIKES := {
 	"woodcutter": { "frames": ["chop_a", "chop_b"], "steps": 4, "burst": "chop", "colours": ["o", "O", "y", "A", "M"], "wave": "hit" },
 	"mage": { "frames": ["pop_a", "pop_b", "pop_c"], "steps": 3, "burst": "pop", "colours": ["f", "F", "x"], "wave": "shock" },
 }
+## The sword combo's thrust (Config.COMBO turn 0) lands as the sword's blow does, but its sparks fly on through the
+## enemy in a narrow spray along the stab ("pierce"), where a cut's fan out (clang).
+const THRUST_STRIKE := { "frames": ["clang_a", "clang_b"], "steps": 3, "burst": "pierce", "colours": ["W", "a", "A"], "wave": "hit" }
 const FIZZLE := { "frames": ["fizzle_a", "fizzle_b", "fizzle_c"], "steps": 4, "burst": "fizzle", "colours": ["K", "z", "X"] }
 const TRAIL := ["F", "x", "X"] # an ember's sparks; one more each step while it flies in the light, where it burns harder
 const MUZZLE := 5.0 # pixels ahead of the mage the cast's sparks leave from
@@ -192,7 +196,7 @@ func step(w) -> void:
 			_burst(BURSTS.boss_hit, ev.pos, ev.dir, _keys(["W", "f", "F"])) # a boss struck: bigger sparks and a ring
 			wave("boss_hit", ev.pos, 3.0, Config.ENEMY_TYPES[ev.enemy].radius + 4.0)
 		if (ev.kind == "hit" or ev.kind == "kill") and blow(w, ev):
-			_strike(STRIKES.get(w.character, STRIKES.knight), ev.pos, ev.dir)
+			_strike(THRUST_STRIKE if _thrusting(w) else STRIKES.get(w.character, STRIKES.knight), ev.pos, ev.dir)
 			if ev.kind == "kill":
 				own.append(ev.pos)
 		elif (ev.kind == "hit" or ev.kind == "kill") and cast and _point_blank(w, ev):
@@ -483,6 +487,11 @@ func _strike(s: Dictionary, at: Vector2, dir: Vector2) -> void:
 	_burst(BURSTS[s.burst], at, dir, _keys(s.colours))
 	if s.has("wave"):
 		wave(s.wave, at, 2.0, HIT_RING)
+
+
+## Whether the keeper's swing under way is the combo's thrust (as the painter draws it: a spin still sweeps round).
+static func _thrusting(w) -> bool:
+	return w.stats.attack == "swing" and w.combo_blow().turn == 0 and not w.player.spin
 
 
 ## True while a blow does the fire blade's extra damage: it is held and the keeper stands in the light, as
