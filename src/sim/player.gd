@@ -1,7 +1,8 @@
 ## The player, seen from above: walks in 8 directions with the keys (any of Config.STICK_DIRECTIONS with the touch
 ## stick), attacks in the facing direction (a swing, or an ember it shoots: its character's attack), carries logs (as
 ## many as its character can). With the dash upgrade it can dash; with the spin upgrade every few swings go all the
-## way round (or, for a shooter, every few shots are a fan). Its numbers are Config.PLAYER with its character's
+## way round (or, for a shooter, every few shots are a fan). A sword chains its swings into a combo (Config.COMBO):
+## right cut, backhand, a wide sweep that steps into the blow. Its numbers are Config.PLAYER with its character's
 ## stats over them (World.stats), handed in when it is made.
 extends RefCounted
 
@@ -25,6 +26,10 @@ var carrying := false # holding at least one log
 var held := 0 # how many logs it holds, at most World.carry()
 var swings := 0 # swings started so far, for the spin upgrade
 var spin := false # this swing goes all the way round
+var blow := 0 # which of Config.COMBO's blows the swing under way (or the last) is
+var link_t := 0.0 # time left after a swing ends in which the next carries the combo on
+var queued := false # attack was pressed late in the swing under way: the next blow starts as soon as it ends
+var chained := false # the swing under way started straight from such a kept press (the painter's blade flows on)
 var dash_t := 0.0 # time left in a dash, or 0
 var dash_wait := 0.0 # time until the next dash is ready
 var dash_dir := Vector2.DOWN
@@ -50,6 +55,7 @@ func step(world, inp) -> void:
 	invuln = maxf(0.0, invuln - Config.STEP)
 	dash_wait = maxf(0.0, dash_wait - Config.STEP)
 	poison_t = maxf(0.0, poison_t - Config.STEP)
+	link_t = maxf(0.0, link_t - Config.STEP)
 	if dead:
 		vel = Vector2.ZERO
 	elif dash_t > 0.0:
@@ -86,24 +92,36 @@ func step(world, inp) -> void:
 			vel = dash_dir * P.dash_speed
 		# swift's last level attacks by itself: ready, holding nothing, an enemy in reach (Config auto_attack)
 		var auto: bool = attack_t < 0.0 and not carrying and world.mod("auto_attack", false) and world.foe_in_reach(pos)
-		if inp.is_pressed("attack") or auto:
+		var press: bool = inp.is_pressed("attack")
+		if press or auto:
 			if carrying: # every log held goes down where it stands, and the same press attacks
 				for i in held:
 					world.drop_log(pos)
 				held = 0
 				carrying = false
 				dropped = pos
-			if attack_t < 0.0:
-				attack_t = 0.0
-				struck = []
-				face = world.aim(pos, face)
-				swings += 1
-				var spin_every: int = world.mod("spin_every", P.get("spin_every", 0)) # the upgrade, or the camp's sweep
-				spin = spin_every > 0 and swings % spin_every == 0
+		if press and attack_t >= 0.0 and P.attack == "swing" and attack_t >= world.stat("attack_time") - Config.COMBO.buffer:
+			queued = true # pressed late in the swing: kept for the next blow of the combo
+		if attack_t < 0.0 and (press or auto or queued):
+			chained = queued
+			queued = false
+			var combo: bool = P.attack == "swing" and link_t > 0.0
+			blow = (blow + 1) % Config.COMBO.blows.size() if combo else 0
+			attack_t = 0.0
+			struck = []
+			face = world.aim(pos, face)
+			swings += 1
+			var spin_every: int = world.mod("spin_every", P.get("spin_every", 0)) # the upgrade, or the camp's sweep
+			spin = spin_every > 0 and swings % spin_every == 0
 	if attack_t >= 0.0:
 		var was := attack_t
 		attack_t += Config.STEP
 		var hit_at: float = world.stat("attack_hit_at") # its attack's times as the upgrades have them (swift)
+		var lunge: float = world.combo_blow().step
+		if lunge > 0.0 and was < hit_at and not dead and hurt_t <= 0.0: # stepping into the blow as it winds up
+			var to: Vector2 = pos + face * lunge * (minf(attack_t, hit_at) - was) / hit_at
+			if world.clear_of_foes(to, P.radius + Config.COMBO.clear):
+				pos = to
 		if P.attack == "shoot":
 			if was < hit_at and attack_t >= hit_at:
 				world.shoot(self)
@@ -112,6 +130,7 @@ func step(world, inp) -> void:
 		if attack_t >= world.stat("attack_time"):
 			attack_t = -1.0
 			spin = false
+			link_t = Config.COMBO.link
 	pos = (pos + vel * Config.STEP).clamp(world.field.position, world.field.end)
 	if not world.walls.is_empty(): # what blocks the way (src/sim/terrain.gd): it cannot be walked through
 		pos = Realm.push_out(world.walls, pos, P.radius) # every wall: the keeper may walk anywhere on the map
@@ -161,6 +180,8 @@ func hurt(from_pos: Vector2) -> bool:
 		return false
 	hp -= cost
 	invuln = invuln_for
+	queued = false # a hit breaks the combo: the next swing starts it over
+	link_t = 0.0
 	if not P.get("steady", false): # the iron mail's special: no knockback, no stagger
 		hurt_t = P.hurt_time
 		vel = (pos - from_pos).normalized() * P.hurt_knock # a swing under way goes on: the blow you started still lands

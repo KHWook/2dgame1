@@ -47,6 +47,7 @@ const HEART: int = Config.HEART # hp in what was a heart: the hp, blows and heal
 static func run() -> Array:
 	var out := []
 	out.append_array(_swing_area())
+	out.append_array(_sword_combo())
 	out.append_array(_splash())
 	out.append_array(_shade())
 	out.append_array(_big_slime())
@@ -173,8 +174,12 @@ static func _add(w, kind: String, from_player: Vector2):
 
 ## Plays steps, pressing press on the first one and holding hold throughout. Returns the kind of every event the
 ## world told on the way.
+## A press of attack here is always the combo's first blow (Config.COMBO): the scenes that press through it are about
+## other rules, and count on a plain swing every time; _sword_combo shows the combo itself.
 static func _play(w, steps: int, press: String = "", hold: String = "") -> Array:
 	var told := []
+	if press == "attack":
+		_first_blow(w)
 	for i in steps:
 		var f := InputFrame.new()
 		if hold != "":
@@ -185,6 +190,11 @@ static func _play(w, steps: int, press: String = "", hold: String = "") -> Array
 		for ev in w.events:
 			told.append(ev.kind)
 	return told
+
+
+## Makes the next swing the combo's first blow, as if the last had ended long ago.
+static func _first_blow(w) -> void:
+	w.player.link_t = 0.0
 
 
 static func _expect(out: Array, what: String, got, want) -> void:
@@ -280,6 +290,148 @@ static func _swing_area() -> Array:
 					out.append("the trail or the smear still shows once the blow has stopped landing (%s)" % [ups])
 	_expect(out, "the painter drew a trail in the swings", drawn > 0, true)
 	_expect(out, "the painter drew a smear in the swings", smeared > 0, true)
+	return out
+
+
+## The sword's combo (Config.COMBO): pressed again before link runs out, the knight's swings go cut, backhand, sweep
+## and round again; a press late in a swing (buffer) starts the next blow the step after it ends, one earlier is not
+## kept; waiting past link, or a hit, starts it over. The sweep is slower, reaches wider and further, cuts deeper and
+## throws further, and steps the keeper forward, never into an enemy's body. The axe and the embers have no combo.
+## The painter's backhand turns the other way, and every blow's trail lies inside what it strikes.
+static func _sword_combo() -> Array:
+	var out := []
+	var C: Dictionary = Config.COMBO
+	var n: int = C.blows.size()
+	# pressed as each swing ends: round and round
+	var w = _night(DARK)
+	var seen := []
+	var turns := []
+	for i in n + 1:
+		w.step(_pressing("attack"))
+		seen.append(w.player.blow)
+		turns.append(w.combo_blow().turn)
+		while w.player.attack_t >= 0.0:
+			w.step(InputFrame.new())
+	_expect(out, "pressed as each swing ends, the blows go round the combo", seen, range(n).map(func(i): return i) + [0])
+	_expect(out, "the second blow is a backhand, the others cut the plain way", turns, C.blows.map(func(b): return b.turn) + [C.blows[0].turn])
+	_expect(out, "only the last blow is heavy", C.blows.map(func(b): return b.heavy), range(n).map(func(i): return i == n - 1))
+	# the sweep is slower, wider, longer, deeper, heavier than the first cut
+	var cut: Dictionary = C.blows[0]
+	var sweep: Dictionary = C.blows[n - 1]
+	_expect(out, "the sweep is slower, wider, longer, deeper and throws further than the cut",
+		[sweep.time > cut.time, sweep.arc < cut.arc, sweep.reach > cut.reach, sweep.damage > cut.damage, sweep.push > cut.push], [true, true, true, true, true])
+	# waiting past link starts over
+	w = _night(DARK)
+	w.step(_pressing("attack"))
+	while w.player.attack_t >= 0.0:
+		w.step(InputFrame.new())
+	_play(w, roundi(C.link / Config.STEP) + 1)
+	w.step(_pressing("attack"))
+	_expect(out, "a press after link has run out starts the combo over", w.player.blow, 0)
+	# the buffer: a press in the last buffer seconds is kept, an earlier one is not
+	for late in [true, false]:
+		w = _night(DARK)
+		w.step(_pressing("attack"))
+		var press_at: float = w.stat("attack_time") - (C.buffer * 0.5 if late else C.buffer * 2.0)
+		while w.player.attack_t + Config.STEP < press_at:
+			w.step(InputFrame.new())
+		w.step(_pressing("attack"))
+		var ended := -1
+		var began := -1
+		for i in 60:
+			var was: float = w.player.attack_t
+			w.step(InputFrame.new())
+			if was >= 0.0 and w.player.attack_t < 0.0 and ended < 0:
+				ended = i
+			if was < 0.0 and w.player.attack_t >= 0.0:
+				began = i
+				break
+		_expect(out, "a press %s in a swing %s" % ["late" if late else "early", "starts the next blow the step after it ends" if late else "is not kept"],
+			[began, w.player.blow if began >= 0 else -1], [ended + 1, 1] if late else [-1, -1])
+	# a hit starts it over
+	w = _night(DARK)
+	w.step(_pressing("attack"))
+	while w.player.attack_t >= 0.0:
+		w.step(InputFrame.new())
+	w.player.hurt(w.player.pos + Vector2(-10.0, 0.0))
+	w.player.hurt_t = 0.0
+	w.step(_pressing("attack"))
+	_expect(out, "a hit between blows starts the combo over", w.player.blow, 0)
+	# the sweep: its own times, reach, arc and damage, struck on an enemy at its side that the cut misses
+	var hp: int = Config.ENEMY_TYPES.big_slime.hp
+	var side := Vector2.from_angle(acos(Config.PLAYER.arc) + 0.5) * 22.0 # past the cut's edge, inside the sweep's
+	var got := []
+	for blow in [0, n - 1]:
+		w = _night(DARK)
+		w.player.invuln = NEVER
+		var e = _planted(w, "big_slime", side)
+		w.player.face = Vector2.RIGHT
+		w.player.blow = (blow + n - 1) % n
+		w.player.link_t = 1.0 if blow > 0 else 0.0
+		w.player.attack_t = -1.0
+		w.step(InputFrame.new())
+		w.player.attack_t = 0.0 # begun facing right, as a press would but without turning to the slime
+		w.player.blow = blow
+		w.player.struck = []
+		var start: Vector2 = w.player.pos
+		var times := [w.stat("attack_time"), w.reach(), w.arc()]
+		_play(w, roundi(w.stat("attack_time") / Config.STEP) + 2)
+		got.append([hp - e.hp, times, snappedf((w.player.pos - start).x, 0.001)])
+	_expect(out, "the cut misses a slime at its side; the sweep strikes it for its damage more, and steps in", [got[0][0], got[1][0], got[1][2]],
+		[0, Config.PLAYER.damage + sweep.damage, sweep.step])
+	_expect(out, "the sweep's attack time, reach and arc are its row's",
+		got[1][1], [Config.PLAYER.attack_time * sweep.time, Config.PLAYER.reach + sweep.reach, Config.PLAYER.arc + sweep.arc])
+	# the sweep's step stops short of an enemy's body
+	w = _night(DARK)
+	w.player.invuln = NEVER
+	var wall = _planted(w, "big_slime", Vector2(Config.PLAYER.radius + Config.ENEMY_TYPES.big_slime.radius + C.clear + 2.0, 0.0))
+	w.player.face = Vector2.RIGHT
+	w.player.blow = n - 1
+	w.player.attack_t = 0.0
+	w.player.struck = []
+	_play(w, roundi(w.stat("attack_time") / Config.STEP))
+	_expect(out, "the sweep's step stops short of the enemy in front", w.player.pos.distance_to(wall.pos) >= Config.PLAYER.radius + wall.T.radius + C.clear - 0.001, true)
+	# no combo for the axe or the embers
+	for who in ["woodcutter", "mage"]:
+		w = _night(DARK, [], who)
+		var blows := []
+		for i in n + 1:
+			w.step(_pressing("attack"))
+			blows.append([w.player.blow, w.stat("attack_time")])
+			while w.player.attack_t >= 0.0:
+				w.step(InputFrame.new())
+		_expect(out, "the %s has no combo: every attack is the first, at its own times" % who, blows, range(n + 1).map(func(i): return [0, World.character_stats(who).attack_time]))
+	# the painter: the backhand turns the other way, and each blow's trail and smear lie inside what it strikes. The
+	# sweep's step leaves the keeper between pixels, and the painter draws round its rounded place: half a pixel's slack.
+	var slack: float = 1.0 + sqrt(0.5)
+	var painter = Painter.new(1)
+	for ups in [[], ["wide_swing", "long_blade"], ["fire_blade"]]:
+		w = _night(LIT if ups.has("fire_blade") else DARK, ups)
+		var ways := []
+		var drawn := 0
+		for i in n:
+			w.player.face = Vector2.from_angle(0.6 * i + 0.3)
+			w.step(_pressing("attack"))
+			var arc: Array = painter._arc(w)
+			ways.append(signf(arc[0] - arc[1]))
+			while w.player.attack_t >= 0.0:
+				for line in painter.slash_lines(w):
+					drawn += 1
+					for j in 9:
+						var at: Vector2 = w.player.pos.round() + Vector2.from_angle(lerpf(line[1], line[2], j / 8.0)) * (line[0] + line[4] / 2.0)
+						if not w.in_swing(at, slack):
+							out.append("blow %d's trail is drawn where it does not hit (%s, %s)" % [w.player.blow, ups, at - w.player.pos])
+							break
+				for band in painter.smear(w):
+					for at in band[0]:
+						if not w.in_swing(at, slack):
+							out.append("blow %d's smear is drawn where it does not hit (%s, %s)" % [w.player.blow, ups, at - w.player.pos])
+							break
+				# pressed late in the blow, so the next flows on from it (a backhand starts where the cut ended)
+				var late: bool = w.player.attack_t >= w.stat("attack_time") - C.buffer
+				w.step(_pressing("attack") if late and i < n - 1 else InputFrame.new())
+		_expect(out, "the painter turns each blow its row's way (%s)" % [ups], ways, C.blows.map(func(b): return float(b.turn)))
+		_expect(out, "the painter drew the blows' trails (%s)" % [ups], drawn > 0, true)
 	return out
 
 
@@ -2851,13 +3003,15 @@ static func _auto_attack() -> Array:
 			var dummy = _planted(w, "big_slime", near)
 			var told := []
 			var starts := 0
+			var ready := 0 # steps it began ready to attack (its last attack over): the sword's combo makes them uneven
 			for i in 120:
 				var was: float = w.player.attack_t
 				told.append_array(_play(w, 1))
 				_hold_still(dummy, w.player.pos + near)
+				ready += 1 if was < 0.0 else 0
 				starts += 1 if was < 0.0 and w.player.attack_t >= 0.0 else 0
 			var cycle := ceili(World.character_stats(who).attack_time * World.upgrade("swift", n, who).attack_mult / Config.STEP - 0.0001)
-			_expect(out, "%s with swift %d and an enemy in reach, no key pressed: attacks %s" % [who, n, "on every ready step" if n == top else "never"], starts, ceili(120.0 / cycle) if n == top else 0)
+			_expect(out, "%s with swift %d and an enemy in reach, no key pressed: attacks %s" % [who, n, "on every ready step" if n == top else "never"], [starts, starts >= ceili(120.0 / (cycle * 1.5))], [ready if n == top else 0, n == top])
 			if n == top:
 				_expect(out, "%s's own attacks land by themselves (%s)" % [who, "cast" if who == "mage" else "hit"], told.has("cast" if who == "mage" else "hit"), true)
 				# Pressing the key every step as well: no more attacks than the cooldown lets.
@@ -2867,7 +3021,7 @@ static func _auto_attack() -> Array:
 				var pressed := 0
 				for i in 120:
 					var was: float = k.player.attack_t
-					_play(k, 1, "attack")
+					k.step(_pressing("attack")) # the combo runs on, as it does for the attacks made by themselves
 					_hold_still(target, k.player.pos + near)
 					pressed += 1 if was < 0.0 and k.player.attack_t >= 0.0 else 0
 				_expect(out, "%s at swift's top, pressing too, attacks no faster than its cooldown" % who, pressed, starts)
@@ -5171,6 +5325,7 @@ static func _char_camp() -> Array:
 		w.stats = World.run_stats("knight", { "knight": { "sweep": n } })
 		w.player.P = w.stats
 		for i in every * 2:
+			_first_blow(w)
 			w.step(_pressing("attack"))
 			got.append(w.player.spin)
 			_play(w, roundi(Config.PLAYER.attack_time / Config.STEP) + 2)
@@ -5183,6 +5338,7 @@ static func _char_camp() -> Array:
 	both.player.P = both.stats
 	var spun := []
 	for i in 3:
+		_first_blow(both)
 		both.step(_pressing("attack"))
 		spun.append(both.player.spin)
 		_play(both, roundi(Config.PLAYER.attack_time / Config.STEP) + 2)
@@ -6008,7 +6164,8 @@ static func _hit_stop() -> Array:
 	_expect(out, "the gate held the bot's run for a while (or this scene shows nothing)", held > 20, true)
 	_expect(out, "the bot's run through the gate is the run stepped straight on, digest for digest", marks_b, marks_a)
 	_expect(out, "every frame either stepped once or held", frames, steps + held)
-	# A player pressing attack every third frame, swinging into a crowd of slimes that the blows hold for.
+	# A player pressing attack every fifth frame (a hold is never longer than four: two presses in one hold are one
+	# press, D6), swinging into a crowd of slimes that the blows hold for.
 	var w = _night(DARK)
 	w.player.invuln = NEVER
 	var j2 = Juice.new(1)
@@ -6021,7 +6178,7 @@ static func _hit_stop() -> Array:
 			for k in 3:
 				_planted(w, "slime", NEAR + Vector2(0.0, (k - 1) * 5.0))
 		var f := InputFrame.new()
-		if frame % 3 == 0 and frame < 590:
+		if frame % 5 == 0 and frame < 590:
 			f.pressed["attack"] = true
 			made += 1
 		var go = Main.gated(j2, f)

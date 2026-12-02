@@ -26,6 +26,25 @@ const PLAYER := {
 	"attack": "swing", "damage": 20, "push": 1.0, "carry": 1, "carry_slow": 0.0, "log_bonus": 0.0,
 }
 
+## The sword's combo (attack "swing" only: the knight, whatever blade it wears): pressed again soon enough, the next
+## swing is the next blow in blows, round and round. A press in the last buffer seconds of a swing is kept and starts
+## the next blow the step after it ends; a swing started within link seconds of the last one's end carries on the
+## combo, a later one starts it over. Each blow: turn 1 sweeps the way the plain swing always has (from the hand side,
+## counter-clockwise on the screen), -1 the other way (a backhand); time multiplies its attack's times
+## (ATTACK_TIMES); arc is added to the swing's arc (as arc_bonus: less is wider), reach to its reach, damage to each
+## blow's hp; push multiplies its knockback; step: pixels the keeper steps forward along its facing while it winds
+## up, into the blow, but never closer than clear pixels to an enemy's body (stepping into it would cost a hit); heavy: the screen gives it the weight of a finisher (src/art/motion.gd's deep crouch and planted
+## follow-through, src/art/juice.gd's longer hold and lower swish). The finisher (the last) is slower, wider and
+## heavier: the rhythm is cut, cut, sweep.
+const COMBO := {
+	"link": 0.3, "buffer": 0.16, "clear": 3.0,
+	"blows": [
+		{ "turn": 1, "time": 1.0, "arc": 0.0, "reach": 0.0, "damage": 0, "push": 1.0, "step": 0.0, "heavy": false },
+		{ "turn": -1, "time": 0.9, "arc": 0.0, "reach": 0.0, "damage": 0, "push": 1.0, "step": 2.0, "heavy": false },
+		{ "turn": 1, "time": 1.45, "arc": -0.55, "reach": 4.0, "damage": 12, "push": 2.0, "step": 7.0, "heavy": true },
+	],
+}
+
 ## Who keeps the torch: chosen at the start of a run, all three from the first. stats: what it changes in PLAYER (the
 ## knight changes nothing, so it plays exactly as the keeper always has). name, text, trait and bars are for the
 ## choosing screen (src/ui.gd): bars are 1 to 5 of 5 pips, after one for hp that is worked out from stats.

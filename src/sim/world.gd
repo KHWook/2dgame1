@@ -262,11 +262,22 @@ static func max_camp() -> Dictionary:
 
 
 ## One of the keeper's numbers this run (stats), as the upgrades have it now: the times of its attack
-## (Config.ATTACK_TIMES) shortened by attack_mult, and by haste_attack for a while after a kill (haste_until).
+## (Config.ATTACK_TIMES) shortened by attack_mult, and by haste_attack for a while after a kill (haste_until), and
+## stretched or shortened by the combo's blow under way (combo_blow).
 func stat(key: String):
 	if Config.ATTACK_TIMES.has(key):
-		return stats[key] * mod("attack_mult", 1.0) * (mod("haste_attack", 1.0) if time < haste_until else 1.0)
+		return stats[key] * mod("attack_mult", 1.0) * (mod("haste_attack", 1.0) if time < haste_until else 1.0) * combo_blow().time
 	return stats[key]
+
+
+## The sword's combo blow (Config.COMBO's blows) the swing under way is, or the first while the keeper is not swinging
+## (what it would swing next is only known when it swings: Player.blow). Every other attack is always the first,
+## which changes nothing.
+func combo_blow() -> Dictionary:
+	var blows: Array = Config.COMBO.blows
+	if stats.attack != "swing" or player == null or player.attack_t < 0.0:
+		return blows[0]
+	return blows[player.blow]
 
 
 func reset() -> void:
@@ -562,12 +573,13 @@ func keeper_invuln() -> float:
 
 
 ## How far the swing reaches, and how wide it is: arc() is the cosine of the angle each side of the facing it sweeps.
+## Both as the combo's blow under way has them (combo_blow).
 func reach() -> float:
-	return stats.reach + mod("reach_bonus", 0.0)
+	return stats.reach + mod("reach_bonus", 0.0) + combo_blow().reach
 
 
 func arc() -> float:
-	return stats.arc + mod("arc_bonus", 0.0)
+	return stats.arc + mod("arc_bonus", 0.0) + combo_blow().arc
 
 
 ## How far the keeper's ember flies (a shooter: Config.CHARACTERS' bolt), and how big it is.
@@ -1241,6 +1253,14 @@ func foe_in_reach(from: Vector2) -> bool:
 	return false
 
 
+## Whether no living enemy's body comes within r of at: where the combo's step into a blow may take the keeper.
+func clear_of_foes(at: Vector2, r: float) -> bool:
+	for e in enemies:
+		if not e.dead and at.distance_to(e.pos) < e.T.radius + r:
+			return false
+	return true
+
+
 ## A swing turns toward the nearest enemy within aim range, so backing off and swinging works. Otherwise it keeps face.
 func aim(from: Vector2, face: Vector2) -> Vector2:
 	var best = null
@@ -1263,8 +1283,9 @@ func melee(p) -> void:
 			if stats.has("bane") and e.T.get("boss", false) and not e.decoy and (not e.T.get("dark_proof", false) or in_light(e.pos)):
 				boss_blows += 1 # the knight's camp bane: every so many blows that land on a boss cut deeper
 				more = stats.bane_damage if boss_blows % stats.bane == 0 else 0
-			more += lit + Gear.blow_more(self, p, e)
-			_damage(e, stats.damage + more, p.pos, true, stats.push, false, more)
+			var blow := combo_blow() # the combo's finisher cuts deeper and throws further
+			more += lit + Gear.blow_more(self, p, e) + blow.damage
+			_damage(e, stats.damage + more, p.pos, true, stats.push * blow.push, false, more)
 	Gear.after_blow(self, p)
 	for b in blobs:
 		if b.left > 0.0 and in_blow(b.pos, b.radius):
