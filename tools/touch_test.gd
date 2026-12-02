@@ -746,6 +746,24 @@ static func _help() -> Array:
 	_touch(t, 0, Touch.PAUSE, false)
 	if helped[0] != 2 or paused[0] != 1:
 		out.append("the pause button on the pause screen does not go on, or brings the start screen back")
+	var quits := [0] # the pause screen's way out: a tap on it (a little past its edge too) asks for it and does not go on
+	t.quit_pressed.connect(func(): quits[0] += 1)
+	t.mode = "paused"
+	t.quit_rect = Rect2(174.0, 200.0, 132.0, 18.0)
+	_touch(t, 0, t.quit_rect.get_center())
+	_touch(t, 0, t.quit_rect.get_center(), false)
+	_touch(t, 0, t.quit_rect.position - Vector2(Touch.TARGET_PAD - 1.0, 0.0))
+	if quits[0] != 2 or paused[0] != 1:
+		out.append("a tap on the pause screen's way out does not ask for it, or also goes on (%d, %d)" % [quits[0], paused[0]])
+	_touch(t, 0, t.quit_rect.position + Vector2(0.0, -Touch.TARGET_PAD - 4.0))
+	if quits[0] != 2 or paused[0] != 2:
+		out.append("a tap beside the pause screen's way out does not go on, or asks for it")
+	t.mode = "play"
+	_touch(t, 0, t.quit_rect.get_center())
+	_touch(t, 0, t.quit_rect.get_center(), false)
+	t.quit_rect = Rect2()
+	if quits[0] != 2:
+		out.append("the pause screen's way out answers while playing")
 	for mode in ["pick", "off"]:
 		t.mode = mode
 		t.frame(0.1)

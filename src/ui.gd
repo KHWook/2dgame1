@@ -260,6 +260,12 @@ const BUTTON_FIRST := Color(0.3, 0.22, 0.2, 0.97) # the fill of the first of the
 const END_WIDTH := 266.0 # the width an end box's upgrades wrap at: with its edges the box stays right of the HUD's left panel
 const PAUSE_KEYS := "P Esc 계속하기 · H 설명 · N 피해 숫자 · M 음악"
 const PAUSE_TOUCH := "눌러서 계속하기 · ? 설명"
+## The pause screen's way out of the run, to the journey's map (src/main.gd's quit_press): the first press only asks,
+## the second leaves. The run is let go as it stands: nothing recorded, no shards.
+const PAUSE_QUIT := "그만두고 지도로"
+const PAUSE_QUIT_SURE := "한 번 더 누르면 지도로"
+const PAUSE_QUIT_KEY := " · G 지도로" # after PAUSE_KEYS while the button is up
+const PAUSE_QUIT_SIZE := Vector2(132.0, 18.0) # wide enough for PAUSE_QUIT_SURE, as tall as the win box's buttons, short of the title
 const SEED := "시드 %d"
 const SEED_GAP := 10.0 # pixels kept between the seed and the title it shares a line with
 const INTRO_NAME := 34.0 # the width kept for a line's name, so what follows lines up
@@ -493,6 +499,10 @@ var pause_title: Label
 var pause_heads: HBoxContainer # a head per side: its name and its slots
 var pause_list: VBoxContainer # a line per upgrade held (_pause_item)
 var pause_seed: Label
+var pause_quit: PanelContainer # the way out of the run (PAUSE_QUIT), left of the title
+var pause_quit_room: Control # its width again on the title's right
+var quit_shown := false # set by main.gd: the button is up (a person's run that has the map behind it)
+var quit_asked := false # the button has been pressed once: the next press leaves the run
 
 var told_box: PanelContainer
 var told_icon: TextureRect
@@ -624,8 +634,17 @@ func setup(the_painter, the_records, overlay: Node2D, slot: int, w) -> void:
 	var pause_lines := VBoxContainer.new()
 	pause_lines.add_theme_constant_override("separation", 3)
 	pause_box.add_child(pause_lines)
-	pause_title = _label(pause_lines, HUGE, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+	var pause_top := HBoxContainer.new() # the way out on the left of the title, and as much room on its right: the
+	pause_lines.add_child(pause_top) # title stays in the middle and the row is no taller than the title (a full list fits)
+	pause_quit = make_button(pause_top, Rect2(Vector2.ZERO, PAUSE_QUIT_SIZE), PAUSE_QUIT)
+	pause_quit.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pause_title = _label(pause_top, HUGE, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+	pause_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pause_title.text = "일시정지"
+	pause_quit_room = Control.new()
+	pause_quit_room.custom_minimum_size = PAUSE_QUIT_SIZE
+	pause_quit_room.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pause_top.add_child(pause_quit_room)
 	pause_heads = HBoxContainer.new()
 	pause_heads.add_theme_constant_override("separation", 16)
 	pause_lines.add_child(pause_heads)
@@ -821,6 +840,7 @@ func _climb_frame(w, delta: float) -> void:
 
 func set_paused(on: bool, w) -> void:
 	paused = on
+	quit_asked = false
 	if on:
 		_fill_pause(w)
 
@@ -834,7 +854,11 @@ func frame(w, delta: float) -> void:
 	second_words.text = NEW
 	end_keys.text = WIN_KEYS
 	winbox.frame(delta)
-	pause_keys.text = PAUSE_TOUCH if touch else PAUSE_KEYS
+	pause_keys.text = (PAUSE_TOUCH if touch else PAUSE_KEYS) + (PAUSE_QUIT_KEY if quit_shown and not touch else "")
+	pause_quit.visible = quit_shown
+	pause_quit_room.visible = quit_shown
+	(pause_quit.get_child(0) as Label).text = PAUSE_QUIT_SURE if quit_asked else PAUSE_QUIT
+	style_button(pause_quit, quit_asked)
 	_top(w, delta)
 	var front := front_screen()
 	if front != "": # the key that uncovers it must not also move or take a card
@@ -1101,6 +1125,11 @@ static func dusk_words(w) -> String:
 
 ## The buttons of the win box, for a tap or a click (src/touch.gd): action -> where it is drawn, "go_on" and
 ## "restart". An ending's buttons are its screen's own (src/result.gd), tapped as every screen's are.
+## Where the pause screen's way out (PAUSE_QUIT) is drawn, or an empty rect while it is not up.
+func quit_rect() -> Rect2:
+	return pause_quit.get_global_rect() if paused and quit_shown and pause_box.visible else Rect2()
+
+
 func targets(_w) -> Dictionary:
 	if winning:
 		return { "go_on": first_box.get_global_rect(), "restart": second_box.get_global_rect() }

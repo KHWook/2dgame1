@@ -47,6 +47,7 @@ const END_BEAT := 45
 const PAUSE_KEYS := [KEY_P, KEY_ESCAPE]
 const HELP_KEY := KEY_H # brings the first screen back
 const MUSIC_KEY := KEY_M # the music on or off; the effects stay
+const QUIT_KEY := KEY_G # on the pause screen: let the run go and open the map (quit_press)
 const NUMBERS_KEY := KEY_N # the blows' numbers in the field on or off (src/art/numbers.gd); the bars stay
 const SFX_DB := -12.0 # how loud the sound effects play: over the music (MUSIC_DB)
 const AMBIENCE_DB := -14.0 # the night's bed (Sfx.LOOPS), under everything: its file already sits low (docs/DECISIONS.md)
@@ -253,6 +254,7 @@ func _ready() -> void:
 		records.set_music(not records.music))
 	touch.numbers_pressed.connect(_toggle_numbers)
 	touch.skip_pressed.connect(_skip_coach)
+	touch.quit_pressed.connect(quit_press)
 	get_tree().root.size_changed.connect(_fit)
 	_fit()
 
@@ -632,6 +634,30 @@ func _toggle_pause() -> void:
 	ui.set_paused(paused, world)
 
 
+## Whether the pause screen offers the way out of the run to the map: a person's run with the map behind it.
+func quits() -> bool:
+	return bot == null and maps_back()
+
+
+## The pause screen's way out (its button, a tap on it, or G): the first press only asks (the button says so), the
+## second lets the run go as it stands and opens the map. Nothing of it is recorded and it earns no shards: records
+## and meta read only steps, and the world waits under the map until a place is taken (_take_place starts it anew).
+func quit_press() -> void:
+	if not paused or not quits():
+		return
+	_sound("click")
+	if not ui.quit_asked:
+		ui.quit_asked = true
+		return
+	paused = false
+	ui.set_paused(false, world)
+	held.clear()
+	pending.clear()
+	if touch != null: # none in a test that drives main.gd without its tree
+		touch.release()
+	_set_mapping(true)
+
+
 func _set_intro(on: bool) -> void:
 	intro = on
 	ui.intro = on
@@ -951,6 +977,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				did = ui.result.release(click.position)
 		_result_act(did)
 		return
+	if paused and k != null and k.pressed and not k.echo and k.keycode == QUIT_KEY:
+		quit_press()
+		return
+	if paused and own_click(event) and ui.quit_rect().has_area() and ui.quit_rect().has_point(click.position):
+		quit_press()
+		return
 	if own_click(event): # on the step guide's line it skips the guide; anywhere else, nothing
 		if bot == null and ui.coach_rect().has_point(click.position):
 			_skip_coach()
@@ -1076,6 +1108,8 @@ func _process(delta: float) -> void:
 	touch.mode = "off" if intro or choosing or mapping or camping or gearing or chesting or boarding or resulting else "paused" if paused else "won" if winning else world.phase if world.phase == "pick" else "play"
 	touch.targets = ui.targets(world)
 	touch.skip_rect = ui.coach_rect()
+	ui.quit_shown = quits()
+	touch.quit_rect = ui.quit_rect()
 	touch.music_on = records.music
 	touch.numbers_on = records.numbers
 	painter.numbers.shown = records.numbers

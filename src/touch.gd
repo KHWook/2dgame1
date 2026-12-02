@@ -3,7 +3,7 @@
 ## (once the dash upgrade is held) a dash button beside it, a pause button, a "?" button beside it that brings the start
 ## screen back (the H key), a note button beside that for the music (the M key), the win box's two buttons (targets;
 ## main.gd asks box_press what a mouse click on those buttons does), and a tap on the step guide's line, which skips
-## it (skip_rect). An ending has a screen of its own (src/result.gd), tapped as the other screens are: no tap on the
+## it (skip_rect), and on the pause screen its way out of the run (quit_rect). An ending has a screen of its own (src/result.gd), tapped as the other screens are: no tap on the
 ## field starts a run again. Part of
 ## the bridge with src/main.gd: it turns screen touches into the same action names the keys give ("attack", "dash")
 ## and the stick into a direction number (InputFrame.stick), so the simulation reads no screen (S1), and each tap
@@ -22,6 +22,7 @@ signal pause_pressed # the pause button, or a tap anywhere while paused
 signal help_pressed # the "?" button, while playing or paused: the start screen again
 signal music_pressed # the note button, while playing or paused: the music on or off (the M key)
 signal numbers_pressed # the "20" button, while paused only: the blows' numbers on or off (the N key)
+signal quit_pressed # the pause screen's way out of the run (quit_rect), while paused only
 signal skip_pressed # a tap on the step guide's line (skip_rect), while playing or picking: the Q key
 
 const VIEW: Vector2 = Config.VIEW
@@ -65,6 +66,7 @@ const DEMO_WORDS := [["끌어서 이동", Vector2(74.0, 224.0)], ["누르면 베
 var on := false # the controls are shown and listen
 var mode := "off" # set by main.gd every frame: "play", "pick", "won" (the win box), "paused", or "off" (under a screen)
 var targets := {} # set by main.gd every frame: the buttons of the win box, action -> where it is drawn (Ui.targets)
+var quit_rect := Rect2() # set by main.gd every frame: the pause screen's way out (Ui.quit_rect), empty while it is not up
 var skip_rect := Rect2() # set by main.gd every frame: the step guide's line (Ui.coach_rect), empty while it is not up
 var music_on := true # set by main.gd: how the note button is drawn
 var numbers_on := true # set by main.gd: how the numbers button is drawn
@@ -168,7 +170,10 @@ func handle(event: InputEvent) -> bool:
 		return true
 	match mode:
 		"paused":
-			pause_pressed.emit()
+			if quit_rect.has_area() and quit_rect.grow(TARGET_PAD).has_point(t.position):
+				quit_pressed.emit()
+			else:
+				pause_pressed.emit()
 		"won":
 			var asked := box_press(t.position)
 			if asked != "":
