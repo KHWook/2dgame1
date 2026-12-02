@@ -80,6 +80,7 @@ var next_scorch := 0.0
 var next_spark := 0.0
 var next_thorn := 0.0
 var sparks: Array = [] # embers the torch fired: { pos, vel, life }
+var thrown: Array = [] # logs the woodcutter threw, in flight: { pos, dir, left (pixels it still flies) } (Config.THROW)
 var bolts: Array = [] # embers the keeper fired: { pos, dir, left (pixels it still flies), radius, pierce, hit (enemies it went through) }
 var blobs: Array = [] # what the spitters spat, in flight: { pos, dir, left (pixels it still flies), radius, speed }
 var boss_order: Array = [] # Config.BOSS.kinds in the order they take turns this run: drawn at the dusk of the run's
@@ -542,11 +543,9 @@ func walls_near() -> Array:
 	return _near
 
 
-## Seconds between dashes (0: the keeper cannot dash): the dash upgrade's, or the gear's feather's, the sooner. A
-## character whose move is "none" (the woodcutter) never dashes.
+## Seconds between dashes (0: the keeper cannot dash): the dash upgrade's, or the gear's feather's, the sooner. The
+## mage blinks instead and the woodcutter throws a log (Config.PLAYER's move), as often.
 func dash_every() -> float:
-	if stats.get("move", "dash") == "none":
-		return 0.0
 	var picked: float = mod("dash_every", 0.0)
 	var worn: float = stats.get("dash_every", 0.0)
 	return worn if picked <= 0.0 else (picked if worn <= 0.0 else minf(picked, worn))
@@ -736,6 +735,7 @@ func step(inp) -> void:
 		_torch()
 	_sparks()
 	_bolts()
+	_throws()
 	_sweep()
 	if not travel: # what waits on the road was put there when it set out (src/sim/climb.gd)
 		_spawns()
@@ -766,15 +766,9 @@ static func takes_slot(id: String) -> bool:
 	return not (Config.UPGRADES[id].has("from_night") or Config.UPGRADES[id].has("needs"))
 
 
-## Whether who can ever be offered this upgrade: its row's only, when it has one, names that character; a dash
-## (dash_every) is not for a character that cannot dash (move "none"), nor is what needs one that is not theirs.
+## Whether who can ever be offered this upgrade: its row's only, when it has one, names that character.
 static func open_to(id: String, who: String) -> bool:
-	var row: Dictionary = Config.UPGRADES[id]
-	if row.get("only", who) != who:
-		return false
-	if row.has("dash_every") and character_stats(who).get("move", "dash") == "none":
-		return false
-	return row.get("needs", []).all(func(part): return open_to(part, who))
+	return Config.UPGRADES[id].get("only", who) == who
 
 
 ## How many slots a side has this run: Config.BUILD's, and the camp's room more.
@@ -1083,15 +1077,10 @@ func _haul() -> void:
 		pass
 	elif p.carrying and not dark and p.pos.distance_to(torch) < T.reach + stats.radius:
 		for i in p.held: # every log held goes on the fire, each counted
-			var k: float = mod("log_mult", 1.0)
-			fuel = minf(max_fuel(), fuel + (T.log_fuel + mod("log_bonus", 0.0) + stats.log_bonus) * k)
-			score += Config.SCORE.log
-			events.append({ "kind": "fed", "pos": torch })
+			_feed_log()
 		p.held = 0
 		p.carrying = false
-		var blast: float = mod("feed_reach", 0.0)
-		if blast > 0.0:
-			_shove(torch, blast, mod("feed_push", 1.0), "burst")
+		_fed()
 	elif p.held < carry():
 		for i in logs.size():
 			# You pick a log up by walking onto it, so the one you just put down stays down until you step off it.
@@ -1100,6 +1089,63 @@ func _haul() -> void:
 				logs.remove_at(i)
 				p.take_log(carry())
 				break
+
+
+## One log goes on the fire: its fuel (and the bonuses), its score, its "fed" event.
+func _feed_log() -> void:
+	var k: float = mod("log_mult", 1.0)
+	fuel = minf(max_fuel(), fuel + (T.log_fuel + mod("log_bonus", 0.0) + stats.log_bonus) * k)
+	score += Config.SCORE.log
+	events.append({ "kind": "fed", "pos": torch })
+
+
+## Logs just went on the fire: with the blast upgrade (feed_reach) what stands round the torch is thrown back.
+func _fed() -> void:
+	var blast: float = mod("feed_reach", 0.0)
+	if blast > 0.0:
+		_shove(torch, blast, mod("feed_push", 1.0), "burst")
+
+
+## The woodcutter throws one log it holds from at along dir (Config.THROW). The feather's end throws back what
+## stands round it, as a dash's end does.
+func throw_log(at: Vector2, dir: Vector2) -> void:
+	thrown.append({ "pos": at, "dir": dir, "left": Config.THROW.range })
+	events.append({ "kind": "threw", "pos": at })
+	Gear.dash_ended(self, player)
+
+
+## Logs in flight (Config.THROW): each flies on, and stops on the first enemy it touches (hurting it, falling
+## there), on the fire (fed, while the torch burns), in a wall or at the end of its range (falling there).
+func _throws() -> void:
+	if thrown.is_empty():
+		return
+	var R: Dictionary = Config.THROW
+	for l in thrown:
+		var go: float = minf(R.speed * Config.STEP, l.left)
+		var from: Vector2 = l.pos
+		l.pos = from + l.dir * go
+		l.left -= go
+		var struck = null
+		for e in enemies:
+			if not e.dead and not e.decoy and e.move != "air" and in_bolt(from, l.pos, R.radius, e.pos, e.T.radius):
+				struck = e
+				break
+		if struck != null:
+			_damage(struck, R.damage + mod("dash_damage", 0), struck.pos - l.dir, false, R.push)
+			l.left = 0.0
+		elif not dark and in_bolt(from, l.pos, R.radius, torch, T.reach):
+			_feed_log()
+			_fed()
+			l.left = -1.0 # on the fire: nothing falls
+			continue
+		elif not walls.is_empty() and walls.any(func(r): return r.has_point(l.pos)):
+			l.left = 0.0
+		if l.left <= 0.0:
+			var at: Vector2 = l.pos.clamp(arena.position, arena.end)
+			if not walls.is_empty():
+				at = push_out(at, R.radius)
+			drop_log(at)
+	thrown = thrown.filter(func(l): return l.left > 0.0)
 
 
 ## Throws back every enemy whose body comes within reach of from, as a blow of dmg would (push: share of a blow's

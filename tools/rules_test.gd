@@ -724,21 +724,41 @@ static func _new_upgrades() -> Array:
 	_play(w, int(Config.PLAYER.dash_time / Config.STEP) + 2)
 	_play(w, 1, "dash", "left")
 	_expect(out, "the dash has to wait before it comes again", w.player.dash_t > 0.0, false)
-	# the woodcutter cannot dash: the dash is never his to be offered, and neither it nor the feather moves him
-	_expect(out, "the dash is not offered to the woodcutter (move none), and is to the others",
-		[World.open_to("dash", "woodcutter"), World.open_to("dash", "knight"), World.open_to("dash", "mage")], [false, true, true])
-	for seed_value in range(1, 41):
-		var held = _holding(seed_value, [], 1, "woodcutter")
-		for again in 3:
-			if held.offer.has("dash"):
-				out.append("seed %d: the woodcutter is offered the dash" % seed_value)
-			held._offer()
+	# the woodcutter throws a log instead (Config.THROW): only one he holds, it hurts the first enemy and falls there,
+	# goes straight on the fire, or falls at the end of its range; the thorn dash adds to it
+	var R: Dictionary = Config.THROW
+	_expect(out, "the woodcutter's dash card reads as the throw, and is his to be offered", [World.upgrade_row("dash", "woodcutter").name, World.open_to("dash", "woodcutter")], ["장작 던지기", true])
 	w = _night(DARK, ["dash"], "woodcutter")
-	w.stats.dash_every = 0.5 # as the feather would give
-	var stood: Vector2 = w.player.pos
 	_play(w, 1, "dash", "right")
-	_play(w, 9, "", "right")
-	_expect(out, "the woodcutter's dash key does nothing, even holding a dash", [w.dash_every(), w.player.dash_t, w.player.pos.x - stood.x <= w.stats.speed * Config.STEP * 10.0 + 0.01], [0.0, 0.0, true])
+	_expect(out, "holding nothing, the throw does nothing and waits for nothing", [w.thrown.size(), w.player.dash_wait, w.player.dash_t], [0, 0.0, 0.0])
+	w.player.take_log(w.carry())
+	var stood: Vector2 = w.player.pos
+	var threw := _play(w, 1, "dash", "right")
+	_expect(out, "the dash key throws the log he holds", [w.player.held, w.player.carrying, w.thrown.size(), threw.has("threw"), w.player.dash_t], [0, false, 1, true, 0.0])
+	_play(w, roundi(R.range / R.speed / Config.STEP) + 2)
+	_expect(out, "a throw that hits nothing falls at the end of its range", [w.thrown.size(), w.logs.size(), snappedf(w.logs[0].x - stood.x, 0.5) >= R.range - 1.0], [0, 1, true])
+	for thorny in [false, true]:
+		var h = _night(DARK, ["dash", "thorns"] + (["bramble"] if thorny else []), "woodcutter")
+		h.next_thorn = NEVER
+		h.player.take_log(h.carry())
+		var near = _still(_add(h, "big_slime", Vector2(40.0, 0.0)))
+		var far = _still(_add(h, "big_slime", Vector2(70.0, 0.0)))
+		_play(h, 1, "dash", "right")
+		_play(h, roundi(R.range / R.speed / Config.STEP) + 2)
+		var dmg: int = R.damage + (World.upgrade("bramble", 1, "woodcutter").dash_damage if thorny else 0)
+		_expect(out, "a thrown log %s hurts the first enemy %d and falls there, the one behind not" % ["with thorny logs" if thorny else "", dmg],
+			[near.full_hp - near.hp, far.hp, h.logs.size(), h.logs.size() > 0 and h.logs[0].x < far.pos.x], [dmg, far.full_hp, 1, true])
+	var f = _night(Vector2(-60.0, 0.0), ["dash"], "woodcutter")
+	f.fuel = 10.0
+	f.player.take_log(f.carry())
+	var score: int = f.score
+	var fed := []
+	_play(f, 1, "dash", "right")
+	for i in roundi(R.range / R.speed / Config.STEP) + 2:
+		fed.append_array(_play(f, 1))
+	var C: Dictionary = World.character_stats("woodcutter")
+	_expect(out, "a log thrown at the torch goes straight on the fire: its fuel (less a moment's burning), score, told, and nothing falls",
+		[f.fuel - 10.0 > Config.TORCH.log_fuel + C.log_bonus - 2.0, f.score - score, fed.count("fed"), f.logs.size(), f.thrown.size()], [true, Config.SCORE.log, 1, 0, 0])
 	_expect(out, "the woodcutter walks slower than the knight", World.character_stats("woodcutter").speed < Config.PLAYER.speed, true)
 	# the mage blinks: at once blink pixels on, unhurt a moment, and it has to wait as a dash does
 	var M: Dictionary = World.character_stats("mage")
@@ -3918,11 +3938,6 @@ static func _needs() -> Array:
 			_expect(out, "%s goes into one combined upgrade only (its card has one line to say so)" % id, parts.has(id), false)
 			parts[id] = made
 		for who in Config.CHARACTERS:
-			if not World.open_to(made, who): # a part is not this keeper's (the dash, for the woodcutter): never offered
-				for seed_value in range(1, 21):
-					var w = _holding(seed_value, needs, 1, who)
-					_expect(out, "seed %d: %s, who cannot have %s, is never offered %s" % [seed_value, who, needs, made], [w.can_offer(made), w.can_combine(made), w.offer.has(made)], [false, false, false])
-				continue
 			var soon := 0
 			for seed_value in range(1, 101):
 				for held in [[], [needs[0]], [needs[1]]]:

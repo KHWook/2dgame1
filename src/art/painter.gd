@@ -1173,6 +1173,9 @@ func _standing(w) -> Array:
 		out.append([w.torch.y + 7.1, out.size(), tex, (w.torch - Vector2(drawn.x / 2.0, drawn.y)).round(), Color.WHITE, drawn])
 	for l in w.logs:
 		_put(out, l.y + 2.0, "log", l, LOG_ANCHOR)
+	for l in w.thrown: # a thrown log (Config.THROW) arcs up and comes down over its flight
+		var lift: float = sin(PI * clampf(1.0 - l.left / Config.THROW.range, 0.0, 1.0)) * Config.THROW.lift
+		_put(out, l.pos.y + 2.0, "log", l.pos - Vector2(0.0, lift), LOG_ANCHOR)
 	for b in w.berries:
 		_put(out, b.y + 2.0, "berry", b + _berry_bob(w, b), BERRY_ANCHOR)
 	for i in w.enemies.size():

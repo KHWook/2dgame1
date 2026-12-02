@@ -1,6 +1,6 @@
 ## The player, seen from above: walks in 8 directions with the keys (any of Config.STICK_DIRECTIONS with the touch
 ## stick), attacks in the facing direction (a swing, or an ember it shoots: its character's attack), carries logs (as
-## many as its character can). With the dash upgrade it can dash (the mage blinks instead); with the spin upgrade every few swings go all the
+## many as its character can). With the dash upgrade it can dash (the mage blinks instead, the woodcutter throws a log); with the spin upgrade every few swings go all the
 ## way round (or, for a shooter, every few shots are a fan). A sword chains its swings into a combo (Config.COMBO):
 ## a cut, a long thrust, a wide turning sweep that steps into the blow. Its numbers are Config.PLAYER with its character's
 ## stats over them (World.stats), handed in when it is made.
@@ -84,11 +84,16 @@ func step(world, inp) -> void:
 		if dir != Vector2.ZERO and attack_t < 0.0:
 			face = dir
 		var every: float = world.dash_every()
-		if inp.is_pressed("dash") and every > 0.0 and dash_wait <= 0.0:
+		var move: String = P.get("move", "dash")
+		if inp.is_pressed("dash") and every > 0.0 and dash_wait <= 0.0 and (move != "throw" or held > 0):
 			dash_dir = dir if dir != Vector2.ZERO else face
 			dash_wait = every
-			if P.get("move", "dash") == "blink": # the mage: gone, and standing blink pixels on at once
+			if move == "blink": # the mage: gone, and standing blink pixels on at once
 				_blink(world)
+			elif move == "throw": # the woodcutter: one log it holds flies (Config.THROW)
+				held -= 1
+				carrying = held > 0
+				world.throw_log(pos, dash_dir)
 			else:
 				dash_t = P.dash_time
 				dashed = []
