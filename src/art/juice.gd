@@ -22,6 +22,10 @@ const STOP := { "kill": 3, "hurt": 5, "boss": 6, "boss_kill": 7, "landed": 4 }
 ## Frames it holds when the keeper's own blow first lands in a swing (once a swing, however many it strikes): the
 ## sword's quick cut (0.03 s), the axe's heavy chop (0.07 s), an ember bursting (the mage's, once a cast).
 const STOP_HIT := { "knight": 2, "woodcutter": 4, "mage": 2 }
+## The sword combo's finisher (Config.COMBO heavy) holds as long as the axe's chop: the end of the combo is felt.
+const STOP_FINISHER := 4
+## And its swish is pitched down, a heavier blade through the air.
+const FINISHER_PITCH := 0.8
 ## Frames between two kill holds. Only the keeper's own blows hold the game (a kill while the swing is under way):
 ## on a late night the ember ring, the sparks and the thorns kill several times a second, and holding for each of
 ## those froze the game three frames in every eighteen, which read as stutter, not as a hit.
@@ -93,7 +97,7 @@ var shake_frames := 1
 var since_shake := {} # SHAKE kind -> frames since it last shook
 var offset := Vector2.ZERO # where the field is drawn, against the HUD which stays put: the shake
 var sounds: Array = [] # what the last step sounded like, each once: names of src/audio/sfx.gd's SOUNDS
-var pitches := {} # sound -> how high it plays for the last step, for those that are not at 1 (COMBO_SOUNDS)
+var pitches := {} # sound -> how high it plays for the last step, for those that are not at 1 (COMBO_SOUNDS, the finisher's swish)
 var stings: Array = [] # the music's sting for the last step, if any (src/audio/music.gd's STINGS): a dawn's, or the win's in its place
 var combo := 0 # kills in the run going on (0 once it has ended)
 var combo_left := 0 # steps left for the next kill to carry it on
@@ -165,10 +169,14 @@ func step(w, low := false) -> void:
 	var p = w.player
 	var stop := 0
 	var budgeted := 0 # of stop, what blows and kills ask for (BUDGET)
+	var heavy: bool = p.attack_t >= 0.0 and w.combo_blow().heavy # the combo's finisher under way
+	var hit_stop: int = STOP_FINISHER if heavy else STOP_HIT.get(w.character, 0)
 	if p.attack_t >= 0.0 and not swinging:
 		swing_stopped = false
 		if SWING.has(w.character):
 			_sound(SWING[w.character])
+			if heavy:
+				pitches[SWING[w.character]] = FINISHER_PITCH
 	if p.hp < last_hp:
 		_sound("hurt")
 		stop = maxi(stop, STOP.hurt)
@@ -209,7 +217,7 @@ func step(w, low := false) -> void:
 			"hit":
 				_sound(BLOW.get(w.character, "hit") if p.attack_t >= 0.0 else "hit")
 				if not swing_stopped and ev.has("dir") and Effects.blow(w, ev):
-					budgeted = maxi(budgeted, STOP_HIT.get(w.character, 0))
+					budgeted = maxi(budgeted, hit_stop)
 					swing_stopped = true
 			"kill":
 				_sound("squelch" if SLIMY.has(ev.enemy) else "kill")
@@ -219,7 +227,7 @@ func step(w, low := false) -> void:
 				var mine: bool = burst or (ev.has("dir") and Effects.blow(w, ev))
 				if mine:
 					if not swing_stopped:
-						budgeted = maxi(budgeted, STOP_HIT.get(w.character, 0))
+						budgeted = maxi(budgeted, hit_stop)
 						swing_stopped = true
 				if Config.ENEMY_TYPES[ev.enemy].get("boss", false):
 					stop = maxi(stop, STOP.boss_kill)

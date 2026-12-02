@@ -1702,12 +1702,44 @@ func _lean(w) -> Vector2:
 	return Motion.keeper(self, w, effects.dead_steps if effects != null else 0).at
 
 
-## The angles of the swing: [start of the arc, end of the arc, wound up]. The sweep turns counter-clockwise on the
-## screen and starts on the hand side, the side the facing turned a quarter clockwise points to.
+## The angles of the swing: [start of the arc, end of the arc, wound up]. The plain sweep turns counter-clockwise on
+## the screen and starts on the hand side, the side the facing turned a quarter clockwise points to; the combo's
+## backhand (Config.COMBO's turn -1) starts where the cut before it ended and turns back.
 func _arc(w) -> Array:
 	var half: float = w.swing_half() # a spin goes all the way round
-	var start: float = w.player.face.angle() + half
-	return [start, start - 2.0 * half, start + WIND_BACK]
+	var turn: float = w.combo_blow().turn
+	var start: float = w.player.face.angle() + half * turn
+	return [start, start - 2.0 * half * turn, start + WIND_BACK * turn]
+
+
+## The way the swing under way turns: 1 as the plain sweep, -1 for a backhand.
+static func _turn(arc: Array) -> float:
+	return 1.0 if arc[0] >= arc[1] else -1.0
+
+
+## An angle held inside the swing's arc, whichever way it turns.
+static func _on_arc(a: float, arc: Array, inset := 0.0) -> float:
+	var lo: float = minf(arc[0], arc[1]) + inset
+	return clampf(a, lo, maxf(lo, maxf(arc[0], arc[1]) - inset))
+
+
+## Whether the blade flows on from one blow of the combo into the next without going back to rest: the next blow
+## was pressed for in time (Player.queued) and starts on the side this one ends (it turns the other way), so the
+## blade stays out (flows_out) and the next winds up from there (flows_in, Player.chained).
+static func _flows(w, blow: int, next: int) -> bool:
+	var blows: Array = Config.COMBO.blows
+	return w.stats.attack == "swing" and blows[blow].turn != blows[next].turn
+
+
+func _flows_out(w) -> bool:
+	var p = w.player
+	return p.queued and _flows(w, p.blow, (p.blow + 1) % Config.COMBO.blows.size())
+
+
+func _flows_in(w) -> bool:
+	var p = w.player
+	var n: int = Config.COMBO.blows.size()
+	return p.chained and _flows(w, (p.blow + n - 1) % n, p.blow)
 
 
 ## Where the sword rests: [hand position, angle], the angle unwound to lie near near_angle.
@@ -1734,14 +1766,17 @@ func _blade(w) -> Array:
 	var shoulder: Vector2 = p.pos + _lean(w) + SHOULDER
 	var a: float
 	var out := 1.0 # how far the hand is from rest toward the arm's length out
-	if k < SWING_WIND:
+	var over: float = OVERSHOOT * _turn(arc)
+	if k < SWING_WIND and _flows_in(w): # straight on from the last blow's end: out already, pulled back past it
+		a = lerpf(arc[0], arc[2], ease(_stage(k, 0.0, SWING_WIND), 0.4))
+	elif k < SWING_WIND:
 		var rest := _rest(w, arc[2])
 		out = ease(_stage(k, 0.0, SWING_WIND), 0.4)
 		a = lerpf(rest[1], arc[2], out)
 	elif k < SWING_STRIKE:
-		a = lerpf(arc[2], arc[1] - OVERSHOOT, smoothstep(0.0, 1.0, _stage(k, SWING_WIND, SWING_STRIKE)))
-	elif k < _hold(w):
-		a = lerpf(arc[1] - OVERSHOOT, arc[1], ease(_stage(k, SWING_STRIKE, _hold(w)), 0.5))
+		a = lerpf(arc[2], arc[1] - over, smoothstep(0.0, 1.0, _stage(k, SWING_WIND, SWING_STRIKE)))
+	elif k < _hold(w) or _flows_out(w): # the next blow comes from here: the blade stays out
+		a = lerpf(arc[1] - over, arc[1], ease(_stage(k, SWING_STRIKE, _hold(w)), 0.5))
 	else:
 		var rest := _rest(w, arc[1])
 		out = 1.0 - smoothstep(0.0, 1.0, _stage(k, _hold(w), 1.0))
@@ -1898,18 +1933,23 @@ func slash_lines(w) -> Array:
 	if p.dead or p.carrying or _swingless(w) or _chopping(w) or k < SWING_WIND or k >= _hold(w):
 		return []
 	var arc := _arc(w)
-	var a: float = clampf(_blade(w)[1], arc[1], arc[0])
+	var a: float = _on_arc(_blade(w)[1], arc)
 	var hold := _stage(k, SWING_STRIKE, _hold(w))
 	var lines: Array = (SLASH_FIRE if _burning(w) else SLASH).duplicate()
 	if w.mod("reach_bonus", 0.0) > 0.0:
 		lines.push_front(SLASH_GLEAM)
-	var width: float = WIDE_LINE if w.mod("arc_bonus", 0.0) < 0.0 or Looks.character(w.character).heavy else 1.0
+	var width: float = WIDE_LINE if _wide(w) or Looks.character(w.character).heavy else 1.0
 	var out := []
 	for i in lines.size():
-		var tail: float = clampf(lerpf(a, arc[2], lines[i][0] * (1.0 - hold)), arc[1], arc[0])
+		var tail: float = _on_arc(lerpf(a, arc[2], lines[i][0] * (1.0 - hold)), arc)
 		if absf(tail - a) > 0.05:
 			out.append([w.reach() - (i + 0.5) * width + 0.5, tail, a, lines[i][1], width])
 	return out
+
+
+## Whether the swing under way is drawn wide: with the wide swing, or the combo's sweep (a wider arc).
+static func _wide(w) -> bool:
+	return w.mod("arc_bonus", 0.0) < 0.0 or w.combo_blow().arc < 0.0
 
 
 ## The smear's bands right now: { centre, reach, head (the blade's angle), bands: [tail angle, width at the head,
@@ -1922,15 +1962,15 @@ func smear_bands(w) -> Dictionary:
 		return {}
 	var look: Dictionary = SMEAR[_smear(w)]
 	var arc := _arc(w)
-	var a: float = clampf(_blade(w)[1], arc[1], arc[0])
+	var a: float = _on_arc(_blade(w)[1], arc)
 	var hold := _stage(k, SWING_STRIKE, _hold(w))
-	var grow: float = SMEAR_WIDE if w.mod("arc_bonus", 0.0) < 0.0 else 1.0
+	var grow: float = SMEAR_WIDE if _wide(w) else 1.0
 	var r: float = w.reach()
 	var burning := _burning(w)
 	var bands := []
 	for i in look.bands.size():
 		var band: Array = look.bands[i]
-		var tail: float = clampf(lerpf(a, arc[2], band[1] * (1.0 - hold)), arc[1], arc[0])
+		var tail: float = _on_arc(lerpf(a, arc[2], band[1] * (1.0 - hold)), arc)
 		if absf(tail - a) < 0.08:
 			continue
 		var width: float = minf(band[0] * grow * (1.0 - 0.6 * hold), r - 2.0)
@@ -1943,7 +1983,7 @@ func smear_bands(w) -> Dictionary:
 		var h := SMEAR_HEAD / 2.0
 		var mid := r - h - 0.5
 		var inset := h * 1.5 / mid # the square's corners stay inside the arc's ends too
-		glint = p.pos.round() + Vector2.from_angle(clampf(a, arc[1] + inset, maxf(arc[1] + inset, arc[0] - inset))) * mid
+		glint = p.pos.round() + Vector2.from_angle(_on_arc(a, arc, inset)) * mid
 	return { "centre": p.pos.round(), "reach": r, "head": a, "bands": bands, "glint": glint, "hold": hold, "steps": look.steps }
 
 
@@ -2006,13 +2046,13 @@ func _slash(c: CanvasItem, w) -> void:
 		var spot: Vector2 = s.centre + Vector2.from_angle(lerpf(tail, s.head, share * 0.8)) * (s.reach - depth)
 		c.draw_rect(Rect2(spot.round(), Vector2.ONE), Sprites.PALETTE["F" if burning else ("W" if (w.steps + j) % 2 == 0 else "a")])
 	var arc := _arc(w)
-	var a: float = clampf(blade[1], arc[1], arc[0])
+	var a: float = _on_arc(blade[1], arc)
 	var r: float = w.reach()
 	var at: Vector2 = p.pos.round()
 	if burning:
 		for j in SWORD_FLAMES:
 			var share := (j + 1.0) / (SWORD_FLAMES + 1.0)
-			var spot: float = clampf(lerpf(a, arc[2], share * (1.0 - hold * 0.5)), arc[1], arc[0])
+			var spot: float = _on_arc(lerpf(a, arc[2], share * (1.0 - hold * 0.5)), arc)
 			var flame := Sprites.texture("flame_s_%s" % ("a" if (w.steps / FLAME_STEPS_FAST + j) % 2 == 0 else "b"))
 			var rise := Vector2(0.0, -FLAME_RISE * hold - j)
 			c.draw_texture(flame, (at + Vector2.from_angle(spot) * (r - 3.0) + rise - Vector2(3.0, 5.0)).round(), fade)

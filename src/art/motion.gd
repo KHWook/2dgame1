@@ -6,7 +6,9 @@
 ## As shares of the swing (painter.gd's SWING_WIND, attack_hit_at, attack_hit_until), with STRIKE_STEPS of the blow
 ## landing as its hardest moment:
 ##   a sword's swing: wind up (crouch, two pixels back), go into it, strike (lunge LUNGE px, stretch), follow through,
-##     recover (settle a pixel, then stand);
+##     recover (settle a pixel, then stand); a blow that flows on from the last of the combo winds up without
+##     drawing back (it is already out); the combo's finisher (Config.COMBO heavy) crouches deep, lands sunk and
+##     stays planted a pixel forward through its follow-through;
 ##   a chop: rise under the raised axe (two pixels back, stretched), fall into it, land (lunge CHOP_LUNGE px, the head
 ##     sunk two pixels: the heaviest), stay down while it bites, recover;
 ##   a cast: gather (crouch, a pixel back), throw (CAST_LUNGE px ahead, stretched), the kick (a pixel back), recover.
@@ -51,8 +53,10 @@ static func keeper(painter, w, dead_steps := 0) -> Dictionary:
 			pose = _chop(k, blow, hold, strike)
 		elif painter._swingless(w):
 			pose = _cast(k, blow, strike)
+		elif w.combo_blow().heavy:
+			pose = _sweep(k, blow, hold, strike, painter.SWING_WIND)
 		else:
-			pose = _swing(k, blow, hold, strike, painter.SWING_WIND)
+			pose = _swing(k, blow, hold, strike, painter.SWING_WIND, painter._flows_in(w))
 		at = face * pose[0]
 		rise = pose[1]
 	elif p.hurt_t > 0.0:
@@ -72,16 +76,30 @@ static func keeper(painter, w, dead_steps := 0) -> Dictionary:
 
 
 ## A sword's swing (and a spin): [pixels toward the facing, rise].
-static func _swing(k: float, blow: float, hold: float, strike: bool, wind: float) -> Array:
+static func _swing(k: float, blow: float, hold: float, strike: bool, wind: float, flowing := false) -> Array:
 	if strike:
 		return [LUNGE, 1]
 	if k < wind:
-		return [-2, -1] # wound up: drawn back, crouched
+		return [0, -1] if flowing else [-2, -1] # wound up: drawn back, crouched (still forward when it flows on)
 	if k < blow:
 		return [1, 0]
 	if k < hold:
 		return [1, 0]
 	return [0, -1] if k < hold + (1.0 - hold) * SETTLE else [0, 0]
+
+
+## The combo's finisher, a wide sweep: [pixels toward the facing, rise]. It gathers lower and longer, and lands with
+## its weight down rather than stretched up, as a chop does.
+static func _sweep(k: float, blow: float, hold: float, strike: bool, wind: float) -> Array:
+	if strike:
+		return [LUNGE, -1]
+	if k < wind:
+		return [-2, -2] # gathered: drawn back, sunk deep
+	if k < blow:
+		return [1, -1]
+	if k < hold:
+		return [2, -1] # planted through the follow-through
+	return [1, -1] if k < hold + (1.0 - hold) * SETTLE else [0, 0]
 
 
 ## A chop: [pixels toward the facing, rise]. The raise takes CHOP_RAISE (painter.gd) of the time to the blow.
