@@ -30,18 +30,21 @@ const PLAYER := {
 ## swing is the next blow in blows, round and round. A press in the last buffer seconds of a swing is kept and starts
 ## the next blow the step after it ends; a swing started within link seconds of the last one's end carries on the
 ## combo, a later one starts it over. Each blow: turn 1 sweeps the way the plain swing always has (from the hand side,
-## counter-clockwise on the screen), -1 the other way (a backhand); time multiplies its attack's times
-## (ATTACK_TIMES); arc is added to the swing's arc (as arc_bonus: less is wider), reach to its reach, damage to each
+## counter-clockwise on the screen), -1 the other way, 0 is a thrust (the blade points straight ahead and is driven
+## out along the facing: a narrow arc that reaches far); time multiplies its attack's times (ATTACK_TIMES); arc is
+## added to the swing's arc (as arc_bonus: less is wider, more is narrower), reach to its reach, damage to each
 ## blow's hp; push multiplies its knockback; step: pixels the keeper steps forward along its facing while it winds
-## up, into the blow, but never closer than clear pixels to an enemy's body (stepping into it would cost a hit); heavy: the screen gives it the weight of a finisher (src/art/motion.gd's deep crouch and planted
-## follow-through, src/art/juice.gd's longer hold and lower swish). The finisher (the last) is slower, wider and
-## heavier: the rhythm is cut, cut, sweep.
+## up, into the blow, but never closer than clear pixels to an enemy's body (stepping into it would cost a hit);
+## heavy: the finisher, which shakes the ground round the keeper as it lands (a "wave" event of dust out to its
+## reach) and which the screen gives its weight (src/art/motion.gd's deep crouch and planted follow-through,
+## src/art/juice.gd's longer hold and lower swish). Three moves that read apart: a cut, a long thrust through the
+## line, a wide turning sweep that clears round the keeper.
 const COMBO := {
 	"link": 0.3, "buffer": 0.16, "clear": 3.0,
 	"blows": [
 		{ "turn": 1, "time": 1.0, "arc": 0.0, "reach": 0.0, "damage": 0, "push": 1.0, "step": 0.0, "heavy": false },
-		{ "turn": -1, "time": 0.9, "arc": 0.0, "reach": 0.0, "damage": 0, "push": 1.0, "step": 2.0, "heavy": false },
-		{ "turn": 1, "time": 1.45, "arc": -0.55, "reach": 4.0, "damage": 12, "push": 2.0, "step": 7.0, "heavy": true },
+		{ "turn": 0, "time": 0.9, "arc": 0.62, "reach": 8.0, "damage": 0, "push": 1.4, "step": 4.0, "heavy": false },
+		{ "turn": 1, "time": 1.6, "arc": -0.85, "reach": 4.0, "damage": 10, "push": 2.5, "step": 5.0, "heavy": true },
 	],
 }
 

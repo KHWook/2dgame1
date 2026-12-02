@@ -8,7 +8,8 @@
 ##   a sword's swing: wind up (crouch, two pixels back), go into it, strike (lunge LUNGE px, stretch), follow through,
 ##     recover (settle a pixel, then stand); a blow that flows on from the last of the combo winds up without
 ##     drawing back (it is already out); the combo's finisher (Config.COMBO heavy) crouches deep, lands sunk and
-##     stays planted a pixel forward through its follow-through;
+##     stays planted a pixel forward through its follow-through; its thrust draws back low and still, then lunges
+##     all the way out and stays out while the blade is driven home;
 ##   a chop: rise under the raised axe (two pixels back, stretched), fall into it, land (lunge CHOP_LUNGE px, the head
 ##     sunk two pixels: the heaviest), stay down while it bites, recover;
 ##   a cast: gather (crouch, a pixel back), throw (CAST_LUNGE px ahead, stretched), the kick (a pixel back), recover.
@@ -55,6 +56,8 @@ static func keeper(painter, w, dead_steps := 0) -> Dictionary:
 			pose = _cast(k, blow, strike)
 		elif w.combo_blow().heavy:
 			pose = _sweep(k, blow, hold, strike, painter.SWING_WIND)
+		elif painter._thrusting(w):
+			pose = _thrust(k, blow, hold, strike)
 		else:
 			pose = _swing(k, blow, hold, strike, painter.SWING_WIND, painter._flows_in(w))
 		at = face * pose[0]
@@ -100,6 +103,17 @@ static func _sweep(k: float, blow: float, hold: float, strike: bool, wind: float
 	if k < hold:
 		return [2, -1] # planted through the follow-through
 	return [1, -1] if k < hold + (1.0 - hold) * SETTLE else [0, 0]
+
+
+## The combo's thrust: [pixels toward the facing, rise]. Coiled back until the blow, then the longest reach of the body.
+static func _thrust(k: float, blow: float, hold: float, strike: bool) -> Array:
+	if strike:
+		return [LUNGE, 1]
+	if k < blow:
+		return [-2, -1] # coiled: drawn back, low
+	if k < hold:
+		return [LUNGE, 0] # stretched out behind the blade
+	return [1, 0] if k < hold + (1.0 - hold) * SETTLE else [0, 0]
 
 
 ## A chop: [pixels toward the facing, rise]. The raise takes CHOP_RAISE (painter.gd) of the time to the blow.

@@ -2,7 +2,7 @@
 ## stick), attacks in the facing direction (a swing, or an ember it shoots: its character's attack), carries logs (as
 ## many as its character can). With the dash upgrade it can dash; with the spin upgrade every few swings go all the
 ## way round (or, for a shooter, every few shots are a fan). A sword chains its swings into a combo (Config.COMBO):
-## right cut, backhand, a wide sweep that steps into the blow. Its numbers are Config.PLAYER with its character's
+## a cut, a long thrust, a wide turning sweep that steps into the blow. Its numbers are Config.PLAYER with its character's
 ## stats over them (World.stats), handed in when it is made.
 extends RefCounted
 
@@ -122,6 +122,8 @@ func step(world, inp) -> void:
 			var to: Vector2 = pos + face * lunge * (minf(attack_t, hit_at) - was) / hit_at
 			if world.clear_of_foes(to, P.radius + Config.COMBO.clear):
 				pos = to
+		if was < hit_at and attack_t >= hit_at and world.combo_blow().heavy: # the finisher lands: the ground shakes round it
+			world.events.append({ "kind": "wave", "pos": pos, "radius": world.reach(), "ring": "dust" })
 		if P.attack == "shoot":
 			if was < hit_at and attack_t >= hit_at:
 				world.shoot(self)
