@@ -8,8 +8,9 @@
 ## (a touch arrives as a click, by Godot's mouse emulation) and keys, and src/touch.gd draws the controls page.
 extends RefCounted
 
-const PAGES := 3
-const CONTROLS := 2 # the page that shows the controls
+const PAGES := 5
+const TALES := 3 # the page of the tales heard (src/story.gd)
+const CONTROLS := 4 # the page that shows the controls
 const WAIT := 1.0 # seconds after it opens, or comes to its last page, before it hears anything
 const TURN_WAIT := 0.35 # seconds after it turns to any other page: quick taps on the spot of "다음" cannot run
 # through the pages onto the start button, which is in that same spot on the last page

@@ -468,7 +468,7 @@ const FILLERS := {
 		"dark_text": "등불 +30% (가득 차면 거기까지)" },
 	"rest": { "name": "숨 고르기", "text": "체력 20 회복", "heal": 20 },
 	"spare_log": { "name": "장작 하나", "text": "횃불 곁에 장작이 떨어짐", "logs": 1, "log_at": 48.0 },
-	"tale": { "name": "밤의 이야기", "text": "점수 +50", "score": 50 },
+	"tale": { "name": "밤의 이야기", "text": "횃불의 옛이야기. 점수 +50", "score": 50 },
 }
 
 ## The keeper's numbers that time its attack (PLAYER): the attack_mult upgrade (swift) shortens them all alike, so a
@@ -519,19 +519,19 @@ const HEART_NIGHTS := [
 ]
 const REGIONS := {
 	"forest": {
-		"name": "어두운 숲", "short": "숲", "nights": 5, "text": "늘 지키던 숲. 3·5번째 밤에 보스 등장", "after": "",
+		"name": "어두운 숲", "short": "숲", "nights": 5, "text": "짐승이 차지한 숲. 3·5번째 밤에 보스 등장", "after": "",
 		"bosses": { 3: { "turn": 0, "strength": 0.6 }, 5: { "turn": 1, "strength": 1.0 } },
 		"clear_shards": 60, "wood_mult": 0.88,
 	},
 	"swamp": {
-		"name": "안개 늪", "short": "늪", "nights": 6, "text": "빛이 좁고 진흙이 발을 잡음. 독 슬라임 출몰", "after": "forest",
+		"name": "안개 늪", "short": "늪", "nights": 6, "text": "군주의 숨이 고인 늪. 빛이 좁고 진흙이 발을 잡음. 독 슬라임 출몰", "after": "forest",
 		"bosses": { 3: { "kinds": ["shade_lord"], "strength": 0.5 }, 6: { "kinds": ["slime_king"], "strength": 2.4 } },
 		"clear_shards": 100, "nights_table": SWAMP_NIGHTS, "light_mult": 0.82, "look": "swamp", "wood_mult": 0.92,
 		"summon": { "slime_king": "poison_slime" },
 		"bog": { "count": 6, "radius": [13.0, 22.0], "keep_away": 34.0, "apart": 6.0, "tries": 20, "slow": 0.6, "enemy_slow": 0.7 },
 	},
 	"ruins": {
-		"name": "무너진 성터", "short": "성터", "nights": 6, "text": "벽이 길을 막음. 궁수, 방패병, 석상 출몰", "after": "swamp",
+		"name": "무너진 성터", "short": "성터", "nights": 6, "text": "해를 지키던 옛 성. 벽이 길을 막음. 궁수, 방패병, 석상 출몰", "after": "swamp",
 		"bosses": { 3: { "kinds": ["boar_chief"], "strength": 0.6 }, 6: { "kinds": ["shade_lord"], "strength": 1.6 } },
 		"clear_shards": 140, "nights_table": RUINS_NIGHTS, "look": "ruins", "wood_mult": 1.1,
 		"summon": { "shade_lord": "shieldman", "boar_chief": "archer" },
@@ -539,7 +539,7 @@ const REGIONS := {
 			"apart": 20.0, "edge": 22.0, "tries": 30 },
 	},
 	"heart": {
-		"name": "어둠의 심장", "short": "심장", "nights": 5, "text": "밤이 시작된 곳. 마지막 밤에 군주가 횃불을 삼킴", "after": "ruins",
+		"name": "어둠의 심장", "short": "심장", "nights": 5, "text": "해가 갇힌 곳. 마지막 밤에 군주가 횃불을 삼킴", "after": "ruins",
 		"bosses": { 5: { "kinds": ["night_lord"], "strength": 1.0, "at": 0.03 } },
 		"clear_shards": 250, "nights_table": HEART_NIGHTS, "look": "heart", "light_mult": 0.9, "finale": true, "climb": true,
 	},

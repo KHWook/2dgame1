@@ -17,6 +17,7 @@ const Looks := preload("res://src/art/looks.gd")
 const Records := preload("res://src/records.gd")
 const Sprites := preload("res://src/art/sprites.gd")
 const Guide := preload("res://src/guide.gd")
+const Story := preload("res://src/story.gd")
 const Coach := preload("res://src/coach.gd")
 const ClimbGuide := preload("res://src/art/climb_guide.gd")
 const Result := preload("res://src/result.gd")
@@ -112,6 +113,8 @@ const FLY_TIME := 0.5
 const FLY_ARC := 24.0 # pixels the flight bows up
 const FLASH_TIME := 0.7 # the tile's ring after the icon lands
 const TOLD_TIME := 3.2 # seconds the line naming what was taken stays
+const TOLD_TALE_TIME := 6.0 # and the tale a "밤의 이야기" card tells (src/story.gd), long enough to read
+const TALE := "tale" # the filler (Config.FILLERS) that tells a tale
 const TOLD_NEW := " 받음!" # after the name of what was just taken (an upgrade's first level, a filler)
 const TOLD_LEVEL := " %d단계!" # and after one that rose a level, as the camp says of what it sold (bought)
 const TOLD_GAP := 3.0 # under every panel along the top (the HUD's left one is the lowest), so it covers none of them
@@ -146,7 +149,8 @@ const BOT_FOCUS_AT := 50 # steps into its look at an offer the demo bot's slot l
 ## page is a title and rows of [sprites, name, what to know]; "→" between sprites in a row reads as an arrow.
 const INTRO_TITLE := "횃불 지기"
 const GUIDE_PAGES := [
-	{ "title": INTRO_TITLE, "lead": "밤마다 횃불을 지켜 새벽까지 버티세요", "rows": [
+	{ "title": INTRO_TITLE, "lead": Story.PROLOGUE_LEAD, "rows": Story.PROLOGUE }, # the story (src/story.gd)
+	{ "title": "횃불 지키기", "lead": "밤마다 횃불을 지켜 새벽까지 버티세요", "rows": [
 		[["keeper_down_a", "→", "log", "→", "flame_l_a"], "", ""],
 		[["flame_m_a"], "횃불", "밤새 줄어듦. 꺼지면 끝"],
 		[["log"], "장작", "주워서 횃불에 넣으면 불이 살아남"],
@@ -161,6 +165,7 @@ const GUIDE_PAGES := [
 		[["shade_a"], "어둠", "빛 밖은 캄캄함. 적은 눈빛으로만 보임"],
 		[["icon_spark"], "힘", "해 질 녘과 한밤중에 횃불이 셋 중 하나를 줌"],
 	] },
+	{ "title": Story.TALES_TITLE, "lead": "", "rows": [] }, # the tales heard (Guide.TALES), filled in frame()
 	{ "title": "조작", "lead": "", "rows": [] }, # filled for keys or touch in frame()
 ]
 const GUIDE_KEYS := [
@@ -356,6 +361,7 @@ var coach = Coach.new() # the first night's arrows, on for a player who has not 
 var guide_box: PanelContainer
 var guide_pages: Array = [] # per page: its VBoxContainer
 var guide_controls: VBoxContainer # the controls page's rows, rebuilt when touch changes
+var guide_tales: Array = [] # the tales page's lines: its lead, then a line per tale
 var guide_controls_touch := -1 # which rows guide_controls holds: 1 touch, 0 keys, -1 none yet
 var guide_dots: Label
 var guide_turn: Label
@@ -493,6 +499,7 @@ var told_icon: TextureRect
 var told_name: Label
 var told_text: Label
 var told_age := -1.0
+var told_time := TOLD_TIME # how long the line up now stays
 
 var flier: TextureRect
 
@@ -646,6 +653,12 @@ func setup(the_painter, the_records, overlay: Node2D, slot: int, w) -> void:
 		for line in page.rows:
 			_guide_row(page_lines, line)
 		guide_pages.append(page_lines)
+	var tales := VBoxContainer.new()
+	tales.add_theme_constant_override("separation", 2)
+	guide_pages[Guide.TALES].add_child(tales)
+	guide_tales.append(_label(tales, SMALL, MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+	for i in Story.TALES.size():
+		guide_tales.append(_label(tales, SMALL, CREAM, HORIZONTAL_ALIGNMENT_CENTER))
 	guide_controls = VBoxContainer.new()
 	guide_controls.add_theme_constant_override("separation", 6)
 	guide_pages[Guide.CONTROLS].add_child(guide_controls)
@@ -1463,19 +1476,26 @@ func _fill_told(w, id: String) -> void:
 	told_icon.custom_minimum_size = told_icon.texture.get_size() * CARD_ICON
 	told_name.text = u.name + (TOLD_LEVEL % level if level > 1 else TOLD_NEW)
 	told_text.text = _wrap(told_text, w.card_text(u), TOLD_WIDTH)
+	told_time = TOLD_TIME
+	if id == TALE:
+		var tale := Story.next_tale(records, w.night)
+		if records != null:
+			records.tell(Story.TALE_TOLD % tale)
+		told_text.text = _wrap(told_text, Story.TALES[tale], TOLD_WIDTH)
+		told_time = TOLD_TALE_TIME
 
 
 ## The line naming what was just taken, under the clock, for a few seconds.
 func _told(w, delta: float) -> void:
-	told_box.visible = told_age >= 0.0 and told_age < TOLD_TIME and w.phase == "night" and not paused
+	told_box.visible = told_age >= 0.0 and told_age < told_time and w.phase == "night" and not paused
 	if told_age >= 0.0:
 		told_age += delta
-		if told_age >= TOLD_TIME:
+		if told_age >= told_time:
 			told_age = -1.0
 	if not told_box.visible:
 		return
 	told_box.reset_size()
-	var k := minf(told_age / FADE, 1.0) * minf((TOLD_TIME - told_age) / (FADE * 2.0), 1.0)
+	var k := minf(told_age / FADE, 1.0) * minf((told_time - told_age) / (FADE * 2.0), 1.0)
 	told_box.position = Vector2(roundf((Painter.VIEW.x - told_box.size.x) / 2.0), told_top(w) - (1.0 - minf(told_age / FADE, 1.0)) * HINT_RISE)
 	told_box.modulate.a = k * _behind(w, Rect2(told_box.position, told_box.size))
 
@@ -1516,6 +1536,8 @@ func show_hint(w, thing: String) -> void:
 	hint_icon.custom_minimum_size = tex.get_size() / (2.0 if tex.get_height() > 24 else 1.0)
 	var room := HINT_WIDTH - hint_icon.custom_minimum_size.x - _width(hint_name) - 4.0 * 2.0 - 8.0 # the row's two gaps, the panel's margins
 	hint_text.text = _wrap(hint_text, line.substr(cut + 2) if cut > 0 else line, room)
+	if Story.BOSSES.has(thing): # a boss's line opens with who it is (src/story.gd)
+		hint_text.text = _wrap(hint_text, Story.BOSSES[thing], room) + "\n" + hint_text.text
 	hint_steps = HINT_STEPS
 	hint_age = 0.0
 
@@ -1630,6 +1652,12 @@ func _guide_frame(delta: float) -> void:
 			_guide_row(guide_controls, line)
 	for i in guide_pages.size():
 		guide_pages[i].visible = i == guide.page
+	if guide.page == Guide.TALES:
+		guide_tales[0].text = Story.TALES_LEAD % [Story.heard(records), Story.TALES.size()]
+		for i in Story.TALES.size():
+			var heard: bool = records != null and records.was_told(Story.TALE_TOLD % i)
+			guide_tales[i + 1].text = Story.TALES[i] if heard else Story.TALE_UNHEARD
+			guide_tales[i + 1].add_theme_color_override("font_color", CREAM if heard else MUTED)
 	var dots := []
 	for i in Guide.PAGES:
 		dots.append(GUIDE_DOT if i == guide.page else GUIDE_DOT_OFF)
@@ -2228,7 +2256,7 @@ static func place_info(id: String, store, _recs = null) -> Array:
 		for item in Config.CAMP:
 			most += Config.CAMP[item].levels.size()
 			have += store.level(item) if store != null else 0
-		return [SHARDS % [SHARD_WORD, store.shards if store != null else 0], "불씨 조각으로 사는 단련. 모든 판에 남음", "단련 %d/%d단계" % [have, most]]
+		return [SHARDS % [SHARD_WORD, store.shards if store != null else 0], "마지막 마을. 불씨 조각으로 사는 단련. 모든 판에 남음", "단련 %d/%d단계" % [have, most]]
 	var reg: Dictionary = Config.REGIONS[id]
 	var bosses := [MAP_ANY_BOSS] # a turn of the run's boss order (World.boss_order): another every run
 	if reg.bosses[reg.nights].has("kinds"):

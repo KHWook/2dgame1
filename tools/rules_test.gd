@@ -32,6 +32,8 @@ const BossPainter := preload("res://src/art/boss_painter.gd")
 const ArtTest := preload("res://tools/art_test.gd")
 const Sfx := preload("res://src/audio/sfx.gd")
 const Numbers := preload("res://src/art/numbers.gd")
+const Story := preload("res://src/story.gd")
+const Guide := preload("res://src/guide.gd")
 
 const SWING := 12 # steps: long enough for a swing to land (PLAYER.attack_hit_at); SWING + 10 for one to end (attack_time)
 const LIT := Vector2(30.0, 0.0) # from the torch: well inside its light
@@ -83,6 +85,7 @@ static func run() -> Array:
 	out.append_array(_bolt_edges())
 	out.append_array(_character_upgrades())
 	out.append_array(_keeper_words())
+	out.append_array(_story())
 	out.append_array(_swift())
 	out.append_array(_auto_attack())
 	out.append_array(_seeds())
@@ -2658,6 +2661,31 @@ static func _steel_middle(sprite: String) -> float:
 ## character's name, with each particle after it in the form that name takes (을 after 나무꾼, 를 after 기사 and
 ## 불씨 술사, ...). No line a woodcutter or a mage is shown says 기사, and no string in src/ writes the knight's name out
 ## but its own row in Config.CHARACTERS (a line that wants it says {who}).
+## The story (src/story.gd): each "밤의 이야기" card tells the first tale not yet heard on this device, and once all
+## are heard the night's own; a boss's line is only for a boss there is; the filler that tells it is the one the ui
+## looks for; the guide has a page for the tales, before the controls.
+class _Told:
+	var told := []
+	func was_told(thing: String) -> bool:
+		return told.has(thing)
+
+
+static func _story() -> Array:
+	var out := []
+	var recs := _Told.new()
+	_expect(out, "story: the first card tells the first tale", Story.next_tale(recs, 4), 0)
+	recs.told = [Story.TALE_TOLD % 0, Story.TALE_TOLD % 2]
+	_expect(out, "story: then the first not yet heard, in order", [Story.next_tale(recs, 4), Story.heard(recs)], [1, 2])
+	recs.told = range(Story.TALES.size()).map(func(i): return Story.TALE_TOLD % i)
+	_expect(out, "story: all heard, the night's own round the list", [Story.next_tale(recs, 1), Story.next_tale(recs, Story.TALES.size() + 2)], [0, 1])
+	_expect(out, "story: with no records, the first", Story.next_tale(null, 7), 0)
+	_expect(out, "story: the ui's tale is a filler", Config.FILLERS.has(Ui.TALE), true)
+	for kind in Story.BOSSES:
+		_expect(out, "story: a boss line is for a boss (%s)" % kind, Config.ENEMY_TYPES.get(kind, {}).get("boss", false), true)
+	_expect(out, "story: the tales' page comes before the controls", [Guide.TALES < Guide.CONTROLS, Guide.CONTROLS == Guide.PAGES - 1, Ui.GUIDE_PAGES.size()], [true, true, Guide.PAGES])
+	return out
+
+
 static func _keeper_words() -> Array:
 	var out := []
 	var knight: String = Config.CHARACTERS.knight.name
