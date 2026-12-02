@@ -187,7 +187,8 @@ static func _apply(out: Dictionary, id: String, n: int, base: Dictionary) -> voi
 			if awake:
 				out.boss_heal = true
 		"feather":
-			out.dash_every = v
+			var had: float = out.get("dash_every", 0.0) # 0: none; the woodcutter throws from the first: the sooner
+			out.dash_every = v if had <= 0.0 else minf(v, had)
 			out.invuln *= row.invuln
 			if awake:
 				out.dash_shove = row.shove

@@ -23,6 +23,10 @@ const PLAYER := {
 	"invuln": 1.2, "hurt_time": 0.25, "hurt_knock": 140.0,
 	"attack_time": 0.36, "attack_hit_at": 0.12, "attack_hit_until": 0.22, "reach": 22.0, "arc": 0.3, "aim_slack": 10.0, "grab": 9.0,
 	"dash_speed": 250.0, "dash_time": 0.14, # the dash upgrade: how fast and how long; you cannot be hurt during it
+	# what the dash key does (the dash upgrade, the feather): "dash" runs; "blink" (the mage) is gone and stands blink
+	# pixels on at once, unhurt for blink_invuln seconds; "throw" (the woodcutter) throws a log it holds (THROW)
+	"move": "dash", "blink": 56.0, "blink_invuln": 0.3,
+	"dash_every": 0.0, # seconds between dashes without the dash upgrade (0: none; the woodcutter throws from the first)
 	"attack": "swing", "damage": 20, "push": 1.0, "carry": 1, "carry_slow": 0.0, "log_bonus": 0.0,
 }
 
@@ -70,23 +74,33 @@ const CHARACTERS := {
 		"stats": {},
 	},
 	"woodcutter": {
-		"name": "나무꾼", "text": "느리고 넓은 도끼. 장작 셋을 들고, 장작 연료 +3",
-		"trait": "약점: 느린 도끼질",
-		"bars": [["힘", 3], ["거리", 3], ["장작", 5]],
+		"name": "나무꾼", "text": "느리고 넓은 도끼. 장작 연료 +3, Shift로 장작 던짐",
+		"trait": "약점: 느린 걸음",
+		"bars": [["힘", 3], ["거리", 3], ["장작", 4]],
 		"stats": { "attack": "chop", "attack_time": 0.38, "attack_hit_at": 0.13, "attack_hit_until": 0.2, "reach": 21.0,
 			"chop": { "ahead": 19.0, "radius": 14.0 },
-			"damage": 30, "push": 1.5, "carry": 3, "carry_speed": 70.0, "carry_slow": 6.0, "log_bonus": 3.0 },
+			"damage": 30, "push": 1.5, "carry": 1, "speed": 74.0, "carry_speed": 70.0, "carry_slow": 6.0, "log_bonus": 3.0,
+			"move": "throw", "dash_every": 1.2 }, # he throws a log from the first, no card needed (THROW)
 	},
 	"mage": {
 		"name": "불씨 술사", "text": "불씨를 쏨. 빛 안의 적은 피해 +20, 하나를 꿰뚫음",
 		"trait": "약점: 장작 들면 느림",
 		"bars": [["힘", 2], ["거리", 5], ["장작", 1]],
 		"stats": { "hp": 80, "attack": "shoot", "attack_time": 0.68, "attack_hit_at": 0.06, "attack_hit_until": 0.06,
-			"carry_speed": 60.0,
+			"carry_speed": 60.0, "move": "blink",
 			"bolt": { "speed": 200.0, "range": 100.0, "radius": 3.0, "damage": 20, "lit_bonus": 20, "push": 0.5, "pierce": 0, "lit_pierce": 1, "spread": 0.3,
 				"splash": 16.0, "splash_damage": 20, "splash_push": 0.3 } },
 	},
 }
+
+## The woodcutter's log throw (its move "throw": the dash key, every dash_every seconds from the first, sooner with
+## the dash upgrade, which reads as a quicker throw for him, or the feather): one log it holds
+## flies speed pixels a second along its way for range pixels. The first enemy its radius touches takes damage (and
+## the thorn dash's dash_damage more), pushed by push of a blow's knockback, and the log falls there; one that comes
+## within the torch's reach (while the torch burns) goes straight on the fire, as a log carried there would; one that
+## flies its range, or into a wall, falls where it is. With nothing held the key does nothing. lift: pixels the
+## painter raises it at the top of its flight.
+const THROW := { "speed": 190.0, "range": 90.0, "radius": 4.0, "damage": 30, "push": 1.5, "lift": 8.0 }
 
 ## How many directions the touch stick steers in (InputFrame.stick). The keys give eight; the stick's 64 are fine
 ## enough to feel like any direction, and whole numbers, so a touch run is as exact as a key run.
@@ -430,7 +444,11 @@ const UPGRADES := {
 		"as": { "woodcutter": { "name": "불붙은 도끼", "text": "빛 안에서 찍으면 피해 +20", "levels": [{ "text": "빛 안에서 찍으면 피해 +40" }] },
 			"mage": { "name": "타오르는 불씨", "text": "빛 안의 적을 맞히면 피해 +20", "levels": [{ "text": "빛 안의 적을 맞히면 피해 +40" }] } } },
 	"dash": { "side": "keeper", "rare": true, "name": "돌진", "text": "Shift로 돌진, 그동안 무적 (1.2초마다)", "dash_every": 1.2,
-		"levels": [{ "text": "Shift로 돌진, 그동안 무적 (0.7초마다)", "dash_every": 0.7 }] },
+		"levels": [{ "text": "Shift로 돌진, 그동안 무적 (0.7초마다)", "dash_every": 0.7 }],
+		"as": { "mage": { "name": "순간이동", "text": "Shift로 순간이동, 잠깐 무적 (1.2초마다)",
+				"levels": [{ "text": "Shift로 순간이동, 잠깐 무적 (0.7초마다)" }] },
+			"woodcutter": { "name": "빠른 던지기", "text": "장작 던지기 0.7초마다", "dash_every": 0.7,
+				"levels": [{ "text": "장작 던지기 0.45초마다", "dash_every": 0.45 }] } } },
 	"spin": { "side": "keeper", "rare": true, "name": "회전 베기", "text": "마무리가 한 바퀴 돌고 피해 +10", "finisher_full": true,
 		"finisher_damage": 10,
 		"levels": [{ "text": "마무리가 한 바퀴 돌고 피해 +10, 거리 +4", "finisher_reach": 4.0 }],
@@ -465,7 +483,8 @@ const UPGRADES := {
 		"levels": [{ "text": "처치하면 4초 동안 걷기 +40%, 베기 간격 -30%", "haste": 1.4, "haste_time": 4.0 }] },
 	"splitter": { "side": "keeper", "only": "woodcutter", "name": "쪼개기", "text": "도끼로 처치한 적이 8% 확률로 장작을 남김", "log_chance": 0.08,
 		"levels": [{ "text": "도끼로 처치한 적이 14% 확률로 장작을 남김", "log_chance": 0.14 }] },
-	"big_pack": { "side": "keeper", "only": "woodcutter", "name": "큰 지게", "text": "장작을 하나 더 듦", "carry_bonus": 1 },
+	"big_pack": { "side": "keeper", "only": "woodcutter", "name": "큰 지게", "text": "장작을 하나 더 듦", "carry_bonus": 1,
+		"levels": [{ "text": "장작을 둘 더 듦", "carry_bonus": 2 }] },
 	"piercing": { "side": "keeper", "only": "mage", "name": "꿰뚫는 불씨", "text": "불씨가 적 하나를 더 꿰뚫고, 그때마다 터짐", "pierce_bonus": 1, "pierce_burst": true,
 		"levels": [{ "text": "불씨가 적 둘을 더 꿰뚫고, 그때마다 터짐", "pierce_bonus": 2 }] },
 	"kindle": { "side": "keeper", "only": "mage", "name": "튀는 불씨", "text": "불씨로 처치하면 가까운 적에게 작은 불씨가 튐", "kindle_reach": 40.0,
@@ -474,7 +493,9 @@ const UPGRADES := {
 	"beacon": { "side": "torch", "needs": ["spark", "fire_blade"], "name": "불 표적", "text": "빛 안의 적을 베면 횃불도 그 적이나 곁의 적을 쏨 (1초마다)", "beacon_every": 1.0, "by_torch": true,
 		"as": { "woodcutter": { "text": "빛 안의 적을 찍으면 횃불도 그 적이나 곁의 적을 쏨 (1초마다)" },
 			"mage": { "text": "빛 안의 적을 맞히면 횃불도 그 적이나 곁의 적을 쏨 (1초마다)" } } },
-	"bramble": { "side": "keeper", "needs": ["dash", "thorns"], "name": "가시 돌진", "text": "돌진으로 스친 적에게 피해 40", "dash_damage": 40 },
+	"bramble": { "side": "keeper", "needs": ["dash", "thorns"], "name": "가시 돌진", "text": "돌진으로 스친 적에게 피해 40", "dash_damage": 40,
+		"as": { "mage": { "name": "가시 순간이동", "text": "순간이동으로 지나친 적에게 피해 40" },
+			"woodcutter": { "name": "가시 장작", "text": "던진 장작의 피해 +40" } } },
 	"blast": { "side": "torch", "needs": ["big_logs", "woodpile"], "name": "장작 폭발", "text": "장작을 넣으면 횃불 곁의 적이 밀려남", "feed_reach": 40.0, "feed_push": 1.5, "by_torch": true },
 	"swift": { "side": "keeper", "name": "빠른 칼놀림", "text": "베기 간격 -30%", "attack_mult": 0.7, "from_night": 10,
 		"levels": [{ "text": "베기 간격 -45%", "attack_mult": 0.55 },

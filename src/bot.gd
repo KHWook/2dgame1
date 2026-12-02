@@ -18,6 +18,8 @@ const DEADZONE := 2.0
 const KEEP := 2.0 # how far outside a foe's touch the bot stands while it fights it
 const CHOP_INSIDE := 2.0 # a chopper stands at least this far inside the near edge of its round from the foe's body
 const DASH_FROM := 60.0 # with the dash upgrade, the bot dashes toward a goal at least this far away
+const THROW_FROM := 30.0 # the woodcutter throws a log on the fire from further than this (nearer, it walks the rest)
+const THROW_AIM := 0.6 # and only if the throw's line passes this share of the torch's reach from its middle
 const HUNGRY := 40 # the bot goes for a berry at this hp or less (two Config.HEART); above it, hauling logs matters more
 const CLEAR_OF := 6.0 # how far past a marked landing's shock, or a charge's lane, the bot steps to be out of it
 const SHOOT_FROM := 70.0 # a shooter fights what comes this close
@@ -150,12 +152,19 @@ func frame(w) -> InputFrame:
 		goal = w.detour(p.pos, w.push_out(goal, Config.PLAYER.radius + WALL_CLEAR), Config.PLAYER.radius, true)
 	var d: Vector2 = goal - p.pos
 	var clear: bool = foe == null or p.pos.distance_to(foe.pos) > FIGHT_RANGE * 2.0
-	if w.dash_every() > 0.0 and clear and d.length() > DASH_FROM:
+	var throws: bool = p.P.get("move", "dash") == "throw"
+	if w.dash_every() > 0.0 and clear and d.length() > DASH_FROM and not throws:
 		f.pressed["dash"] = true # a long way to go and nothing close: dash (it waits for the dash to be ready)
 	if d.x > DEADZONE: f.held["right"] = true
 	if d.x < -DEADZONE: f.held["left"] = true
 	if d.y > DEADZONE: f.held["down"] = true
 	if d.y < -DEADZONE: f.held["up"] = true
+	if throws and w.dash_every() > 0.0 and p.carrying and goal == w.torch and not w.dark:
+		var way := Vector2(float(f.held.has("right")) - float(f.held.has("left")), float(f.held.has("down")) - float(f.held.has("up"))).normalized()
+		var to: Vector2 = w.torch - p.pos
+		var miss: float = Geometry2D.get_closest_point_to_segment(w.torch, p.pos, p.pos + way * Config.THROW.range).distance_to(w.torch)
+		if to.length() > THROW_FROM and to.length() < Config.THROW.range and miss < Config.TORCH.reach * THROW_AIM:
+			f.pressed["dash"] = true # a log on its way to the torch, the torch in range and in line: throw it on
 	return f
 
 

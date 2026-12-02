@@ -724,6 +724,63 @@ static func _new_upgrades() -> Array:
 	_play(w, int(Config.PLAYER.dash_time / Config.STEP) + 2)
 	_play(w, 1, "dash", "left")
 	_expect(out, "the dash has to wait before it comes again", w.player.dash_t > 0.0, false)
+	# the woodcutter throws a log instead (Config.THROW): only one he holds, it hurts the first enemy and falls there,
+	# goes straight on the fire, or falls at the end of its range; the thorn dash adds to it
+	var R: Dictionary = Config.THROW
+	var quick = _night(DARK, ["dash"], "woodcutter")
+	_expect(out, "the woodcutter throws from the first; his dash card throws sooner",
+		[_night(DARK, [], "woodcutter").dash_every(), quick.dash_every(), World.upgrade_row("dash", "woodcutter").name], [World.character_stats("woodcutter").dash_every, World.upgrade("dash", 1, "woodcutter").dash_every, "빠른 던지기"])
+	_expect(out, "the knight has no dash without the card", _night(DARK).dash_every(), 0.0)
+	w = _night(DARK, [], "woodcutter")
+	_play(w, 1, "dash", "right")
+	_expect(out, "holding nothing, the throw does nothing and waits for nothing", [w.thrown.size(), w.player.dash_wait, w.player.dash_t], [0, 0.0, 0.0])
+	w.player.take_log(w.carry())
+	var stood: Vector2 = w.player.pos
+	var threw := _play(w, 1, "dash", "right")
+	_expect(out, "the dash key throws the log he holds", [w.player.held, w.player.carrying, w.thrown.size(), threw.has("threw"), w.player.dash_t], [0, false, 1, true, 0.0])
+	_play(w, roundi(R.range / R.speed / Config.STEP) + 2)
+	_expect(out, "a throw that hits nothing falls at the end of its range", [w.thrown.size(), w.logs.size(), snappedf(w.logs[0].x - stood.x, 0.5) >= R.range - 1.0], [0, 1, true])
+	for thorny in [false, true]:
+		var h = _night(DARK, ["dash", "thorns"] + (["bramble"] if thorny else []), "woodcutter")
+		h.next_thorn = NEVER
+		h.player.take_log(h.carry())
+		var near = _still(_add(h, "big_slime", Vector2(40.0, 0.0)))
+		var far = _still(_add(h, "big_slime", Vector2(70.0, 0.0)))
+		_play(h, 1, "dash", "right")
+		_play(h, roundi(R.range / R.speed / Config.STEP) + 2)
+		var dmg: int = R.damage + (World.upgrade("bramble", 1, "woodcutter").dash_damage if thorny else 0)
+		_expect(out, "a thrown log %s hurts the first enemy %d and falls there, the one behind not" % ["with thorny logs" if thorny else "", dmg],
+			[near.full_hp - near.hp, far.hp, h.logs.size(), h.logs.size() > 0 and h.logs[0].x < far.pos.x], [dmg, far.full_hp, 1, true])
+	var f = _night(Vector2(-60.0, 0.0), ["dash"], "woodcutter")
+	f.fuel = 10.0
+	f.player.take_log(f.carry())
+	var score: int = f.score
+	var fed := []
+	_play(f, 1, "dash", "right")
+	for i in roundi(R.range / R.speed / Config.STEP) + 2:
+		fed.append_array(_play(f, 1))
+	var C: Dictionary = World.character_stats("woodcutter")
+	_expect(out, "a log thrown at the torch goes straight on the fire: its fuel (less a moment's burning), score, told, and nothing falls",
+		[f.fuel - 10.0 > Config.TORCH.log_fuel + C.log_bonus - 2.0, f.score - score, fed.count("fed"), f.logs.size(), f.thrown.size()], [true, Config.SCORE.log, 1, 0, 0])
+	_expect(out, "the woodcutter walks slower than the knight", World.character_stats("woodcutter").speed < Config.PLAYER.speed, true)
+	# the mage blinks: at once blink pixels on, unhurt a moment, and it has to wait as a dash does
+	var M: Dictionary = World.character_stats("mage")
+	w = _night(DARK, ["dash"], "mage")
+	stood = w.player.pos
+	var blinked := _play(w, 1, "dash", "right")
+	_expect(out, "the mage's dash key blinks: blink pixels on in one step, told, no run", [snappedf(w.player.pos.x - stood.x, 0.01), blinked.has("blink"), w.player.dash_t],
+		[snappedf(M.blink + M.speed * Config.STEP, 0.01), true, 0.0])
+	_add(w, "slime", Vector2(4.0, 0.0))
+	_play(w, 1)
+	_expect(out, "nothing hurts the mage just after a blink", w.player.hp, M.hp)
+	stood = w.player.pos
+	_play(w, 1, "dash", "left")
+	_expect(out, "the blink has to wait before it comes again", w.player.pos.x > stood.x - M.blink * 0.5, true)
+	w = _night(DARK, ["dash"], "mage")
+	w.player.pos = Vector2(w.field.end.x - 10.0, w.player.pos.y)
+	_play(w, 1, "dash", "right")
+	_expect(out, "a blink never leaves the field", w.field.has_point(w.player.pos) or w.player.pos.x == w.field.end.x, true)
+	_expect(out, "the mage's dash card reads as the blink", World.upgrade_row("dash", "mage").name, "순간이동")
 	# spin, as the woodcutter has it: every few chops go all the way round
 	var every: int = World.upgrade("spin", 1, "woodcutter").spin_every
 	w = _night(DARK, ["spin"], "woodcutter")
@@ -2401,39 +2458,47 @@ static func _woodcutter() -> Array:
 	return out
 
 
-## The woodcutter carries up to Config.CHARACTERS' carry logs (the knight one): he picks up one a step while there is
-## room, never more; he walks slower with each (carry_speed, carry_slow less a log more); at the torch every log goes
+const PACK := ["big_pack", "big_pack"] # the big pack at its second level: the woodcutter carries three
+
+
+## The woodcutter carries one log, as the knight does, until the big pack (big_pack) adds more: two levels, three
+## logs. He picks up one a step while there is room, never more; he walks slower with each (carry_speed, carry_slow less a log more); at the torch every log goes
 ## in, each worth its fuel (and his log_bonus), its score and its "fed" event; a thief takes one log of the stack; the
 ## attack key puts them all down.
 static func _stack() -> Array:
 	var out := []
 	var C: Dictionary = World.character_stats("woodcutter")
-	var w = _night(Vector2(0.0, 80.0), [], "woodcutter")
-	for i in C.carry + 1:
+	var bare = _night(Vector2(0.0, 80.0), [], "woodcutter")
+	bare.logs = [bare.player.pos, bare.player.pos]
+	_play(bare, 3)
+	_expect(out, "without the big pack the woodcutter carries one log", [bare.carry(), bare.player.held, bare.logs.size()], [1, 1, 1])
+	var w = _night(Vector2(0.0, 80.0), PACK, "woodcutter")
+	_expect(out, "the big pack's two levels: three logs", w.carry(), C.carry + 2)
+	for i in w.carry() + 1:
 		w.logs.append(w.player.pos)
-	for i in C.carry + 2:
+	for i in w.carry() + 2:
 		_play(w, 1)
-	_expect(out, "the woodcutter picks up logs until his arms are full, and no more", [w.player.held, w.logs.size()], [C.carry, 1])
+	_expect(out, "the woodcutter picks up logs until his arms are full, and no more", [w.player.held, w.logs.size()], [w.carry(), 1])
 	var k = _night(Vector2(0.0, 80.0))
 	k.logs = [k.player.pos, k.player.pos]
 	_play(k, 3)
 	_expect(out, "the knight carries one log", [k.player.held, k.logs.size()], [1, 1])
 	var speeds := []
 	for n in [1, 2, 3]:
-		var s = _night(Vector2(0.0, 80.0), [], "woodcutter")
+		var s = _night(Vector2(0.0, 80.0), PACK, "woodcutter")
 		for i in n:
 			s.player.take_log(s.carry())
 		_play(s, 1, "", "right")
 		speeds.append(snappedf(s.player.vel.x, 0.01))
 	_expect(out, "the woodcutter walks slower with each log", speeds, [C.carry_speed, C.carry_speed - C.carry_slow, C.carry_speed - 2.0 * C.carry_slow])
 	_expect(out, "with his full stack he is no faster than the knight with one", speeds[2] <= Config.PLAYER.carry_speed, true)
-	var q = _night(Vector2(0.0, 80.0), ["quick_hands"], "woodcutter")
+	var q = _night(Vector2(0.0, 80.0), ["quick_hands"] + PACK, "woodcutter")
 	for i in 3:
 		q.player.take_log(q.carry())
 	_play(q, 1, "", "right")
 	_expect(out, "quick hands: a full stack does not slow him", q.player.vel.x, C.speed)
 	# At the torch: all of them go in.
-	w = _night(Vector2(0.0, 30.0), [], "woodcutter")
+	w = _night(Vector2(0.0, 30.0), PACK, "woodcutter")
 	w.fuel = 10.0
 	for i in 3:
 		w.player.take_log(w.carry())
@@ -2444,7 +2509,7 @@ static func _stack() -> Array:
 	_expect(out, "each log is worth its fuel and the woodcutter's bonus", w.fuel, minf(w.max_fuel(), 10.0 + 3.0 * (Config.TORCH.log_fuel + C.log_bonus) - w.burn() * Config.STEP))
 	_expect(out, "each log fed scores and is told", [w.score - score, told.count("fed")], [3 * Config.SCORE.log, 3])
 	# A thief takes one.
-	w = _night(Vector2(0.0, 80.0), [], "woodcutter")
+	w = _night(Vector2(0.0, 80.0), PACK, "woodcutter")
 	for i in 3:
 		w.player.take_log(w.carry())
 	w.player.invuln = NEVER
@@ -2455,7 +2520,7 @@ static func _stack() -> Array:
 	_play(w, 1, "attack")
 	_expect(out, "the attack key puts every log down and swings the axe", [w.player.held, w.player.carrying, w.logs.size(), w.player.attack_t >= 0.0], [0, false, 2, true])
 	# Carrying a full stack, with an enemy where the axe comes down: one press hurts it.
-	var c = _night(DARK, [], "woodcutter")
+	var c = _night(DARK, PACK, "woodcutter")
 	for i in 3:
 		c.player.take_log(c.carry())
 	var foe = _add(c, "slime", c.player.face * c.chop_ahead())
@@ -4008,17 +4073,18 @@ static func _own_rows() -> Array:
 		_add(w, "bat", Vector2(w.chop_ahead(), 0.0))
 		_play(w, roundi(w.stat("attack_time") / Config.STEP) + 2, "attack")
 	_expect(out, "splitter: 40 bats chopped down leave some logs, not forty", [w.enemies.size(), w.logs.size() > 0, w.logs.size() < 20], [0, true, true])
-	for n in [0, 1]:
+	for n in [0, 1, 2]:
 		var carry: int = World.character_stats("woodcutter").carry
+		var more: int = World.upgrade("big_pack", n, "woodcutter").carry_bonus if n > 0 else 0
 		w = _night(DARK, _times("big_pack", n), "woodcutter")
-		for i in carry + 2:
+		for i in carry + 3:
 			w.logs.append(w.player.pos)
-		_play(w, carry + 3)
-		_expect(out, "big_pack at level %d: the woodcutter carries that many more logs, and no more" % n, [w.carry(), w.player.held, w.logs.size()], [carry + n, carry + n, 2 - n])
+		_play(w, carry + 4)
+		_expect(out, "big_pack at level %d: the woodcutter carries %d more logs, and no more" % [n, more], [w.carry(), w.player.held, w.logs.size()], [carry + more, carry + more, 3 - more])
 		w.fuel = 10.0
 		w.player.pos = Config.TORCH.pos
 		var told := _play(w, 1)
-		_expect(out, "big_pack at level %d: every log carried goes on the fire" % n, [told.count("fed"), w.player.held, w.score], [carry + n, 0, (carry + n) * Config.SCORE.log])
+		_expect(out, "big_pack at level %d: every log carried goes on the fire" % n, [told.count("fed"), w.player.held, w.score], [carry + more, 0, (carry + more) * Config.SCORE.log])
 	var B: Dictionary = World.character_stats("mage").bolt
 	for lit in [false, true]:
 		for n in [0, 1, 2]:
@@ -4168,6 +4234,16 @@ static func _combined_rows() -> Array:
 		while w.player.dash_t > 0.0:
 			_play(w, 1, "", "left")
 		_expect(out, "a second dash back through it %s hurts it again" % ["with bramble" if with else "without"], [w.player.pos.x < inway.pos.x - inway.T.radius, inway.hp, w.player.hp], [true, inway.full_hp - 2 * dmg, Config.PLAYER.hp])
+	for with in [false, true]: # the mage's bramble: a blink hurts what it passes over, once, and not what is aside
+		var w = _night(LIT, ["dash", "thorns"] + (["bramble"] if with else []), "mage")
+		var dmg: int = World.upgrade("bramble", 1, "mage").dash_damage if with else 0
+		w.next_thorn = NEVER
+		var inway = _still(_add(w, "big_slime", Vector2(26.0, 0.0)))
+		var aside = _still(_add(w, "big_slime", Vector2(26.0, 40.0)))
+		var M: Dictionary = World.character_stats("mage")
+		_play(w, 1, "dash", "right")
+		_expect(out, "a blink over an enemy %s: it is hurt %d, the one aside not, and the mage not" % ["with bramble" if with else "without", dmg],
+			[w.player.pos.x > inway.pos.x + inway.T.radius, inway.hp, aside.hp, w.player.hp], [true, inway.full_hp - dmg, aside.full_hp, M.hp])
 	for with in [false, true]:
 		var L: Dictionary = World.upgrade("blast", 1)
 		var w = _night(Vector2.ZERO, ["big_logs", "woodpile"] + (["blast"] if with else []))
@@ -4572,7 +4648,7 @@ static func _chief() -> Array:
 	_expect(out, "no log stays under the charging chief", close >= T.radius + C.plough - 0.01, true)
 	_expect(out, "every pushed log is still on the field", w.logs.all(func(l): return Config.FIELD.has_point(l)), true)
 	for kind in ["boar_chief", "boar"]:
-		w = _night(Vector2(-150.0, 80.0), [], "woodcutter")
+		w = _night(Vector2(-150.0, 80.0), PACK, "woodcutter")
 		w.fuel = 1.0e6
 		var runner = _add(w, kind, Vector2(100.0, 0.0))
 		runner.summon_t = NEVER
@@ -5701,6 +5777,7 @@ static func _char_camp_more() -> Array:
 	# woodcutter: log guard
 	for n in range(1, C.woodcutter.log_guard.levels.size() + 1):
 		var w = _camp_night(DARK, { "woodcutter": { "log_guard": n } }, "woodcutter")
+		w.picks = PACK.duplicate()
 		w.player.take_log(w.carry())
 		w.player.take_log(w.carry())
 		w.player.take_log(w.carry())
