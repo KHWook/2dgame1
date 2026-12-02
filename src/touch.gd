@@ -45,6 +45,9 @@ const MUSIC_REACH := 12.0
 ## of the thumbs while playing.
 const NUMBERS := MUSIC - Vector2(26.0, 0.0)
 const NUMBERS_REACH := 12.0
+## No touch holds it (stick, help_touch). Not -1: a touch's index on the web is the browser's touch.identifier as a
+## 32-bit number, which iOS Safari gives large enough to come out negative. No 32-bit number is this.
+const NONE := 1 << 40
 const TARGET_PAD := 4.0 # a button of a box in the middle (targets) answers this far past its drawn edge
 const ICON_SCALE := 2 # the sword and dash pictures on their buttons are drawn twice their size
 const LOOK := 0.45 # how solid the controls are while untouched
@@ -67,12 +70,12 @@ var music_on := true # set by main.gd: how the note button is drawn
 var numbers_on := true # set by main.gd: how the numbers button is drawn
 var dash_shown := false # set by main.gd: the dash upgrade is held
 var attack_icon := "sword" # set by main.gd: the picture on the attack button, the keeper's own (Looks.CHARACTERS button)
-var stick := -1 # the touch index steering, -1 when none
+var stick := NONE # the touch index steering, NONE when none
 var stick_from := Vector2.ZERO # the ring's middle
 var stick_at := Vector2.ZERO # the thumb
 var heading := -1 # the direction the stick gives now, one of Config.STICK_DIRECTIONS, -1 while it is not pushed
 var buttons := {} # touch index -> the action it holds down: "attack" or "dash"
-var help_touch := -1 # the touch index on the "?" button, -1 when none. It answers when lifted, so the tap that
+var help_touch := NONE # the touch index on the "?" button, NONE when none. It answers when lifted, so the tap that
 # opens the start screen is not also the click that closes it (Godot turns a touch into a mouse click as it lands)
 var presses := {} # actions pressed since main.gd last took them
 var boxed_for := 0.0 # real seconds the win box has been up ("won")
@@ -143,11 +146,11 @@ func handle(event: InputEvent) -> bool:
 		return true
 	if not t.pressed:
 		if t.index == stick:
-			stick = -1
+			stick = NONE
 			heading = -1
 		buttons.erase(t.index)
 		if t.index == help_touch:
-			help_touch = -1
+			help_touch = NONE
 			if t.position.distance_to(HELP) <= HELP_REACH: # slid off the button first: nothing
 				help_pressed.emit()
 		return true
@@ -177,7 +180,7 @@ func handle(event: InputEvent) -> bool:
 				_press(t.index, "dash")
 			elif t.position.distance_to(ATTACK) <= ATTACK_REACH or (t.position.x >= VIEW.x / 2.0 and t.position.y >= STICK_TOP):
 				_press(t.index, "attack")
-			elif t.position.x < VIEW.x / 2.0 and t.position.y >= STICK_TOP and stick < 0:
+			elif t.position.x < VIEW.x / 2.0 and t.position.y >= STICK_TOP and stick == NONE:
 				stick = t.index
 				stick_from = t.position
 				stick_at = t.position
@@ -210,10 +213,10 @@ func _press(index: int, action: String) -> void:
 
 ## Lets go of everything, as when the window loses focus.
 func release() -> void:
-	stick = -1
+	stick = NONE
 	heading = -1
 	buttons.clear()
-	help_touch = -1
+	help_touch = NONE
 
 
 ## The actions held right now: the buttons down.
@@ -228,7 +231,7 @@ func held() -> Dictionary:
 
 ## The way the stick steers right now, for InputFrame.stick: one of Config.STICK_DIRECTIONS, -1 when it is not pushed.
 func steer() -> int:
-	return heading if on and mode == "play" and stick >= 0 else -1
+	return heading if on and mode == "play" and stick != NONE else -1
 
 
 ## The actions pressed since the last call, each once (D6).
@@ -270,7 +273,7 @@ func upright() -> bool:
 func frame(delta: float) -> void:
 	boxed_for = boxed_for + delta if mode == "won" else 0.0
 	if mode != "play":
-		var help := help_touch if mode == "paused" else -1 # the "?" button also answers on the pause screen
+		var help := help_touch if mode == "paused" else NONE # the "?" button also answers on the pause screen
 		release()
 		help_touch = help
 	if rotate_label != null: # made in _ready, so not there for a test that never adds this to a tree
@@ -296,8 +299,8 @@ func _draw() -> void:
 		return
 	_sprite("button_small", PAUSE, mode == "paused")
 	_sprite("pause_bars", PAUSE, mode == "paused")
-	_sprite("button_small", HELP, help_touch >= 0)
-	_sprite("help_mark", HELP, help_touch >= 0)
+	_sprite("button_small", HELP, help_touch != NONE)
+	_sprite("help_mark", HELP, help_touch != NONE)
 	_sprite("button_small", MUSIC, false)
 	_sprite("note_mark", MUSIC, false)
 	if not music_on:
@@ -316,7 +319,7 @@ func _draw() -> void:
 		var dashing := buttons.values().has("dash")
 		_sprite("button_mid", DASH, dashing)
 		_sprite("icon_dash", DASH, dashing, ICON_SCALE)
-	if stick >= 0:
+	if stick != NONE:
 		_sprite("pad_ring", stick_from, true)
 		var knob := stick_from + (stick_at - stick_from).limit_length(REACH)
 		_sprite("pad_knob", knob, true)

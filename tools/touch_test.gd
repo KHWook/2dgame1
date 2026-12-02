@@ -543,6 +543,14 @@ static func _stick() -> Array:
 		_touch(t, 0, AT, false)
 	if not t.on:
 		out.append("a touch does not show the controls")
+	for index in [-1560278124, -1, 2734689172 & 0x7fffffff]: # iOS Safari's touch.identifier, as Godot's web build passes it (32 bits, so often negative)
+		_touch(t, index, AT)
+		_drag(t, index, AT + Vector2(10.0, 0.0))
+		if t.steer() != 0:
+			out.append("a thumb whose touch index is %d does not steer (%d): the stick takes every 32-bit index" % [index, t.steer()])
+		_touch(t, index, AT, false)
+		if t.steer() != -1:
+			out.append("a thumb lifted with touch index %d still steers" % index)
 	_touch(t, 0, AT)
 	_drag(t, 0, AT + Vector2(Touch.DEAD - 1.0, 0.0))
 	if t.steer() != -1:
