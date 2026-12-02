@@ -486,6 +486,7 @@ static func _sword_combo() -> Array:
 		w = _night(LIT if ups.has("fire_blade") else DARK, ups)
 		var ways := []
 		var drawn := 0
+		var streaked := 0
 		for i in n:
 			w.player.face = Vector2.from_angle(0.6 * i + 0.3)
 			w.step(_pressing("attack"))
@@ -494,6 +495,14 @@ static func _sword_combo() -> Array:
 			while w.player.attack_t >= 0.0:
 				if painter._thrusting(w) and w.player.attack_t >= w.stat("attack_hit_at") and absf(wrapf(painter._blade(w)[1] - w.player.face.angle(), -PI, PI)) > 0.001:
 					out.append("the thrust's blade does not point along the facing as it lands (%s)" % [ups])
+				if painter._thrusting(w):
+					if not (painter.slash_lines(w).is_empty() and painter.smear(w).is_empty()):
+						out.append("the thrust draws a sweep's flash across its arc, which reads as a cut (%s)" % [ups])
+					for px in painter.thrust_streak(w):
+						streaked += 1
+						if not w.in_swing(px[0] + Vector2(0.5, 0.5), slack):
+							out.append("the thrust's streak is drawn where it does not hit (%s, %s)" % [ups, px[0] - w.player.pos])
+							break
 				for line in painter.slash_lines(w):
 					drawn += 1
 					for j in 9:
@@ -511,6 +520,7 @@ static func _sword_combo() -> Array:
 				w.step(_pressing("attack") if late and i < n - 1 else InputFrame.new())
 		_expect(out, "the painter thrusts the thrust and turns each sweep its row's way (%s)" % [ups], ways, C.blows.map(func(b): return float(b.turn)))
 		_expect(out, "the painter drew the blows' trails (%s)" % [ups], drawn > 0, true)
+		_expect(out, "the painter drew the thrust's streak (%s)" % [ups], streaked > 0, true)
 	return out
 
 

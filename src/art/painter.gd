@@ -96,11 +96,12 @@ const SWING_STRIKE := 0.46
 const WIND_BACK := 0.5 # radians the blade is pulled back past the start of the arc
 const OVERSHOOT := 0.25 # radians it flies past the end before it settles
 ## The combo's thrust (Config.COMBO turn 0): the hand drawn back this far ahead of the shoulder while it winds up,
-## driven this far past arm's length as the blow lands, over this share of the swing. Its flash is drawn across the
-## whole narrow arc at the reach, the far side to the near, and fades as it holds.
+## driven this far past arm's length as the blow lands, over this share of the swing. Its flash is a streak along
+## the stab (thrust_streak), not across the arc.
 const THRUST_COCK := 1.0
 const THRUST_OUT := 3.0
 const THRUST_DRIVE := 0.08
+const THRUST_KEYS := ["W", "W", "a", "A"] # the streak's colours from its head back (PALETTE keys)
 const SHOULDER := Vector2(0.0, 0.5) # the sword hand turns around this point of the keeper
 const ARM := 5.0 # pixels from the shoulder to the hand while swinging
 ## At rest the sword hangs from the hand on the side the swing starts from, pointing down and a little ahead.
@@ -1985,40 +1986,54 @@ func _sword(c: CanvasItem, w) -> void:
 func slash_lines(w) -> Array:
 	var p = w.player
 	var k := _swing_share(w)
-	if p.dead or p.carrying or _swingless(w) or _chopping(w) or k < _trail_from(w) or k >= _hold(w):
+	if p.dead or p.carrying or _swingless(w) or _chopping(w) or _thrusting(w) or k < SWING_WIND or k >= _hold(w):
 		return []
 	var arc := _arc(w)
-	var a: float = _trail_head(w, arc)
-	var hold := _trail_hold(w, k)
+	var a: float = _on_arc(_blade(w)[1], arc)
+	var hold := _stage(k, SWING_STRIKE, _hold(w))
 	var lines: Array = (SLASH_FIRE if _burning(w) else SLASH).duplicate()
 	if w.mod("reach_bonus", 0.0) > 0.0:
 		lines.push_front(SLASH_GLEAM)
 	var width: float = WIDE_LINE if _wide(w) or Looks.character(w.character).heavy else 1.0
 	var out := []
 	for i in lines.size():
-		var tail: float = _on_arc(lerpf(a, _trail_tail(w, arc), lines[i][0] * (1.0 - hold)), arc)
+		var tail: float = _on_arc(lerpf(a, arc[2], lines[i][0] * (1.0 - hold)), arc)
 		if absf(tail - a) > 0.05:
 			out.append([w.reach() - (i + 0.5) * width + 0.5, tail, a, lines[i][1], width])
 	return out
 
 
-## Where the trail starts (as a share of the swing: a thrust's flash comes as the blow lands), its head now (the
-## blade's angle in the arc; the thrust's flash runs across its arc to the near end), what it trails back toward,
-## and how far it has faded as the swing holds (0 to 1).
-func _trail_from(w) -> float:
-	return _blow(w) if _thrusting(w) else SWING_WIND
-
-
-func _trail_head(w, arc: Array) -> float:
-	return arc[1] if _thrusting(w) else _on_arc(_blade(w)[1], arc)
-
-
-func _trail_tail(w, arc: Array) -> float:
-	return arc[0] if _thrusting(w) else arc[2]
-
-
-func _trail_hold(w, k: float) -> float:
-	return _stage(k, _blow(w), _hold(w)) if _thrusting(w) else _stage(k, SWING_STRIKE, _hold(w))
+## The combo's thrust's streak right now: [field pixel, colour] for each pixel, drawn instead of a sweep's trail (a
+## sweep's flash runs across the arc and would read as a cut). It lies along the facing from the keeper, its head at
+## the reach as the blow lands, shooting back toward the hand and fading as the swing holds: a line along the stab,
+## brightest at its head, with the head's two side pixels for a glint while it strikes. None outside the strike,
+## while carrying, or once the keeper is down. tools/rules_test.gd holds every pixel inside world.in_swing().
+func thrust_streak(w) -> Array:
+	var p = w.player
+	var k := _swing_share(w)
+	if p.dead or p.carrying or _swingless(w) or not _thrusting(w) or k < _blow(w) or k >= _hold(w):
+		return []
+	var hold := _stage(k, _blow(w), _hold(w))
+	var fade := 1.0 - hold * hold
+	var centre: Vector2 = p.pos.round()
+	var head: float = w.reach() - 1.0
+	var tail: float = lerpf(ARM + 1.0, head - 2.0, hold) # the streak draws in toward its head as it fades
+	var out := []
+	var seen := {}
+	var d := head
+	while d >= tail:
+		var at: Vector2 = (centre + p.face * d).round()
+		if not seen.has(at):
+			seen[at] = true
+			var share: float = (head - d) / maxf(1.0, head - ARM - 1.0)
+			var key: String = THRUST_KEYS[mini(int(share * THRUST_KEYS.size()), THRUST_KEYS.size() - 1)]
+			out.append([at, Color(Sprites.PALETTE[key], fade)])
+		d -= 0.5
+	if hold <= 0.0:
+		var tip: Vector2 = centre + p.face * (head - 1.0)
+		for side in [-1.0, 1.0]:
+			out.append([(tip + p.face.orthogonal() * side).round(), Color(Sprites.PALETTE["a"], fade)])
+	return out
 
 
 ## Whether the swing under way is drawn wide: with the wide swing, or the combo's sweep (a wider arc).
@@ -2032,19 +2047,19 @@ static func _wide(w) -> bool:
 func smear_bands(w) -> Dictionary:
 	var p = w.player
 	var k := _swing_share(w)
-	if p.dead or p.carrying or _swingless(w) or _chopping(w) or k < _trail_from(w) or k >= _hold(w):
+	if p.dead or p.carrying or _swingless(w) or _chopping(w) or _thrusting(w) or k < SWING_WIND or k >= _hold(w):
 		return {}
 	var look: Dictionary = SMEAR[_smear(w)]
 	var arc := _arc(w)
-	var a: float = _trail_head(w, arc)
-	var hold := _trail_hold(w, k)
+	var a: float = _on_arc(_blade(w)[1], arc)
+	var hold := _stage(k, SWING_STRIKE, _hold(w))
 	var grow: float = SMEAR_WIDE if _wide(w) else 1.0
 	var r: float = w.reach()
 	var burning := _burning(w)
 	var bands := []
 	for i in look.bands.size():
 		var band: Array = look.bands[i]
-		var tail: float = _on_arc(lerpf(a, _trail_tail(w, arc), band[1] * (1.0 - hold)), arc)
+		var tail: float = _on_arc(lerpf(a, arc[2], band[1] * (1.0 - hold)), arc)
 		if absf(tail - a) < 0.08:
 			continue
 		var width: float = minf(band[0] * grow * (1.0 - 0.6 * hold), r - 2.0)
@@ -2099,6 +2114,8 @@ func _slash(c: CanvasItem, w) -> void:
 		var tip: Vector2 = blade[0] + Vector2.from_angle(blade[1]) * (sword.get_width() - _grip(w).x - 1.0) * _scale(w, sword, blade)
 		var lick := Sprites.texture("flame_s_%s" % ("a" if (w.steps / FLAME_STEPS_FAST) % 2 == 0 else "b"))
 		c.draw_texture(lick, (tip - Vector2(3.0, 5.0)).round())
+	for px in thrust_streak(w): # the thrust: a streak along the stab, not a sweep's flash
+		c.draw_rect(Rect2(px[0], Vector2.ONE), px[1])
 	var s := smear_bands(w)
 	var lines := slash_lines(w)
 	if s.is_empty() or lines.is_empty():
@@ -2120,13 +2137,13 @@ func _slash(c: CanvasItem, w) -> void:
 		var spot: Vector2 = s.centre + Vector2.from_angle(lerpf(tail, s.head, share * 0.8)) * (s.reach - depth)
 		c.draw_rect(Rect2(spot.round(), Vector2.ONE), Sprites.PALETTE["F" if burning else ("W" if (w.steps + j) % 2 == 0 else "a")])
 	var arc := _arc(w)
-	var a: float = _trail_head(w, arc)
+	var a: float = _on_arc(blade[1], arc)
 	var r: float = w.reach()
 	var at: Vector2 = p.pos.round()
 	if burning:
 		for j in SWORD_FLAMES:
 			var share := (j + 1.0) / (SWORD_FLAMES + 1.0)
-			var spot: float = _on_arc(lerpf(a, _trail_tail(w, arc), share * (1.0 - hold * 0.5)), arc)
+			var spot: float = _on_arc(lerpf(a, arc[2], share * (1.0 - hold * 0.5)), arc)
 			var flame := Sprites.texture("flame_s_%s" % ("a" if (w.steps / FLAME_STEPS_FAST + j) % 2 == 0 else "b"))
 			var rise := Vector2(0.0, -FLAME_RISE * hold - j)
 			c.draw_texture(flame, (at + Vector2.from_angle(spot) * (r - 3.0) + rise - Vector2(3.0, 5.0)).round(), fade)
