@@ -22,10 +22,12 @@ const STOP := { "kill": 3, "hurt": 5, "boss": 6, "boss_kill": 7, "landed": 4 }
 ## Frames it holds when the keeper's own blow first lands in a swing (once a swing, however many it strikes): the
 ## sword's quick cut (0.03 s), the axe's heavy chop (0.07 s), an ember bursting (the mage's, once a cast).
 const STOP_HIT := { "knight": 2, "woodcutter": 4, "mage": 2 }
-## The sword combo's finisher (Config.COMBO heavy) holds as long as the axe's chop: the end of the combo is felt.
-const STOP_FINISHER := 4
-## And its swish is pitched down, a heavier blade through the air.
-const FINISHER_PITCH := 0.8
+## The sword combo's finisher (Config.COMBO heavy) holds longer than the axe's chop: the end of the combo is felt.
+const STOP_FINISHER := 5
+## And its swish is pitched down, a heavier blade through the air; the thrust's (Config.COMBO turn 0) up, a quick
+## stab: each blow of the combo sounds its own.
+const FINISHER_PITCH := 0.75
+const THRUST_PITCH := 1.25
 ## Frames between two kill holds. Only the keeper's own blows hold the game (a kill while the swing is under way):
 ## on a late night the ember ring, the sparks and the thorns kill several times a second, and holding for each of
 ## those froze the game three frames in every eighteen, which read as stutter, not as a hit.
@@ -177,6 +179,8 @@ func step(w, low := false) -> void:
 			_sound(SWING[w.character])
 			if heavy:
 				pitches[SWING[w.character]] = FINISHER_PITCH
+			elif w.stats.attack == "swing" and w.combo_blow().turn == 0:
+				pitches[SWING[w.character]] = THRUST_PITCH
 	if p.hp < last_hp:
 		_sound("hurt")
 		stop = maxi(stop, STOP.hurt)

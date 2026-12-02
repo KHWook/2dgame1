@@ -95,6 +95,12 @@ const SWING_WIND := 0.18
 const SWING_STRIKE := 0.46
 const WIND_BACK := 0.5 # radians the blade is pulled back past the start of the arc
 const OVERSHOOT := 0.25 # radians it flies past the end before it settles
+## The combo's thrust (Config.COMBO turn 0): the hand drawn back this far ahead of the shoulder while it winds up,
+## driven this far past arm's length as the blow lands, over this share of the swing. Its flash is drawn across the
+## whole narrow arc at the reach, the far side to the near, and fades as it holds.
+const THRUST_COCK := 1.0
+const THRUST_OUT := 3.0
+const THRUST_DRIVE := 0.08
 const SHOULDER := Vector2(0.0, 0.5) # the sword hand turns around this point of the keeper
 const ARM := 5.0 # pixels from the shoulder to the hand while swinging
 ## At rest the sword hangs from the hand on the side the swing starts from, pointing down and a little ahead.
@@ -1704,12 +1710,21 @@ func _lean(w) -> Vector2:
 
 ## The angles of the swing: [start of the arc, end of the arc, wound up]. The plain sweep turns counter-clockwise on
 ## the screen and starts on the hand side, the side the facing turned a quarter clockwise points to; the combo's
-## backhand (Config.COMBO's turn -1) starts where the cut before it ended and turns back.
+## other blows (Config.COMBO's turn) turn back the other way, or thrust straight ahead (wound up along the facing).
 func _arc(w) -> Array:
 	var half: float = w.swing_half() # a spin goes all the way round
+	var face: float = w.player.face.angle()
+	if _thrusting(w):
+		return [face + half, face - half, face]
 	var turn: float = w.combo_blow().turn
-	var start: float = w.player.face.angle() + half * turn
+	var start: float = face + half * turn
 	return [start, start - 2.0 * half * turn, start + WIND_BACK * turn]
+
+
+## Whether the swing under way is the combo's thrust (Config.COMBO turn 0): drawn as a stab, not a sweep (a spin
+## still goes round).
+static func _thrusting(w) -> bool:
+	return w.stats.attack == "swing" and w.combo_blow().turn == 0 and not w.player.spin
 
 
 ## The way the swing under way turns: 1 as the plain sweep, -1 for a backhand.
@@ -1724,11 +1739,12 @@ static func _on_arc(a: float, arc: Array, inset := 0.0) -> float:
 
 
 ## Whether the blade flows on from one blow of the combo into the next without going back to rest: the next blow
-## was pressed for in time (Player.queued) and starts on the side this one ends (it turns the other way), so the
-## blade stays out (flows_out) and the next winds up from there (flows_in, Player.chained).
+## was pressed for in time (Player.queued) and does not start on the far side from where this one ends (two sweeps
+## the same way do: the blade goes back to rest between them), so the blade stays out (flows_out) and the next winds
+## up from where this one left it (flows_in, Player.chained, _end_angle).
 static func _flows(w, blow: int, next: int) -> bool:
 	var blows: Array = Config.COMBO.blows
-	return w.stats.attack == "swing" and blows[blow].turn != blows[next].turn
+	return w.stats.attack == "swing" and not w.player.spin and (blows[blow].turn != blows[next].turn or blows[blow].turn == 0)
 
 
 func _flows_out(w) -> bool:
@@ -1738,8 +1754,19 @@ func _flows_out(w) -> bool:
 
 func _flows_in(w) -> bool:
 	var p = w.player
+	return p.chained and _flows(w, _last_blow(w), p.blow)
+
+
+static func _last_blow(w) -> int:
 	var n: int = Config.COMBO.blows.size()
-	return p.chained and _flows(w, (p.blow + n - 1) % n, p.blow)
+	return (w.player.blow + n - 1) % n
+
+
+## The angle the combo's blow before the one under way left the blade at: the end of its arc, or ahead for a thrust.
+static func _end_angle(w) -> float:
+	var row: Dictionary = Config.COMBO.blows[_last_blow(w)]
+	var half: float = acos(clampf(w.stats.arc + w.mod("arc_bonus", 0.0) + row.arc, -1.0, 1.0))
+	return w.player.face.angle() - half * row.turn
 
 
 ## Where the sword rests: [hand position, angle], the angle unwound to lie near near_angle.
@@ -1763,12 +1790,15 @@ func _blade(w) -> Array:
 		return _rest(w, arc[0]) + [0.0]
 	if _chopping(w):
 		return _chop_blade(w)
+	if _thrusting(w):
+		return _thrust_blade(w)
 	var shoulder: Vector2 = p.pos + _lean(w) + SHOULDER
 	var a: float
 	var out := 1.0 # how far the hand is from rest toward the arm's length out
 	var over: float = OVERSHOOT * _turn(arc)
 	if k < SWING_WIND and _flows_in(w): # straight on from the last blow's end: out already, pulled back past it
-		a = lerpf(arc[0], arc[2], ease(_stage(k, 0.0, SWING_WIND), 0.4))
+		var from: float = _end_angle(w)
+		a = lerpf(from, from + wrapf(arc[2] - from, -PI, PI), ease(_stage(k, 0.0, SWING_WIND), 0.4))
 	elif k < SWING_WIND:
 		var rest := _rest(w, arc[2])
 		out = ease(_stage(k, 0.0, SWING_WIND), 0.4)
@@ -1783,6 +1813,31 @@ func _blade(w) -> Array:
 		a = lerpf(rest[1], arc[1], out)
 	var rest_hand: Vector2 = _rest(w, a)[0]
 	return [rest_hand.lerp(shoulder + Vector2.from_angle(a) * ARM, out), a, out]
+
+
+## Where the sword is in the combo's thrust: [hand position, angle, how far the hand is out from rest, 0 to 1]. It
+## turns to point along the facing and the hand is drawn back to the body (cocked) while winding up, is driven out
+## past arm's length as the blow lands (THRUST_OUT more), stays out while it holds and goes back to rest.
+func _thrust_blade(w) -> Array:
+	var p = w.player
+	var k := _swing_share(w)
+	var face: float = p.face.angle()
+	var shoulder: Vector2 = p.pos + _lean(w) + SHOULDER
+	var cocked: Vector2 = shoulder + p.face * THRUST_COCK
+	var driven: Vector2 = shoulder + p.face * (ARM + THRUST_OUT)
+	var blow := _blow(w)
+	if k < SWING_WIND:
+		var t := ease(_stage(k, 0.0, SWING_WIND), 0.4)
+		var from: Array = [cocked, _end_angle(w)] if _flows_in(w) else _rest(w, face)
+		var a: float = lerpf(from[1], from[1] + wrapf(face - from[1], -PI, PI), t)
+		return [(from[0] as Vector2).lerp(cocked, t), a, 1.0 if _flows_in(w) else t]
+	if k < blow:
+		return [cocked, face, 1.0]
+	if k < _hold(w) or _flows_out(w):
+		return [cocked.lerp(driven, ease(_stage(k, blow, minf(_hold(w), blow + THRUST_DRIVE)), 0.3)), face, 1.0]
+	var rest := _rest(w, face)
+	var out := 1.0 - smoothstep(0.0, 1.0, _stage(k, _hold(w), 1.0))
+	return [rest[0].lerp(driven, out), lerpf(rest[1], face, out), out]
 
 
 ## Where the axe is in a chop: [hand position, angle, how far the hand is out from rest, 0 to 1, x scale of the
@@ -1930,21 +1985,40 @@ func _sword(c: CanvasItem, w) -> void:
 func slash_lines(w) -> Array:
 	var p = w.player
 	var k := _swing_share(w)
-	if p.dead or p.carrying or _swingless(w) or _chopping(w) or k < SWING_WIND or k >= _hold(w):
+	if p.dead or p.carrying or _swingless(w) or _chopping(w) or k < _trail_from(w) or k >= _hold(w):
 		return []
 	var arc := _arc(w)
-	var a: float = _on_arc(_blade(w)[1], arc)
-	var hold := _stage(k, SWING_STRIKE, _hold(w))
+	var a: float = _trail_head(w, arc)
+	var hold := _trail_hold(w, k)
 	var lines: Array = (SLASH_FIRE if _burning(w) else SLASH).duplicate()
 	if w.mod("reach_bonus", 0.0) > 0.0:
 		lines.push_front(SLASH_GLEAM)
 	var width: float = WIDE_LINE if _wide(w) or Looks.character(w.character).heavy else 1.0
 	var out := []
 	for i in lines.size():
-		var tail: float = _on_arc(lerpf(a, arc[2], lines[i][0] * (1.0 - hold)), arc)
+		var tail: float = _on_arc(lerpf(a, _trail_tail(w, arc), lines[i][0] * (1.0 - hold)), arc)
 		if absf(tail - a) > 0.05:
 			out.append([w.reach() - (i + 0.5) * width + 0.5, tail, a, lines[i][1], width])
 	return out
+
+
+## Where the trail starts (as a share of the swing: a thrust's flash comes as the blow lands), its head now (the
+## blade's angle in the arc; the thrust's flash runs across its arc to the near end), what it trails back toward,
+## and how far it has faded as the swing holds (0 to 1).
+func _trail_from(w) -> float:
+	return _blow(w) if _thrusting(w) else SWING_WIND
+
+
+func _trail_head(w, arc: Array) -> float:
+	return arc[1] if _thrusting(w) else _on_arc(_blade(w)[1], arc)
+
+
+func _trail_tail(w, arc: Array) -> float:
+	return arc[0] if _thrusting(w) else arc[2]
+
+
+func _trail_hold(w, k: float) -> float:
+	return _stage(k, _blow(w), _hold(w)) if _thrusting(w) else _stage(k, SWING_STRIKE, _hold(w))
 
 
 ## Whether the swing under way is drawn wide: with the wide swing, or the combo's sweep (a wider arc).
@@ -1958,19 +2032,19 @@ static func _wide(w) -> bool:
 func smear_bands(w) -> Dictionary:
 	var p = w.player
 	var k := _swing_share(w)
-	if p.dead or p.carrying or _swingless(w) or _chopping(w) or k < SWING_WIND or k >= _hold(w):
+	if p.dead or p.carrying or _swingless(w) or _chopping(w) or k < _trail_from(w) or k >= _hold(w):
 		return {}
 	var look: Dictionary = SMEAR[_smear(w)]
 	var arc := _arc(w)
-	var a: float = _on_arc(_blade(w)[1], arc)
-	var hold := _stage(k, SWING_STRIKE, _hold(w))
+	var a: float = _trail_head(w, arc)
+	var hold := _trail_hold(w, k)
 	var grow: float = SMEAR_WIDE if _wide(w) else 1.0
 	var r: float = w.reach()
 	var burning := _burning(w)
 	var bands := []
 	for i in look.bands.size():
 		var band: Array = look.bands[i]
-		var tail: float = _on_arc(lerpf(a, arc[2], band[1] * (1.0 - hold)), arc)
+		var tail: float = _on_arc(lerpf(a, _trail_tail(w, arc), band[1] * (1.0 - hold)), arc)
 		if absf(tail - a) < 0.08:
 			continue
 		var width: float = minf(band[0] * grow * (1.0 - 0.6 * hold), r - 2.0)
@@ -2046,13 +2120,13 @@ func _slash(c: CanvasItem, w) -> void:
 		var spot: Vector2 = s.centre + Vector2.from_angle(lerpf(tail, s.head, share * 0.8)) * (s.reach - depth)
 		c.draw_rect(Rect2(spot.round(), Vector2.ONE), Sprites.PALETTE["F" if burning else ("W" if (w.steps + j) % 2 == 0 else "a")])
 	var arc := _arc(w)
-	var a: float = _on_arc(blade[1], arc)
+	var a: float = _trail_head(w, arc)
 	var r: float = w.reach()
 	var at: Vector2 = p.pos.round()
 	if burning:
 		for j in SWORD_FLAMES:
 			var share := (j + 1.0) / (SWORD_FLAMES + 1.0)
-			var spot: float = _on_arc(lerpf(a, arc[2], share * (1.0 - hold * 0.5)), arc)
+			var spot: float = _on_arc(lerpf(a, _trail_tail(w, arc), share * (1.0 - hold * 0.5)), arc)
 			var flame := Sprites.texture("flame_s_%s" % ("a" if (w.steps / FLAME_STEPS_FAST + j) % 2 == 0 else "b"))
 			var rise := Vector2(0.0, -FLAME_RISE * hold - j)
 			c.draw_texture(flame, (at + Vector2.from_angle(spot) * (r - 3.0) + rise - Vector2(3.0, 5.0)).round(), fade)
