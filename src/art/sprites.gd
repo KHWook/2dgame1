@@ -1265,6 +1265,34 @@ const SPRITES := {
 		"...kAAZk...",
 		"....kkk....",
 	],
+	# a blade driven straight ahead, hilt to tip: the thrust strikes harder and further
+	"icon_pierce_thrust": [
+		"...........",
+		".kk........",
+		"kYYk.......",
+		"kOYkkkkkkk.",
+		"kOYYaaaaaWk",
+		"kOYkAAAAWk.",
+		"kYYkkkkkk..",
+		".kk........",
+		"...........",
+		"...........",
+		"...........",
+	],
+	# the sweep comes down: rings of dust over a crack in the ground
+	"icon_tremor": [
+		"...........",
+		"...kkkkk...",
+		".kkaaaaakk.",
+		"kaak...kaak",
+		"kak.kkk.kak",
+		"kk.kYYYk.kk",
+		"...kYOYk...",
+		"kkkkkOkkkkk",
+		"kTTTkOkTTTk",
+		"kMMMMkMMMMk",
+		"kkkkkkkkkkk",
+	],
 	# momentum: a kill speeds you up, a thick fast-forward in gold and ember
 	"icon_momentum": [
 		"...........",

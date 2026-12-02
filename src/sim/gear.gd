@@ -212,10 +212,12 @@ static func look(stats: Dictionary) -> String:
 ## Rule hooks (World calls them where the rules act; each does nothing without the item that asks for it).
 
 ## What more a blow of the keeper's (p) does to e: the spear's tip (its special: e's middle at least tip pixels
-## inside the far end of the reach), and the rapier's charge (its special: the swing after one that killed).
+## inside the far end of the reach, Config.COMBO's thrust_tip more on the combo's thrust), and the rapier's charge
+## (its special: the swing after one that killed).
 static func blow_more(w, p, e) -> int:
 	var more := 0
-	if w.stats.has("tip") and not p.spin and e.pos.distance_to(p.pos) >= w.reach() - w.stats.tip:
+	var tip: float = w.stats.get("tip", 0.0) + (Config.COMBO.thrust_tip if w.combo_blow().turn == 0 else 0.0)
+	if w.stats.has("tip") and not p.spin and e.pos.distance_to(p.pos) >= w.reach() - tip:
 		more += w.stats.tip_damage
 	if w.stats.has("kill_charge") and w.gear_state.get("charge", -1) == p.swings:
 		more += w.stats.charge_damage

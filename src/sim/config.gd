@@ -35,12 +35,14 @@ const PLAYER := {
 ## added to the swing's arc (as arc_bonus: less is wider, more is narrower), reach to its reach, damage to each
 ## blow's hp; push multiplies its knockback; step: pixels the keeper steps forward along its facing while it winds
 ## up, into the blow, but never closer than clear pixels to an enemy's body (stepping into it would cost a hit);
-## heavy: the finisher, which shakes the ground round the keeper as it lands (a "wave" event of dust out to its
+## thrust_arc_most: however narrow a weapon's arc (the spear's), a thrust sweeps at least the angle whose cosine this
+## is each side (15 degrees), so it still strikes what stands a little off its line; thrust_tip: pixels added to the
+## spear's tip (Config.GEAR) on a thrust, the blow the spear is made for. heavy: the finisher, which shakes the ground round the keeper as it lands (a "wave" event of dust out to its
 ## reach) and which the screen gives its weight (src/art/motion.gd's deep crouch and planted follow-through,
 ## src/art/juice.gd's longer hold and lower swish). Three moves that read apart: a cut, a long thrust through the
 ## line, a wide turning sweep that clears round the keeper.
 const COMBO := {
-	"link": 0.3, "buffer": 0.16, "clear": 3.0,
+	"link": 0.3, "buffer": 0.16, "clear": 3.0, "thrust_arc_most": 0.966, "thrust_tip": 6.0,
 	"blows": [
 		{ "turn": 1, "time": 1.0, "arc": 0.0, "reach": 0.0, "damage": 0, "push": 1.0, "step": 0.0, "heavy": false },
 		{ "turn": 0, "time": 0.9, "arc": 0.62, "reach": 8.0, "damage": 0, "push": 1.4, "step": 4.0, "heavy": false },
@@ -377,6 +379,11 @@ const ENEMY_TYPES := {
 ## hp_bonus: max hp added; thorns: what an enemy that hits the keeper takes, prickle: what one pressed up against it
 ## takes every thorn_every; lit_damage: more a blow does in the light; vamp_heal: hp healed after enough kills.
 ## feed_reach, feed_push: logs put on the fire throw back every enemy within reach of the torch.
+## The sword's combo (COMBO): finisher_full: its finisher goes all the way round; finisher_damage, finisher_reach:
+## added to the finisher's blow and reach (the spin upgrade, as the knight has it: the combo already sweeps round
+## every third blow, so "every few swings go round" would add nothing); thrust_damage, thrust_reach: added to the
+## thrust's; tremor_damage, tremor_reach, tremor_push: the finisher's ground shake does that damage to every enemy
+## whose body comes within the finisher's reach and tremor_reach more, thrown back by tremor_push of a blow's knockback.
 ## The heart's finale (FINALE), where the night lord swallows the torch (World.torchless): by_torch (optional): it works
 ## only through the burning torch (its ring, its sparks, a log put on it), so the torch does not offer it that night
 ## (World.can_offer). dark_text (optional, also in levels): what it does instead that night, said on its card then
@@ -424,11 +431,14 @@ const UPGRADES := {
 			"mage": { "name": "타오르는 불씨", "text": "빛 안의 적을 맞히면 피해 +20", "levels": [{ "text": "빛 안의 적을 맞히면 피해 +40" }] } } },
 	"dash": { "side": "keeper", "rare": true, "name": "돌진", "text": "Shift로 돌진, 그동안 무적 (1.2초마다)", "dash_every": 1.2,
 		"levels": [{ "text": "Shift로 돌진, 그동안 무적 (0.7초마다)", "dash_every": 0.7 }] },
-	"spin": { "side": "keeper", "rare": true, "name": "회전 베기", "text": "베기 3번마다 한 바퀴 벰", "spin_every": 3,
-		"levels": [{ "text": "베기 2번마다 한 바퀴 벰", "spin_every": 2 }],
-		"as": { "woodcutter": { "name": "회전 도끼", "text": "도끼질 3번마다 한 바퀴 휘두름", "levels": [{ "text": "도끼질 2번마다 한 바퀴 휘두름" }] },
-			"mage": { "name": "세 갈래 불씨", "text": "3번 쏠 때마다 불씨 셋을 부채꼴로 쏨", "spin_every": null, "spread_every": 3,
-			"levels": [{ "text": "2번 쏠 때마다 불씨 셋을 부채꼴로 쏨", "spin_every": null, "spread_every": 2 }] } } },
+	"spin": { "side": "keeper", "rare": true, "name": "회전 베기", "text": "마무리가 한 바퀴 돌고 피해 +10", "finisher_full": true,
+		"finisher_damage": 10,
+		"levels": [{ "text": "마무리가 한 바퀴 돌고 피해 +10, 거리 +4", "finisher_reach": 4.0 }],
+		"as": { "woodcutter": { "name": "회전 도끼", "text": "도끼질 3번마다 한 바퀴 휘두름", "finisher_full": null, "finisher_damage": null,
+				"spin_every": 3, "levels": [{ "text": "도끼질 2번마다 한 바퀴 휘두름", "finisher_reach": null, "spin_every": 2 }] },
+			"mage": { "name": "세 갈래 불씨", "text": "3번 쏠 때마다 불씨 셋을 부채꼴로 쏨", "finisher_full": null, "finisher_damage": null,
+				"spread_every": 3,
+				"levels": [{ "text": "2번 쏠 때마다 불씨 셋을 부채꼴로 쏨", "finisher_reach": null, "spread_every": 2 }] } } },
 	"spark": { "side": "torch", "name": "불씨 화살", "text": "횃불이 2.5초마다 빛 안의 적을 쏨", "spark_every": 2.5, "by_torch": true,
 		"levels": [{ "text": "횃불이 1.6초마다 빛 안의 적을 쏨", "spark_every": 1.6 },
 			{ "text": "횃불이 1.2초마다 빛 안의 적을 쏨", "spark_every": 1.2 }] },
@@ -445,6 +455,11 @@ const UPGRADES := {
 	"guard": { "side": "keeper", "only": "knight", "name": "굳센 방패", "text": "맞으면 무적 +0.6초, 곁의 적을 밀치고 피해 20",
 		"guard_invuln": 0.6, "guard_reach": 30.0, "guard_push": 1.5, "guard_damage": 20,
 		"levels": [{ "text": "맞으면 무적 +1초, 더 멀리 밀치고 피해 40", "guard_invuln": 1.0, "guard_reach": 42.0, "guard_damage": 40 }] },
+	"pierce_thrust": { "side": "keeper", "only": "knight", "rare": true, "name": "꿰뚫는 찌르기", "text": "찌르기 거리 +12, 피해 +20", "thrust_damage": 20,
+		"thrust_reach": 12.0, "levels": [{ "text": "찌르기 거리 +18, 피해 +40", "thrust_damage": 40, "thrust_reach": 18.0 }] },
+	"tremor": { "side": "keeper", "only": "knight", "rare": true, "name": "땅울림", "text": "마무리의 땅울림이 둘레의 적에게 피해 40",
+		"tremor_damage": 40, "tremor_reach": 24.0, "tremor_push": 1.2,
+		"levels": [{ "text": "마무리의 땅울림이 둘레의 적에게 피해 60, 더 멀리 밀침", "tremor_damage": 60, "tremor_push": 2.0 }] },
 	"momentum": { "side": "keeper", "only": "knight", "name": "기세", "text": "처치하면 3초 동안 걷기 +25%, 베기 간격 -30%",
 		"haste": 1.25, "haste_time": 3.0, "haste_attack": 0.7,
 		"levels": [{ "text": "처치하면 4초 동안 걷기 +40%, 베기 간격 -30%", "haste": 1.4, "haste_time": 4.0 }] },
@@ -671,8 +686,7 @@ const CAMP := {
 
 ## The camp's items for one character each (src/meta.gd keeps them under its id), applied only when that character
 ## keeps the torch, through the same path as CAMP (World.run_stats), rows as CAMP's. What each value does:
-## knight: sweep (every value-th swing goes all the way round, as the spin upgrade; that upgrade's own count wins
-## when it is taken), long_arm (pixels more reach), vigil (hp dawn heals besides DAWN.heal), ward (the first value
+## knight: sweep (the combo's finisher, COMBO's heavy blow, does value damage more), long_arm (pixels more reach), vigil (hp dawn heals besides DAWN.heal), ward (the first value
 ## hits each night do not hurt), bane (every value-th blow the sword lands on a boss does damage more);
 ## woodcutter: dry_wood (fuel more each log it brings adds: its log_bonus), wide_chop (pixels more on the round its
 ## axe comes down on), quick_chop (the times of its chop, ATTACK_TIMES, multiplied), ember_axe (fuel the torch gains
@@ -685,8 +699,8 @@ const CAMP := {
 const CAMP_CHARACTERS := {
 	"knight": {
 		"sweep": { "name": "휘도는 칼", "levels": [
-			{ "cost": 50, "text": "베기 5번마다 한 바퀴 벰", "value": 5 },
-			{ "cost": 120, "text": "베기 4번마다 한 바퀴 벰", "value": 4 }] },
+			{ "cost": 50, "text": "마무리 피해 +5", "value": 5 },
+			{ "cost": 120, "text": "마무리 피해 +10", "value": 10 }] },
 		"long_arm": { "name": "긴 팔", "levels": [
 			{ "cost": 45, "text": "베기 거리 +3", "value": 3.0 }, { "cost": 110, "text": "베기 거리 +6", "value": 6.0 }] },
 		"vigil": { "name": "불침번", "levels": [

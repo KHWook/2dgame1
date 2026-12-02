@@ -111,7 +111,7 @@ func step(world, inp) -> void:
 			struck = []
 			face = world.aim(pos, face)
 			swings += 1
-			var spin_every: int = world.mod("spin_every", P.get("spin_every", 0)) # the upgrade, or the camp's sweep
+			var spin_every: int = world.mod("spin_every", P.get("spin_every", 0)) # the upgrade, or the gear's
 			spin = spin_every > 0 and swings % spin_every == 0
 	if attack_t >= 0.0:
 		var was := attack_t
@@ -123,7 +123,7 @@ func step(world, inp) -> void:
 			if world.clear_of_foes(to, P.radius + Config.COMBO.clear):
 				pos = to
 		if was < hit_at and attack_t >= hit_at and world.combo_blow().heavy: # the finisher lands: the ground shakes round it
-			world.events.append({ "kind": "wave", "pos": pos, "radius": world.reach(), "ring": "dust" })
+			world.tremor(pos)
 		if P.attack == "shoot":
 			if was < hit_at and attack_t >= hit_at:
 				world.shoot(self)

@@ -172,6 +172,19 @@ static func _spear() -> Array:
 		_blow(w)
 		_expect(out, "the spear +%d's tip: a slime there takes" % n, Config.ENEMY_TYPES.slime.hp - tip.hp, (2 if n >= 3 else 1) * HEART)
 		_expect(out, "the spear +%d: a slime close by takes" % n, Config.ENEMY_TYPES.slime.hp - close.hp, HEART)
+	# On the combo's thrust (Config.COMBO's turn 0): no narrower than thrust_arc_most, and its tip thrust_tip longer,
+	# so a slime just short of the sweep's tip is at the thrust's.
+	var tips := []
+	var arcs := []
+	for blow in [0, 1]:
+		var w = _world("knight", { "spear": 3 })
+		w.player.blow = blow
+		w.player.attack_t = 0.0
+		arcs.append(w.arc())
+		var e = _add(w, "slime", Vector2(w.reach() - row.tip - Config.COMBO.thrust_tip / 2.0, 0.0))
+		tips.append(Gear.blow_more(w, w.player, e))
+	_expect(out, "the spear's thrust is no narrower than the combo lets it be; its cut is the spear's own", arcs, [row.arc, Config.COMBO.thrust_arc_most])
+	_expect(out, "the spear's tip reaches further back on a thrust", tips, [0, row.tip_damage])
 	return out
 
 

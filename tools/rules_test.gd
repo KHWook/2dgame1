@@ -192,6 +192,21 @@ static func _play(w, steps: int, press: String = "", hold: String = "") -> Array
 	return told
 
 
+## Swings the combo's blow (Config.COMBO's blows index) facing right at a planted big slime at from_player, the
+## swing begun as a press would begin it but without turning to the slime. Returns [the hp it took, whether the
+## keeper took a hit]. w is a knight's night (its upgrades and stats as the scene wants them).
+static func _strike_with(w, blow: int, from_player: Vector2) -> Array:
+	w.player.invuln = NEVER
+	var e = _planted(w, "big_slime", from_player)
+	e.hp = 99 * HEART
+	w.player.face = Vector2.RIGHT
+	w.player.blow = blow
+	w.player.attack_t = 0.0
+	w.player.struck = []
+	_play(w, roundi(w.stat("attack_time") / Config.STEP) + 2)
+	return [99 * HEART - e.hp, w.player.hp < w.stats.hp]
+
+
 ## Makes the next swing the combo's first blow, as if the last had ended long ago.
 static func _first_blow(w) -> void:
 	w.player.link_t = 0.0
@@ -422,6 +437,37 @@ static func _sword_combo() -> Array:
 	w.player.struck = []
 	_play(w, roundi(w.stat("attack_time") / Config.STEP))
 	_expect(out, "the sweep's step stops short of the enemy in front", w.player.pos.distance_to(wall.pos) >= Config.PLAYER.radius + wall.T.radius + C.clear - 0.001, true)
+	# the knight's combo cards. pierce_thrust: the thrust cuts deeper (level 2: reaches further), nothing else does.
+	var thrust_row: Dictionary = C.blows[1]
+	var P1: Dictionary = World.upgrade("pierce_thrust", 1)
+	var P2: Dictionary = World.upgrade("pierce_thrust", 2)
+	var far_ahead := Vector2(Config.PLAYER.reach + thrust_row.reach + P1.thrust_reach + Config.ENEMY_TYPES.big_slime.radius + thrust_row.step + 3.0, 0.0) # past level 1's thrust, after its step
+	var pierced := []
+	for picks in [[], ["pierce_thrust"], ["pierce_thrust", "pierce_thrust"]]:
+		pierced.append([_strike_with(_night(DARK, picks), 1, NEAR)[0], _strike_with(_night(DARK, picks), 1, far_ahead)[0], _strike_with(_night(DARK, picks), 0, NEAR)[0]])
+	var poke: int = Config.PLAYER.damage + thrust_row.damage
+	_expect(out, "pierce thrust: the thrust reaches further and does more (level 2 further and more again), the cut as it was", pierced,
+		[[poke, 0, Config.PLAYER.damage], [poke + P1.thrust_damage, 0, Config.PLAYER.damage], [poke + P2.thrust_damage, poke + P2.thrust_damage, Config.PLAYER.damage]])
+	# tremor: the finisher's ground shake hurts and throws back what stands round it, out past the blade, behind too;
+	# only on the finisher. Without it the shake hurts nothing.
+	var T: Dictionary = Config.UPGRADES.tremor
+	var shaken := []
+	for picks in [[], ["tremor"], ["tremor", "tremor"]]:
+		var row := []
+		for blow in [2, 0]:
+			w = _night(DARK, picks)
+			w.player.invuln = NEVER
+			var e = _planted(w, "big_slime", Vector2(-30.0, 0.0)) # behind: out of the sweep's arc, in the shake's round
+			e.hp = 99 * HEART
+			w.player.face = Vector2.RIGHT
+			w.player.blow = blow
+			w.player.attack_t = 0.0
+			w.player.struck = []
+			var told := _play(w, roundi(w.stat("attack_time") / Config.STEP) + 2)
+			row.append([99 * HEART - e.hp, told.count("wave")])
+		shaken.append(row)
+	_expect(out, "tremor: the finisher's shake hurts what is round the keeper (more at level 2), the cut shakes nothing",
+		shaken, [[[0, 1], [0, 0]], [[T.tremor_damage, 1], [0, 0]], [[World.upgrade("tremor", 2).tremor_damage, 1], [0, 0]]])
 	# no combo for the axe or the embers
 	for who in ["woodcutter", "mage"]:
 		w = _night(DARK, [], who)
@@ -436,7 +482,7 @@ static func _sword_combo() -> Array:
 	# sweep's step leaves the keeper between pixels, and the painter draws round its rounded place: half a pixel's slack.
 	var slack: float = 1.0 + sqrt(0.5)
 	var painter = Painter.new(1)
-	for ups in [[], ["wide_swing", "long_blade"], ["fire_blade"]]:
+	for ups in [[], ["wide_swing", "long_blade"], ["fire_blade"], ["spin", "spin", "pierce_thrust", "pierce_thrust"]]:
 		w = _night(LIT if ups.has("fire_blade") else DARK, ups)
 		var ways := []
 		var drawn := 0
@@ -668,8 +714,9 @@ static func _new_upgrades() -> Array:
 	_play(w, int(Config.PLAYER.dash_time / Config.STEP) + 2)
 	_play(w, 1, "dash", "left")
 	_expect(out, "the dash has to wait before it comes again", w.player.dash_t > 0.0, false)
-	# spin
-	w = _night(DARK, ["spin"])
+	# spin, as the woodcutter has it: every few chops go all the way round
+	var every: int = World.upgrade("spin", 1, "woodcutter").spin_every
+	w = _night(DARK, ["spin"], "woodcutter")
 	var ahead = _add(w, "slime", NEAR) # nearer, so the swing aims at it
 	var behind = _add(w, "slime", -NEAR * 1.25)
 	for e in [ahead, behind]:
@@ -677,9 +724,19 @@ static func _new_upgrades() -> Array:
 		e.T = e.T.duplicate()
 		e.T.speed = 0.0
 		e.T.heavy = 0.0
-	for i in Config.UPGRADES.spin.spin_every:
-		_play(w, SWING + 10, "attack")
-		_expect(out, "only every %dth swing goes all the way round (swing %d)" % [Config.UPGRADES.spin.spin_every, i + 1], behind.hp < 99, i + 1 == Config.UPGRADES.spin.spin_every)
+	for i in every:
+		_play(w, roundi(w.stat("attack_time") / Config.STEP) + 4, "attack")
+		_expect(out, "the woodcutter's spin: only every %dth chop goes all the way round (chop %d)" % [every, i + 1], behind.hp < 99, i + 1 == every)
+	# spin, as the knight has it: the combo's finisher goes all the way round and cuts deeper; at level 2 it reaches
+	# further. Without it the finisher misses what stands right behind the keeper.
+	var back := Vector2(-16.0, 0.0)
+	var past := Vector2(-(Config.PLAYER.reach + Config.COMBO.blows[2].reach + Config.ENEMY_TYPES.big_slime.radius - Config.COMBO.blows[2].step + 2.0), 0.0) # past its reach behind, after it steps forward
+	var spun := []
+	for picks in [[], ["spin"], ["spin", "spin"]]:
+		spun.append([_strike_with(_night(DARK, picks), 2, back)[0], _strike_with(_night(DARK, picks), 2, past)[0], _strike_with(_night(DARK, picks), 0, back)[0]])
+	var fin: int = Config.PLAYER.damage + Config.COMBO.blows[2].damage
+	_expect(out, "the knight's spin: the finisher goes round for 10 more (and further at level 2); the first cut is as it was",
+		spun, [[0, 0, 0], [fin + 10, 0, 0], [fin + 10, fin + 10, 0]])
 	# spark
 	for at in [LIT, DARK]:
 		w = _night(Vector2(0.0, 60.0), ["spark"])
@@ -3773,7 +3830,7 @@ static func _only() -> Array:
 		for who in Config.CHARACTERS:
 			_expect(out, "%s may be offered to %s only if it is theirs" % [id, who], [World.open_to(id, who), World.new(1, who).can_offer(id)], [who == row.only, who == row.only])
 	for who in Config.CHARACTERS:
-		_expect(out, "%s has two upgrades of its own" % who, own[who].size(), 2)
+		_expect(out, "%s has its own upgrades (the knight two more for its combo)" % who, own[who].size(), 4 if who == "knight" else 2)
 		var seen := {}
 		for seed_value in range(1, 81):
 			var run := _offered(who, seed_value, 12)
@@ -5350,32 +5407,17 @@ static func _char_camp() -> Array:
 	var out := []
 	var C: Dictionary = Config.CAMP_CHARACTERS
 	_expect(out, "a knight's item does nothing for the woodcutter", World.new(1, "woodcutter", "", { "knight": { "long_arm": 2, "ward": 1 } }).stats == World.character_stats("woodcutter"), true)
-	# knight: sweep
+	# knight: sweep: the finisher cuts deeper, nothing else does
 	for n in [1, 2]:
-		var every: int = C.knight.sweep.levels[n - 1].value
+		var more: int = C.knight.sweep.levels[n - 1].value
 		var got := []
-		var w = _night(DARK, [], "knight")
-		w.stats = World.run_stats("knight", { "knight": { "sweep": n } })
-		w.player.P = w.stats
-		for i in every * 2:
-			_first_blow(w)
-			w.step(_pressing("attack"))
-			got.append(w.player.spin)
-			_play(w, roundi(Config.PLAYER.attack_time / Config.STEP) + 2)
-		var want := []
-		for i in every * 2:
-			want.append((i + 1) % every == 0)
-		_expect(out, "sweep %d: every %dth swing goes round" % [n, every], got, want)
-	var both = _night(DARK, ["spin"], "knight")
-	both.stats = World.run_stats("knight", { "knight": { "sweep": 1 } })
-	both.player.P = both.stats
-	var spun := []
-	for i in 3:
-		_first_blow(both)
-		both.step(_pressing("attack"))
-		spun.append(both.player.spin)
-		_play(both, roundi(Config.PLAYER.attack_time / Config.STEP) + 2)
-	_expect(out, "with the spin upgrade taken, its own count wins over the sweep", spun, [false, false, true])
+		for blow in Config.COMBO.blows.size():
+			var w = _night(DARK, [], "knight")
+			w.stats = World.run_stats("knight", { "knight": { "sweep": n } })
+			w.player.P = w.stats
+			got.append(_strike_with(w, blow, NEAR)[0])
+		var want: Array = Config.COMBO.blows.map(func(b): return Config.PLAYER.damage + b.damage + (more if b.heavy else 0))
+		_expect(out, "sweep %d: the finisher does %d more, the other blows as they were" % [n, more], got, want)
 	for n in [1, 2]:
 		var w = World.new(1, "knight", "", { "knight": { "long_arm": n } })
 		_expect(out, "long arm %d: reach +%s" % [n, C.knight.long_arm.levels[n - 1].value], w.reach(), Config.PLAYER.reach + C.knight.long_arm.levels[n - 1].value)
