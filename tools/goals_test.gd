@@ -1,5 +1,5 @@
 ## What a run is for, and what plays under it, held to what they claim: the dawn that wins is told once and changes
-## no step after it (a run that wins and one that never can are hashed step by step against each other); the same
+## no step after it, and a run let go from the pause screen is not kept (a run that wins and one that never can are hashed step by step against each other); the same
 ## seed again is the same run from its first offer; the choosing screen's locks are not asked for the demo bot or
 ## --char=ID, and only a person's own run on a screen writes the player's files; what main.gd decides between the
 ## engine and all that is asked of its own functions, never read from its text; the HUD shows the goal; the music
@@ -36,6 +36,7 @@ static func run() -> Array:
 	var out := []
 	out.append_array(_win())
 	out.append_array(_win_box())
+	out.append_array(_quit())
 	out.append_array(_win_ignored())
 	out.append_array(_retry())
 	out.append_array(_locks())
@@ -105,6 +106,61 @@ static func _main(w):
 static func _drop(main) -> void:
 	main.ui.free() # and the overlay, which is its child
 	main.free()
+
+
+## The pause screen's way out of a run (Main.quit_press: its button, a click or a tap on it, G): the first press only
+## asks and the run stays paused; the second closes the pause and opens the map, recording nothing and earning no
+## shards. Unpausing forgets the first press. Not offered to the demo bot or a run chosen by --region / --char
+## (no map behind it), and not answered unless paused.
+static func _quit() -> Array:
+	var out := []
+	for how in ["call", "key", "click"]:
+		var w = World.new(SEED)
+		for i in 60 * 30: # half a minute into the first night
+			w.step(InputFrame.new())
+		var main = _main(w)
+		var before: int = main.meta.shards
+		main.quit_press()
+		_expect(out, how + ": unpaused, the way out does nothing", [main.ui.quit_asked, main.mapping], [false, false])
+		main._toggle_pause()
+		main.ui.quit_shown = main.quits()
+		main.ui.frame(w, 0.1)
+		var press := func():
+			match how:
+				"call":
+					main.quit_press()
+				"key":
+					var k := InputEventKey.new()
+					k.keycode = Main.QUIT_KEY
+					k.pressed = true
+					main._unhandled_input(k)
+				"click":
+					var b := InputEventMouseButton.new()
+					b.button_index = MOUSE_BUTTON_LEFT
+					b.position = main.ui.quit_rect().get_center()
+					b.pressed = true
+					main._unhandled_input(b)
+		_expect(out, how + ": the way out is up on a person's pause screen", [main.quits(), main.ui.quit_rect().has_area()], [true, true])
+		press.call()
+		_expect(out, how + ": the first press only asks", [main.paused, main.ui.quit_asked, main.mapping], [true, true, false])
+		main._toggle_pause()
+		main._toggle_pause()
+		_expect(out, how + ": unpausing forgets the first press", main.ui.quit_asked, false)
+		main.ui.frame(w, 0.1)
+		press.call()
+		press.call()
+		_expect(out, how + ": the second press lets the run go to the map, keeping nothing",
+			[main.paused, main.ui.paused, main.mapping, main.records.runs.size(), main.meta.shards], [false, false, true, 0, before])
+		_drop(main)
+	var w2 = World.new(SEED)
+	var by_flag = _main(w2)
+	by_flag.region_by_flag = true
+	by_flag._toggle_pause()
+	by_flag.quit_press()
+	by_flag.quit_press()
+	_expect(out, "a run chosen by flag (no map behind it) has no way out", [by_flag.quits(), by_flag.paused, by_flag.mapping], [false, true, false])
+	_drop(by_flag)
+	return out
 
 
 ## While the win box is up the world is held, as under the pause, the guide, the choosing screen and a phone held
