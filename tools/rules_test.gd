@@ -727,8 +727,11 @@ static func _new_upgrades() -> Array:
 	# the woodcutter throws a log instead (Config.THROW): only one he holds, it hurts the first enemy and falls there,
 	# goes straight on the fire, or falls at the end of its range; the thorn dash adds to it
 	var R: Dictionary = Config.THROW
-	_expect(out, "the woodcutter's dash card reads as the throw, and is his to be offered", [World.upgrade_row("dash", "woodcutter").name, World.open_to("dash", "woodcutter")], ["장작 던지기", true])
-	w = _night(DARK, ["dash"], "woodcutter")
+	var quick = _night(DARK, ["dash"], "woodcutter")
+	_expect(out, "the woodcutter throws from the first; his dash card throws sooner",
+		[_night(DARK, [], "woodcutter").dash_every(), quick.dash_every(), World.upgrade_row("dash", "woodcutter").name], [World.character_stats("woodcutter").dash_every, World.upgrade("dash", 1, "woodcutter").dash_every, "빠른 던지기"])
+	_expect(out, "the knight has no dash without the card", _night(DARK).dash_every(), 0.0)
+	w = _night(DARK, [], "woodcutter")
 	_play(w, 1, "dash", "right")
 	_expect(out, "holding nothing, the throw does nothing and waits for nothing", [w.thrown.size(), w.player.dash_wait, w.player.dash_t], [0, 0.0, 0.0])
 	w.player.take_log(w.carry())

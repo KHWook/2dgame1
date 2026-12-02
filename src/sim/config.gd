@@ -26,6 +26,7 @@ const PLAYER := {
 	# what the dash key does (the dash upgrade, the feather): "dash" runs; "blink" (the mage) is gone and stands blink
 	# pixels on at once, unhurt for blink_invuln seconds; "throw" (the woodcutter) throws a log it holds (THROW)
 	"move": "dash", "blink": 56.0, "blink_invuln": 0.3,
+	"dash_every": 0.0, # seconds between dashes without the dash upgrade (0: none; the woodcutter throws from the first)
 	"attack": "swing", "damage": 20, "push": 1.0, "carry": 1, "carry_slow": 0.0, "log_bonus": 0.0,
 }
 
@@ -73,13 +74,13 @@ const CHARACTERS := {
 		"stats": {},
 	},
 	"woodcutter": {
-		"name": "나무꾼", "text": "느리고 넓은 도끼. 장작 연료 +3, 지게로 여럿 듦",
+		"name": "나무꾼", "text": "느리고 넓은 도끼. 장작 연료 +3, Shift로 장작 던짐",
 		"trait": "약점: 느린 걸음",
 		"bars": [["힘", 3], ["거리", 3], ["장작", 4]],
 		"stats": { "attack": "chop", "attack_time": 0.38, "attack_hit_at": 0.13, "attack_hit_until": 0.2, "reach": 21.0,
 			"chop": { "ahead": 19.0, "radius": 14.0 },
 			"damage": 30, "push": 1.5, "carry": 1, "speed": 74.0, "carry_speed": 56.0, "carry_slow": 5.0, "log_bonus": 3.0,
-			"move": "throw" },
+			"move": "throw", "dash_every": 1.2 }, # he throws a log from the first, no card needed (THROW)
 	},
 	"mage": {
 		"name": "불씨 술사", "text": "불씨를 쏨. 빛 안의 적은 피해 +20, 하나를 꿰뚫음",
@@ -92,7 +93,8 @@ const CHARACTERS := {
 	},
 }
 
-## The woodcutter's log throw (its move "throw": the dash key, with the dash upgrade or the feather): one log it holds
+## The woodcutter's log throw (its move "throw": the dash key, every dash_every seconds from the first, sooner with
+## the dash upgrade, which reads as a quicker throw for him, or the feather): one log it holds
 ## flies speed pixels a second along its way for range pixels. The first enemy its radius touches takes damage (and
 ## the thorn dash's dash_damage more), pushed by push of a blow's knockback, and the log falls there; one that comes
 ## within the torch's reach (while the torch burns) goes straight on the fire, as a log carried there would; one that
@@ -445,8 +447,8 @@ const UPGRADES := {
 		"levels": [{ "text": "Shift로 돌진, 그동안 무적 (0.7초마다)", "dash_every": 0.7 }],
 		"as": { "mage": { "name": "순간이동", "text": "Shift로 순간이동, 잠깐 무적 (1.2초마다)",
 				"levels": [{ "text": "Shift로 순간이동, 잠깐 무적 (0.7초마다)" }] },
-			"woodcutter": { "name": "장작 던지기", "text": "Shift로 장작을 던짐, 횃불엔 바로 들어감 (1.2초마다)",
-				"levels": [{ "text": "Shift로 장작을 던짐, 횃불엔 바로 들어감 (0.7초마다)" }] } } },
+			"woodcutter": { "name": "빠른 던지기", "text": "장작 던지기 0.7초마다", "dash_every": 0.7,
+				"levels": [{ "text": "장작 던지기 0.45초마다", "dash_every": 0.45 }] } } },
 	"spin": { "side": "keeper", "rare": true, "name": "회전 베기", "text": "마무리가 한 바퀴 돌고 피해 +10", "finisher_full": true,
 		"finisher_damage": 10,
 		"levels": [{ "text": "마무리가 한 바퀴 돌고 피해 +10, 거리 +4", "finisher_reach": 4.0 }],
