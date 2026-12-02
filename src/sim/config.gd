@@ -79,7 +79,7 @@ const CHARACTERS := {
 		"bars": [["힘", 3], ["거리", 3], ["장작", 4]],
 		"stats": { "attack": "chop", "attack_time": 0.38, "attack_hit_at": 0.13, "attack_hit_until": 0.2, "reach": 21.0,
 			"chop": { "ahead": 19.0, "radius": 14.0 },
-			"damage": 30, "push": 1.5, "carry": 1, "speed": 74.0, "carry_speed": 56.0, "carry_slow": 5.0, "log_bonus": 3.0,
+			"damage": 30, "push": 1.5, "carry": 1, "speed": 74.0, "carry_speed": 70.0, "carry_slow": 6.0, "log_bonus": 3.0,
 			"move": "throw", "dash_every": 1.2 }, # he throws a log from the first, no card needed (THROW)
 	},
 	"mage": {
