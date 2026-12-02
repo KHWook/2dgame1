@@ -198,7 +198,7 @@ static func run_stats(id: String, levels: Dictionary) -> Dictionary:
 static func _char_item(out: Dictionary, item: String, row: Dictionary) -> void:
 	var value = row.value
 	match item:
-		"sweep": out.spin_every = value
+		"sweep": out.finisher_more = value
 		"long_arm": out.reach += value
 		"ward": out.ward = value
 		"dry_wood": out.log_bonus += value
@@ -575,11 +575,25 @@ func keeper_invuln() -> float:
 ## How far the swing reaches, and how wide it is: arc() is the cosine of the angle each side of the facing it sweeps.
 ## Both as the combo's blow under way has them (combo_blow).
 func reach() -> float:
-	return stats.reach + mod("reach_bonus", 0.0) + combo_blow().reach
+	return stats.reach + mod("reach_bonus", 0.0) + combo_blow().reach + _combo_more("thrust_reach", "finisher_reach")
 
 
+## A thrust is never narrower than COMBO.thrust_arc_most, whatever the weapon.
 func arc() -> float:
-	return stats.arc + mod("arc_bonus", 0.0) + combo_blow().arc
+	var blow := combo_blow()
+	var a: float = stats.arc + mod("arc_bonus", 0.0) + blow.arc
+	return minf(a, Config.COMBO.thrust_arc_most) if blow.turn == 0 and stats.attack == "swing" else a
+
+
+## What the upgrades (and for the finisher's damage, the knight's camp sweep: finisher_more) add to the combo's
+## blow under way: the thrust's key's, or the finisher's (Config.UPGRADES' thrust_*, finisher_*); 0 otherwise.
+func _combo_more(thrust_key: String, finisher_key: String) -> float:
+	if stats.attack != "swing" or player == null or player.attack_t < 0.0:
+		return 0.0
+	var blow := combo_blow()
+	if blow.heavy:
+		return mod(finisher_key, 0.0) + (stats.get("finisher_more", 0) if finisher_key == "finisher_damage" else 0.0)
+	return mod(thrust_key, 0.0) if blow.turn == 0 else 0.0
 
 
 ## How far the keeper's ember flies (a shooter: Config.CHARACTERS' bolt), and how big it is.
@@ -630,7 +644,7 @@ func in_blow(at: Vector2, r: float) -> bool:
 
 ## The arc of the swing under way: all the way round for a spin.
 func blow_arc() -> float:
-	return -1.01 if player.spin else arc()
+	return -1.01 if player.spin or (combo_blow().heavy and mod("finisher_full", false)) else arc()
 
 
 ## The angle each side of the facing the swing under way sweeps, in radians (PI for a spin).
@@ -1253,6 +1267,16 @@ func foe_in_reach(from: Vector2) -> bool:
 	return false
 
 
+## The combo's finisher lands (Player): the ground shakes round the keeper out to its reach (a "wave" of dust), and
+## with the tremor upgrade it hurts and throws back every enemy within tremor_reach more.
+func tremor(from: Vector2) -> void:
+	var dmg: int = mod("tremor_damage", 0)
+	if dmg <= 0:
+		events.append({ "kind": "wave", "pos": from, "radius": reach(), "ring": "dust" })
+		return
+	_shove(from, reach() + mod("tremor_reach", 0.0), mod("tremor_push", 1.0), "dust", dmg)
+
+
 ## Whether no living enemy's body comes within r of at: where the combo's step into a blow may take the keeper.
 func clear_of_foes(at: Vector2, r: float) -> bool:
 	for e in enemies:
@@ -1284,7 +1308,7 @@ func melee(p) -> void:
 				boss_blows += 1 # the knight's camp bane: every so many blows that land on a boss cut deeper
 				more = stats.bane_damage if boss_blows % stats.bane == 0 else 0
 			var blow := combo_blow() # the combo's finisher cuts deeper and throws further
-			more += lit + Gear.blow_more(self, p, e) + blow.damage
+			more += lit + Gear.blow_more(self, p, e) + blow.damage + int(_combo_more("thrust_damage", "finisher_damage"))
 			_damage(e, stats.damage + more, p.pos, true, stats.push * blow.push, false, more)
 	Gear.after_blow(self, p)
 	for b in blobs:
