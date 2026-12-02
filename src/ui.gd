@@ -49,8 +49,8 @@ const MUTED := Color("#b4a993") # what labels a number: "점수", "새벽까지"
 const CLIMB_WORD := "새벽"
 const CLIMB_TO := "횃불을 들고 위쪽 초소로 ▲"
 const CLIMB_LAST := "성문 너머 왕좌의 방으로 ▲"
-const LORD_GOAL := "군주를 쓰러뜨려라" # the clock's place on the finale's night: no dawn comes while the night lord stands
-const BOSS_GOAL := "보스를 쓰러뜨려라" # and on a journey's last night past its end, while its boss stands
+const LORD_GOAL := "군주를 무찌르세요" # the clock's place on the finale's night: no dawn comes while the night lord stands
+const BOSS_GOAL := "보스를 무찌르세요" # and on a journey's last night past its end, while its boss stands
 const GOLD := Color("#ffd84a") # the score, keys, the clock's last seconds, a new record
 const WARM := Color("#ffe6a8") # names: upgrades, enemies, headings
 const RED := Color("#ff5a4a") # danger: low fuel, a boss
@@ -71,7 +71,7 @@ const LINE_SPACING := 2 # pixels between the lines of a wrapped text: the pixel 
 const PANEL := Color(0.1, 0.08, 0.14, 0.9) # behind the boxes in the middle of the screen
 const PAUSE_PANEL := Color(0.08, 0.06, 0.11, 1.0) # the pause list covers the HUD, so nothing shows through it
 const PANEL_EDGE := Color("#4a3d5c")
-const ENDINGS := { "out": "횃불이 꺼졌다", "dead": "쓰러졌다", "clear": "여정 완료!" } # the phases that end a run, and the result screen's title for each
+const ENDINGS := { "out": "횃불이 꺼짐", "dead": "쓰러짐", "clear": "여정 완료!" } # the phases that end a run, and the result screen's title for each
 ## One way to write a level (docs/DECISIONS.md, the wording table): an upgrade's and a camp item's is "N단계", after
 ## the name it belongs to from level 2 on; only equipment is "+N" (src/gear_view.gd), which is a raise, not a level.
 const LEVEL := " %d단계"
@@ -79,9 +79,9 @@ const DAWN_SOON_SECONDS := 10.0
 const BOSS_NAME_WIDTH := 70.0 # room for a boss's name left of its bar
 const BOSS_NAME_GAP := 4.0
 const LORD_NAME_ABOVE := 14.0 # from the night lord's name's top to its bar: the name sits between the clock's panel and the bar
-const BOSS_COMING := "다가온다!"
+const BOSS_COMING := "등장!"
 const PACK := "%s 떼"
-const PACK_COMING := "몰려온다!"
+const PACK_COMING := "몰려옴!"
 const OMEN_WORD := "오늘 밤"
 const OMEN_GAP := 6.0 # between the omen's name and the night, in the HUD
 
@@ -112,7 +112,7 @@ const FLY_TIME := 0.5
 const FLY_ARC := 24.0 # pixels the flight bows up
 const FLASH_TIME := 0.7 # the tile's ring after the icon lands
 const TOLD_TIME := 3.2 # seconds the line naming what was taken stays
-const TOLD_NEW := " 받았다!" # after the name of what was just taken (an upgrade's first level, a filler)
+const TOLD_NEW := " 받음!" # after the name of what was just taken (an upgrade's first level, a filler)
 const TOLD_LEVEL := " %d단계!" # and after one that rose a level, as the camp says of what it sold (bought)
 const TOLD_GAP := 3.0 # under every panel along the top (the HUD's left one is the lowest), so it covers none of them
 const TOLD_WIDTH := 240.0 # the line under the name wraps here: the box stays clear of the HUD's panels and the touch buttons
@@ -146,26 +146,26 @@ const BOT_FOCUS_AT := 50 # steps into its look at an offer the demo bot's slot l
 ## page is a title and rows of [sprites, name, what to know]; "→" between sprites in a row reads as an arrow.
 const INTRO_TITLE := "횃불 지기"
 const GUIDE_PAGES := [
-	{ "title": INTRO_TITLE, "lead": "밤마다 횃불을 지켜 새벽까지 버텨라", "rows": [
+	{ "title": INTRO_TITLE, "lead": "밤마다 횃불을 지켜 새벽까지 버티세요", "rows": [
 		[["keeper_down_a", "→", "log", "→", "flame_l_a"], "", ""],
-		[["flame_m_a"], "횃불", "밤새 줄어든다. 꺼지면 끝이다"],
-		[["log"], "장작", "주워서 횃불에 넣으면 불이 산다"],
-		[["icon_bright"], "새벽", "버티면 다음 밤. 밤마다 더 어려워진다"],
+		[["flame_m_a"], "횃불", "밤새 줄어듦. 꺼지면 끝"],
+		[["log"], "장작", "주워서 횃불에 넣으면 불이 살아남"],
+		[["icon_bright"], "새벽", "버티면 다음 밤. 밤마다 더 어려워짐"],
 	] },
-	{ "title": "어둠에서 오는 것들", "lead": "칼로 베어서 쫓아내라", "rows": [
-		[["slime_a"], "슬라임", "횃불에 붙어 불을 덮는다. 먼저 베어라"],
-		[["bat_a"], "박쥐", "지기를 쫓는다. 빛 밖에서 더 빠르다"],
-		[["moth_a"], "불나방", "횃불에 뛰어들어 연료를 태운다. 먼저 베어라"],
-		[["spitter_a"], "두꺼비", "멀리서 독을 뱉는다. 점선에서 비켜라"],
-		[["drummer_a"], "도깨비", "북을 쳐 적을 빠르게 한다. 먼저 베어라"],
-		[["shade_a"], "어둠", "빛 밖은 캄캄하다. 적은 눈빛으로만 보인다"],
-		[["icon_spark"], "힘", "해 질 녘과 한밤중에 횃불이 셋 중 하나를 준다"],
+	{ "title": "어둠에서 오는 것들", "lead": "칼로 베어서 쫓아내세요", "rows": [
+		[["slime_a"], "슬라임", "횃불에 붙어 불을 덮음. 먼저 베세요"],
+		[["bat_a"], "박쥐", "지기를 쫓음. 빛 밖에서 더 빠름"],
+		[["moth_a"], "불나방", "횃불에 뛰어들어 연료를 태움. 먼저 베세요"],
+		[["spitter_a"], "두꺼비", "멀리서 독을 뱉음. 점선에서 비키세요"],
+		[["drummer_a"], "도깨비", "북을 쳐 적을 빠르게 함. 먼저 베세요"],
+		[["shade_a"], "어둠", "빛 밖은 캄캄함. 적은 눈빛으로만 보임"],
+		[["icon_spark"], "힘", "해 질 녘과 한밤중에 횃불이 셋 중 하나를 줌"],
 	] },
 	{ "title": "조작", "lead": "", "rows": [] }, # filled for keys or touch in frame()
 ]
 const GUIDE_KEYS := [
 	[["pad_knob"], "이동", "WASD · 방향키"],
-	[["sword"], "베기", "Space · J · X (장작은 내려놓고 벤다)"],
+	[["sword"], "베기", "Space · J · X (장작은 내려놓고 벰)"],
 	[["icon_dash"], "돌진", "Shift · K (돌진 힘을 받은 뒤)"],
 	[["pause_bars"], "멈춤", "P · Esc (H 이 설명 다시 보기)"],
 ]
@@ -193,7 +193,7 @@ const GUIDE_BOX := Rect2(80.0, 8.0, 320.0, 204.0) # the page's panel: clear of w
 const GUIDE_WAITING := 0.35 # how solid the buttons are while the guide does not listen yet
 ## The short lines under the cards, the end and the pause screen: for keys, and for a phone (src/touch.gd).
 ## The choosing screen (src/chooser.gd): a card per character, dealt in like the offer, the one in focus lifted.
-const CHOOSE_TITLE := "누가 횃불을 지킬까"
+const CHOOSE_TITLE := "누가 횃불을 지킬까요"
 const CHOOSE_KEYS := "← → 고르기 · Enter 시작 · 1 2 3 바로 시작"
 const CHOOSE_KEY_LONG := " · L 긴 밤" # after CHOOSE_KEYS once the long night can be chosen
 const CHOOSE_KEY_BACK := " · Esc 돌아가기" # and where the map is behind the screen (maps_back)
@@ -224,27 +224,27 @@ const TAG_FILLER := "덤"
 const FILLER_SIDE := "지금 한 번, 칸 밖"
 const FREE_SLOT := " · 칸 밖" # after the side of an upgrade that takes no slot
 const SLOTS := "%d / %d칸"
-const NONE_HELD := "아직 없다"
+const NONE_HELD := "아직 없음"
 const SLOT_PIP := Vector2(7.0, 7.0) # a slot on the pause screen
 ## The buttons under a win say what they do; their keys are on the line under them (WIN_KEYS), which a phone does
 ## not show. No button names its key (the review's C16). An ending has a screen of its own (src/result_view.gd).
 const WIN_KEYS := "Enter 계속 지키기 · R 새 판"
-const WIN_TITLE := "새벽을 지켜 냈다!"
+const WIN_TITLE := "새벽을 지켜 냄!"
 const WIN_LINE := "%s · %d번째 새벽 · 점수 %d"
 const LANTERN := "등불 %d%%" # the fuel bar's words while the torch is swallowed: the lantern left
 const GO_ON := "계속 지키기"
 const NEW := "새 판"
-const GOAL_FIRST := "%d번째 새벽까지 지키면 이긴다 · "
-const GOAL_LEFT := "새벽이 왔다! 승리까지 %d번 · "
+const GOAL_FIRST := "%d번째 새벽까지 지키면 승리 · "
+const GOAL_LEFT := "새벽이 밝음! 승리까지 %d번 · "
 const JOURNEY_FIRST := "%d번째 밤의 보스를 쓰러뜨리면 여정 완료 · "
-const JOURNEY_LEFT := "새벽이 왔다! 여정 완료까지 %d밤 · "
-const OPENED := "새로 열렸다: %s"
+const JOURNEY_LEFT := "새벽이 밝음! 여정 완료까지 %d밤 · "
+const OPENED := "새로 열림: %s"
 const LONG_NAME := "긴 밤"
-## A setting is "켬" or "끔" (the long night here, the leaderboard's upload); "꺼지다" is kept for the torch.
+## A setting is "켬" or "끔" (the long night here, the leaderboard's upload); the fire going out is said with what goes out ("횃불이 꺼짐").
 const LONG_WORDS := "긴 밤: %s" # the long night's button: on or off (how far it goes is said at dusk: GOAL_FIRST)
 const ON := "켬"
 const OFF := "끔"
-const LOCKED := "%d번째 밤의 새벽을 맞으면 열린다"
+const LOCKED := "%d번째 밤의 새벽을 맞으면 열림"
 const LOCKED_SHADE := Color(0.22, 0.2, 0.3) # a locked character's picture
 const WINS := "×%d"
 const BOARD_WON := " · 승리" # after a record that reached its goal
@@ -266,8 +266,8 @@ const COACH_BOX := Vector2(150.0, 32.0) # the least the step guide's line measur
 const COACH_OVER := 3.0 # between it and the offer's box, while an offer is up
 const COACH_BOTTOM := 4.0 # from the bottom of the screen to its bottom
 const COACH_GAP := 6.0 # between its count and its words
-const MAP_FIRST := "지역을 골라 밤을 지켜라" # beside the map's title, the first time it is seen (records: told)
-const CAMP_FIRST := "불씨 조각으로 단련한다" # and beside the camp's
+const MAP_FIRST := "지역을 골라 밤을 지키세요" # beside the map's title, the first time it is seen (records: told)
+const CAMP_FIRST := "불씨 조각으로 단련" # and beside the camp's
 const FIRST_GAP := 12.0 # from a title to that line
 const GUIDE_REPLAY := "따라 하기 다시" # the guide's last page: the first night's step guide (src/coach.gd) once more
 const COACH_BOB := 1.5
@@ -275,11 +275,17 @@ const PAUSE_WIDTH := 456.0 # how wide a line of the pause list is: the box it ma
 const PAUSE_GAP := 4.0 # between a line's icon, name, words and combo_hint, and between one side's lines and the next's
 const PAUSE_EDGE := 4.0 # pixels of the view the pause box leaves free above and below it together
 ## The journey's map (src/journey.gd) and the camp (src/camp.gd): a full-screen panel each.
-const MAP_TITLE := "어디로 갈까"
-const MAP_KEYS := "← → 고르기 · ↑ ↓ 숙련 · Enter 가기"
+const MAP_TITLE := "어디로 갈까요"
+const MAP_KEYS := "← → 고르기 · ↓ 숙련과 단추 · Enter 가기"
+const MAP_KEYS_MASTERY := "← → 숙련 · ↑ ↓ 옮기기 · Enter 가기" # with the keys on the info panel's mastery row
+const MAP_KEYS_BUTTONS := "← → 고르기 · ↑ 위로 · Enter 누르기" # and on its buttons
 const MAP_TOUCH := "눌러서 고르기 · 한 번 더 눌러 가기"
 const MAP_NAMES := { "camp": "야영지", "endless": "끝없는 밤" }
-const MAP_INFO := Rect2(64.0, 124.0, 352.0, 102.0)
+const ENDLESS_IN := "%s 끝없는 밤" # a region's own endless, by the region's short name (Config.REGIONS' short)
+const MAP_INFO := Rect2(16.0, 124.0, 448.0, 102.0)
+const MAP_ENDLESS := "끝없는 밤 ▶" # the info panel's second button: the region's own endless (Journey.ENDLESS_GO)
+const MAP_ENDLESS_SHUT := "완료하면 열림" # beside it, faint, until the region's first clear
+const MAP_ENDLESS_BEST := "최고 %d번째 밤" # beside it once open, the best kept run of it
 const MAP_INFO_MARGIN := 6.0 # the info panel's inner margin
 const MAP_GAP := 6.0 # between a line of the info panel and the mastery buttons (tools/touch_test.gd holds it)
 const MAP_DOT := 2.0 # the path's dots: this big, this far apart
@@ -289,7 +295,7 @@ const MAP_GO := "가기 ▶"
 const MAP_ANY_BOSS := "판마다 다른 보스"
 const MAP_MASTERY_ON := "숙련 %d: %s · %s +%d%%" # the level's own words (Config.MASTERY text)
 const MAP_MASTERY_OFF := "숙련 0: 처음 그대로"
-const MAP_MASTERY_NONE := "완료할 때마다 숙련이 오른다 (최대 %d)"
+const MAP_MASTERY_NONE := "완료할 때마다 숙련이 오름 (최대 %d)"
 const CAMP_TITLE := "야영지"
 const CAMP_KEYS := "↑ ↓ 고르기 · ← → 탭 · PgUp PgDn 쪽 · Enter 사기 · Esc 돌아가기"
 const CAMP_TOUCH := "눌러서 고르기 · 한 번 더 눌러 사기"
@@ -306,12 +312,12 @@ const SHARD_WORD := "불씨 조각" # the currency, always by its whole name (ne
 const SHARDS := "%s %d" # the counter: SHARD_WORD and how many, with no counting word, wherever it is written
 const NAV := "%s ▶" # a button that goes to another screen (the equipment, the leaderboard), as "가기 ▶" does
 const CAMP_LOCKED_TAB := "·잠김"
-const CAMP_LOCKED_ROW := "잠김: %s%s 열린 뒤에 살 수 있다"
+const CAMP_LOCKED_ROW := "잠김: %s%s 열린 뒤에 살 수 있음"
 const CAMP_LOCKED_NOTE := "아직 열리지 않은 지기"
-const CAMP_AFTER_ROW := "잠김: %s%s 먼저 완료하라" # an item whose row names a region to clear first (Config.CAMP's after)
+const CAMP_AFTER_ROW := "잠김: %s%s 먼저 완료하세요" # an item whose row names a region to clear first (Config.CAMP's after)
 const CAMP_AFTER_NOTE := "아직 잠긴 단련"
 const AT_MOST := "이미 최대" # a level or a raise asked for past the last (the camp, the equipment)
-const SHORT := "%s%s 모자라다" # and one there is not enough for: what is short, and its particle
+const SHORT := "%s%s 모자람" # and one there is not enough for: what is short, and its particle
 const CAMP_PAGE := "%d/%d"
 const CAMP_UP := "▲"
 const CAMP_DOWN := "▼"
@@ -403,6 +409,8 @@ var map_info_best: Label
 var map_info_note: Label # what the chosen mastery level does
 var map_go: PanelContainer
 var map_go_label: Label
+var map_endless: PanelContainer # the region's endless (Journey.ENDLESS_GO), and its line above it
+var map_endless_note: Label
 var map_less: PanelContainer # the mastery buttons and the level between them (Journey.LESS, Journey.MORE)
 var map_more: PanelContainer
 var map_mastery: Label
@@ -878,7 +886,10 @@ func _hide_hud() -> void:
 ## the line for what is on its way.
 func _top(w, delta: float) -> void:
 	var night: bool = w.phase == "night"
-	night_label.text = ("%s%s · 밤 %d/%d" % [w.R.name, MASTERY_AFTER % w.mastery if w.mastery > 0 else "", w.night, w.R.nights]) if w.region != "" else "%d번째 밤" % w.night
+	if w.region != "" and w.endless: # a region's endless: where, and how far
+		night_label.text = "%s · %d번째 밤" % [run_place(w.region, true), w.night]
+	else:
+		night_label.text = ("%s%s · 밤 %d/%d" % [w.R.name, MASTERY_AFTER % w.mastery if w.mastery > 0 else "", w.night, w.R.nights]) if w.region != "" else "%d번째 밤" % w.night
 	score_label.text = str(w.score)
 	pop = maxf(0.0, pop - delta / POP_TIME)
 	var right := Painter.VIEW.x - 4.0
@@ -949,7 +960,7 @@ func _top(w, delta: float) -> void:
 	var bar: Rect2 = Painter.fuel_bar(w)
 	fuel_time.position = Vector2(bar.end.x + Painter.HUD_FUEL_TEXT, bar.position.y + bar.size.y / 2.0 - 7.0)
 	var smothered: bool = Painter.smothered(w)
-	fuel_time.text = (FUEL_LEFT % _clock(Painter.fuel_left(w)) + (" 덮였다!" if smothered else "")) if w.fuel > 0.0 else "꺼졌다"
+	fuel_time.text = (FUEL_LEFT % _clock(Painter.fuel_left(w)) + (" 덮임!" if smothered else "")) if w.fuel > 0.0 else "불 꺼짐"
 	if w.dark:
 		fuel_time.text = LANTERN % roundi(w.lantern * 100.0)
 	fuel_time.size = Vector2(_width(fuel_time) + 2.0, 12.0)
@@ -988,9 +999,9 @@ func _hp_words(label: Label, e) -> void:
 	label.size = Vector2(_width(label) + 2.0, 12.0)
 
 
-## The line for what is on its way: who, the particle that who takes, and what it does (BOSS_COMING, PACK_COMING).
+## The line for what is on its way: who, and what it does (BOSS_COMING, PACK_COMING), as a noun line: "슬라임 왕 등장!".
 static func coming_line(who: String, does: String) -> String:
-	return "%s%s %s" % [who, Looks.particle(who, "가"), does]
+	return "%s %s" % [who, does]
 
 
 ## The box in the middle: the offer while you pick (and the taken card playing out just after), or, while the win box
@@ -1037,11 +1048,11 @@ func _offer(w, delta: float) -> void:
 		heading.add_theme_color_override("font_color", WARM)
 		subheading.add_theme_color_override("font_color", MUTED)
 		if w.time == 0.0: # the offer at dusk, between two nights: until the run is won, it says how far the goal is
-			heading.text = "%d번째 밤이 온다" % w.night
-			subheading.text = dusk_words(w) + "횃불이 힘을 하나 내어 준다"
+			heading.text = "%d번째 밤" % w.night
+			subheading.text = dusk_words(w) + "횃불이 힘을 하나 내어 줌"
 		else:
 			heading.text = "한밤중"
-			subheading.text = "횃불이 힘을 하나 더 내어 준다"
+			subheading.text = "횃불이 힘을 하나 더 내어 줌"
 	omen_row.visible = cards_on and not end_up and w.omen != ""
 	if omen_row.visible:
 		omen_name.text = Config.OMENS[w.omen].name
@@ -1068,10 +1079,10 @@ func _offer(w, delta: float) -> void:
 ## What a dusk's offer says first: on the first night the goal, on a later one that dawn came and how many more
 ## dawns win the run; once the run is won (or its start was past the goal), only that dawn came.
 static func dusk_words(w) -> String:
-	if w.region != "": # a journey: toward its clear, not the win
+	if not w.endless: # a journey: toward its clear, not the win
 		return JOURNEY_FIRST % w.R.nights if w.night == 1 else JOURNEY_LEFT % (w.R.nights - w.night + 1)
 	if w.won or w.night > w.goal:
-		return "새벽이 왔다! "
+		return "새벽이 밝음! "
 	return GOAL_FIRST % w.goal if w.night == 1 else GOAL_LEFT % (w.goal - w.night + 1)
 
 
@@ -2101,6 +2112,10 @@ func _map_build() -> void:
 	map_info_note = _label(info, SMALL, MUTED)
 	map_go = make_button(self, Journey.GO, MAP_GO)
 	map_go_label = map_go.get_child(0)
+	map_endless = make_button(self, Journey.ENDLESS_GO, MAP_ENDLESS)
+	map_endless_note = _label(self, SMALL, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+	map_endless_note.size = Vector2(Journey.ENDLESS_GO.size.x, 12.0)
+	map_endless_note.position = Vector2(Journey.ENDLESS_GO.position.x, Journey.ENDLESS_GO.position.y - 15.0)
 	map_less = make_button(self, Journey.LESS, "◀")
 	map_more = make_button(self, Journey.MORE, "▶")
 	map_mastery = _label(self, SMALL, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
@@ -2115,8 +2130,15 @@ static func place_name(id: String) -> String:
 	return Config.REGIONS[id].name if Config.REGIONS.has(id) else MAP_NAMES[id]
 
 
+## Where a run was, in a line: a region's name, a region's endless ("숲 끝없는 밤"), or the classic endless's.
+static func run_place(region: String, is_endless: bool) -> String:
+	if region == "":
+		return MAP_NAMES.endless
+	return ENDLESS_IN % Config.REGIONS[region].get("short", Config.REGIONS[region].name) if is_endless else place_name(region)
+
+
 func _map_show(on: bool) -> void:
-	for n in [map_box, map_title, map_shards, map_info, map_go, map_hint, map_less, map_more, map_mastery] + map_dots:
+	for n in [map_box, map_title, map_shards, map_info, map_go, map_endless, map_endless_note, map_hint, map_less, map_more, map_mastery] + map_dots:
 		n.visible = on
 	for node in map_nodes:
 		for key in ["frame", "icon", "lock", "flag", "name"]:
@@ -2133,7 +2155,7 @@ func _map_frame(w, delta: float) -> void:
 		return
 	map_shards.text = SHARDS % [SHARD_WORD, meta.shards if meta != null else 0]
 	map_first_label.position = Vector2(Frame.LEFT + _width(map_title) + FIRST_GAP, Frame.COUNTER_TOP + 2.0)
-	map_hint.text = MAP_TOUCH if touch else MAP_KEYS
+	map_hint.text = MAP_TOUCH if touch else { "mastery": MAP_KEYS_MASTERY, "buttons": MAP_KEYS_BUTTONS }.get(journey.zone, MAP_KEYS)
 	var ids: Array = Journey.ids()
 	for i in ids.size():
 		var id: String = ids[i]
@@ -2168,15 +2190,29 @@ func _map_frame(w, delta: float) -> void:
 	if most >= 0 and not locked:
 		var level: int = journey.chosen()
 		map_mastery.text = MASTERY % level
-		style_button(map_less, false, level > 0 and journey.listening())
-		style_button(map_more, false, level < most and journey.listening())
+		var on_row: bool = journey.zone == "mastery" and not touch
+		style_button(map_less, on_row, level > 0 and journey.listening())
+		style_button(map_more, on_row, level < most and journey.listening())
 		if level > 0:
 			map_info_note.text = MAP_MASTERY_ON % [level, Config.MASTERY.levels[level - 1].text, SHARD_WORD, roundi(Config.MASTERY.shards * level * 100.0)]
 		elif most == 0:
 			map_info_note.text = MAP_MASTERY_NONE % Config.MASTERY.most
 		else:
 			map_info_note.text = MAP_MASTERY_OFF
-	style_button(map_go, false, not locked and journey.listening()) # faint for a locked place: why is on the line beside it
+	var buttons: Array = journey.buttons()
+	var keyed: bool = journey.zone == "buttons" and not touch
+	style_button(map_go, keyed and buttons[clampi(journey.button, 0, buttons.size() - 1)] == Journey.GO_ID, not locked and journey.listening()) # faint for a locked place: why is on the line beside it
+	var region: bool = buttons.has(Journey.ENDLESS_ID)
+	map_endless.visible = region
+	map_endless_note.visible = region
+	if region:
+		var open: bool = journey.endless_open()
+		var shake := Vector2(roundf(sin(clock_time * 60.0) * 2.0), 0.0) if journey.refused > 0.0 and journey.refused_endless else Vector2.ZERO
+		map_endless.position = Journey.ENDLESS_GO.position + shake
+		style_button(map_endless, keyed and journey.button == 0, open and journey.listening()) # faint until the first clear: why is on the line above it
+		var best: Dictionary = records.best_endless(id) if records != null and open else {}
+		map_endless_note.text = MAP_ENDLESS_SHUT if not open else (MAP_ENDLESS_BEST % best.night if not best.is_empty() else "")
+		map_endless_note.add_theme_color_override("font_color", MUTED if not open else GOLD)
 
 
 ## How wide the map's line about a place may be: from the info panel's margin to the mastery buttons, a gap short.
@@ -2185,17 +2221,14 @@ static func map_text_width() -> float:
 
 
 ## What the map says of a place: [facts, what it is like, how far it has gone (or why it is locked)].
-static func place_info(id: String, store, recs) -> Array:
+static func place_info(id: String, store, _recs = null) -> Array:
 	if id == Journey.CAMP:
 		var have := 0
 		var most := 0
 		for item in Config.CAMP:
 			most += Config.CAMP[item].levels.size()
 			have += store.level(item) if store != null else 0
-		return [SHARDS % [SHARD_WORD, store.shards if store != null else 0], "불씨 조각으로 단련을 산다. 모든 판에 남는다", "단련 %d/%d단계" % [have, most]]
-	if id == Journey.ENDLESS:
-		var best: int = recs.best() if recs != null else 0
-		return ["끝이 없다 · 3번째 밤마다 보스", "단련도 장비도 없이, 버틸 수 있는 데까지 버텨라", ("최고 %d점" % best) if best > 0 else "아직 기록이 없다"]
+		return [SHARDS % [SHARD_WORD, store.shards if store != null else 0], "불씨 조각으로 사는 단련. 모든 판에 남음", "단련 %d/%d단계" % [have, most]]
 	var reg: Dictionary = Config.REGIONS[id]
 	var bosses := [MAP_ANY_BOSS] # a turn of the run's boss order (World.boss_order): another every run
 	if reg.bosses[reg.nights].has("kinds"):
@@ -2203,9 +2236,9 @@ static func place_info(id: String, store, recs) -> Array:
 	var facts := "밤 %d번 · 마지막 밤에 %s · 완료하면 %s +%d" % [reg.nights, ", ".join(bosses), SHARD_WORD, reg.clear_shards]
 	if store != null and not store.unlocked(id):
 		var after: String = Config.REGIONS[reg.after].name
-		return [facts, reg.text, "잠김: %s%s 먼저 완료하라" % [after, Looks.particle(after, "를")]]
+		return [facts, reg.text, "잠김: %s%s 먼저 완료하세요" % [after, Looks.particle(after, "를")]]
 	var b: Dictionary = store.best(id) if store != null else { "cleared": false, "night": 0, "score": 0 }
-	var best := "아직 가 보지 않았다"
+	var best := "아직 가 보지 않음"
 	if b.cleared:
 		best = "완료! 최고 %d점" % b.score
 	elif b.score > 0:
@@ -2385,7 +2418,7 @@ func _camp_frame(delta: float) -> void:
 	style_button(camp_leave, camp.focus == camp.items().size() and not (camp.on_board or camp.on_gear), camp.listening())
 
 
-## "X가 모자라다": what there is not enough of, with the particle it takes.
+## "X가 모자람": what there is not enough of, with the particle it takes.
 static func short_of(what: String) -> String:
 	return SHORT % [what, Looks.particle(what, "가")]
 

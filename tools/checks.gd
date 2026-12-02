@@ -59,16 +59,16 @@ const RULES := [
 	},
 	{
 		"id": "T2", "where": "^res://src/", "except": "",
-		"re": "(세요|[습합입됩줍옵겁]니다|[어아해에예네]요)[\\s.!?,)\"]",
-		"msg": "Words to the player in another speech level than the rest.",
-		"fix": "해라체 everywhere: \"골라라\", \"적어라\", \"돌려라\", \"…한다\".",
-		"bad": "const ROTATE := \"가로로 돌려 주세요\"", "good": "const ROTATE := \"가로로 돌려라\"",
+		"re": "(?:(?:[가-힣](?<![보마])다|[보하]자|[가-힣]까|[어아여해돼예에네워와져려쳐켜봐줘겨래죠]요)(?=[\\s.!?,)\"'·:\\\\]|$)|[가-힣]라(?=[.!?)\"'\\\\]|$))",
+		"msg": "A sentence that ends in 해라체 (\"버텨라\", \"뱉는다\", \"보자\", \"갈까\") or tells a fact in 해요체 (\"뱉어요\"): 해라체 read as rude.",
+		"fix": "What the player is asked to do is 해요체 (\"버티세요\", \"고르세요\", \"해 보세요\", \"갈까요\"); what is so ends in a noun (\"독을 뱉음\", \"완료하면 열림\", \"아직 없음\", \"보스 등장\").",
+		"bad": "\"멀리서 독을 뱉는다. 점선에서 비켜라\"", "good": "\"멀리서 독을 뱉음. 점선에서 비키세요\"",
 	},
 	{
 		"id": "T3", "where": "^res://src/", "except": "",
-		"re": "클리어|켜짐|꺼짐|입음|입기|입지 않|같은 것|같은 장비|캐릭터|덮는 힘|숙련%d|숙련\\d|조각 %d개|◀ 지도|닫기|베라[\\s.,\"]|[A-Za-z] / [A-Za-z]+ [가-힣]",
+		"re": "클리어|켜짐|[\":] ?꺼짐|꺼짐 [\\d%]|입음|입기|입지 않|같은 것|같은 장비|캐릭터|덮는 힘|숙련%d|숙련\\d|조각 %d개|◀ 지도|닫기|베라[\\s.,\"]|[A-Za-z] / [A-Za-z]+ [가-힣]",
 		"msg": "A word the game says another way: one meaning, one word.",
-		"fix": "완료 (not 클리어); a setting is 켬/끔, the torch's time \"남은 불\"; equipment is 착용; a second one is 여분; who keeps the torch is 지기; \"불 덮기\"; \"숙련 N\" and \"불씨 조각 N\" (Ui.MASTERY, Ui.SHARDS); every way back is 돌아가기 (Ui.BACK_WORD); 베어라; a line of keys joins one act's keys with a space and the pairs with \" · \" (Ui.HINT_GAP).",
+		"fix": "완료 (not 클리어); a setting is 켬/끔, the torch's time \"남은 불\" (꺼짐 only with what goes out: \"횃불이 꺼짐\"); equipment is 착용; a second one is 여분; who keeps the torch is 지기; \"불 덮기\"; \"숙련 N\" and \"불씨 조각 N\" (Ui.MASTERY, Ui.SHARDS); every way back is 돌아가기 (Ui.BACK_WORD); 베세요; a line of keys joins one act's keys with a space and the pairs with \" · \" (Ui.HINT_GAP).",
 		"bad": "const CLEARED := \"클리어\"", "good": "const CLEARED := \"완료\"",
 	},
 	{
@@ -82,7 +82,7 @@ const RULES := [
 		"id": "T5", "where": "^res://src/", "except": "",
 		"re": "단단한 몸|마른 불쏘시개|먼 불꽃|큰 불꽃|바싹 마른 나무|가벼운 장작|수호의 불씨|불씨 줍기|첫 불씨|불씨 도끼|불씨 옮기기|마른 장작 하나|빨리 걷|걷는 빠르기|간격이 \\d+% 짧|천천히 탄다|밀쳐 내|체력을? \\d+을? (더 )?채",
 		"msg": "A name that was renamed because it read as another's twin, or a number said the long way.",
-		"fix": "The names are in docs/DECISIONS.md's table (밥심, 미리 지핀 불, 멀리 쏘기, 번지는 불, ...). Numbers are a noun and a signed amount: \"걷기 +N%\", \"베기 간격 -N%\", \"연료 소모 -N%\", \"체력 N 회복\", \"밀친다\".",
+		"fix": "The names are in docs/DECISIONS.md's table (밥심, 미리 지핀 불, 멀리 쏘기, 번지는 불, ...). Numbers are a noun and a signed amount: \"걷기 +N%\", \"베기 간격 -N%\", \"연료 소모 -N%\", \"체력 N 회복\", \"밀침\".",
 		"bad": "\"text\": \"빈손으로 걷는 빠르기 +2%\"", "good": "\"text\": \"빈손 걷기 +2%\"",
 	},
 ]

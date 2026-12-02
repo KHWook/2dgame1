@@ -179,6 +179,23 @@ static func _says() -> Array:
 	store.close(won)
 	store.close(won)
 	_expect(out, "a won run left from the win box earns its shards, once", [store.shards - before, Result.gather(won, store, recs, true, [], [], true).phase], [won.shards().total, Result.WON])
+	# a region's endless: never a clear, nothing opened, no chests; its line says which endless; the ways on as any run's
+	var e = World.new(3, "mage", "heart", {}, 0, true)
+	e.night = 11
+	e.score = 5400
+	e.bosses_killed = 2
+	e.phase = "dead"
+	e.enemies.append(e._boss("night_lord", Vector2(200.0, 100.0)))
+	store.saves = true
+	store._over = false
+	store.last_chests = [] # the journey's above, taken
+	store.add_run(e)
+	store.shards = 0 # nothing to buy: the map is the advised way on
+	var ei: Dictionary = Result.gather(e, store, recs, true)
+	_expect(out, "a region's endless gathered: endless, no clear, nothing opened, no chests, the lord's tip", [ei.endless, ei.phase, ei.next, ei.chests, ei.finale, ei.mastery_next, Result.steps(ei)[0]], [true, "dead", "", 0, false, 0, Result.TIP_LORD])
+	_expect(out, "its ways on: again, the same run, the camp, the map", Result.acts_for(ei), [Result.RESTART, Result.RETRY, Result.TO_CAMP, Result.TO_MAP])
+	_expect(out, "its line names the region's endless", ResultView.line_of(ei).begins_with(Ui.ENDLESS_IN % "심장" + Ui.HINT_GAP), true)
+	_expect(out, "a journey's line names the region, the classic endless's the endless", [ResultView.line_of(_info()).begins_with(Config.REGIONS.forest.name + Ui.HINT_GAP), ResultView.line_of(_info({ "region": "", "endless": true })).begins_with(Ui.MAP_NAMES.endless + Ui.HINT_GAP)], [true, true])
 	DirAccess.remove_absolute(META)
 	return out
 
@@ -441,6 +458,14 @@ static func _view(ui, records, store) -> Array:
 			out.append("the result's button \"%s\" is wider than a button" % ResultView.WORDS[act])
 	if ResultView.RUN.end.y > ResultView.NEXT.position.y or ResultView.NEXT.end.y > Frame.BOTTOM or ResultView.RUN.end.x > ResultView.BOARD.position.x or ResultView.BOARD.end.x > Frame.RIGHT or ResultView.RUN.position.y < Frame.TOP:
 		out.append("the result's boxes overlap or leave the frame's place for what a screen holds")
+	# a region's endless: its line, with the longest region's short name, fits as a journey's does
+	for id in Config.REGIONS:
+		ui.resulting = true
+		ui.result.show(_info({ "phase": "out", "region": id, "endless": true, "mastery": 0, "character": "woodcutter", "night": 199, "score": 9999999, "place": 1 }))
+		ui.frame(w, 0.1)
+		if not v.line.text.begins_with(Ui.ENDLESS_IN % Config.REGIONS[id].short) or _rect(v.mark).end.x > Frame.RIGHT - _wide(v.seed_label) - 4.0:
+			out.append("the result of %s's endless: its line does not name it, or runs too long: \"%s %s\"" % [id, v.line.text, v.mark.text])
+		ui.resulting = false
 	# while chests wait, they are counted and nothing is named
 	ui.resulting = true
 	ui.touch = false

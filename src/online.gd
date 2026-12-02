@@ -14,6 +14,11 @@
 ##   refuses for what it is (a 4xx other than auth and the rate limit) is dropped. Only runs that count go in (counts:
 ##   not the bot's, not a staged or --seed run, not with dev flags), and none while the player has switched it off
 ##   (src/records.gd's online).
+## - Endless runs go up as mode "endless" with their region (each region has its own endless). Before that there was
+##   one endless, sent with region "": those runs are the forest's endless (OLD_ENDLESS). Rows are only ever inserted
+##   (no update rule), so the forest's endless board reads both until the server's rows are moved (the SQL in
+##   docs/DECISIONS.md), and keeps each player's best once (board); a queued run of an older version goes up as the
+##   forest's (queued).
 ## - The leaderboard, the name (1 to NAME_MOST characters: src/board_screen.gd keeps what is typed to the pixel font)
 ##   and the device link (make_code, use_code) are asked for by src/main.gd for src/board_screen.gd.
 ## The HTTP is behind transport: anything with send(method, url, headers, body, done), done(code, body, headers) with
@@ -40,6 +45,8 @@ const RETRY := [15.0, 30.0, 60.0, 120.0, 300.0] # seconds before trying again af
 const QUEUE_MOST := 50 # runs kept waiting on disk; the oldest goes first when there are more
 const NAME_MOST := 12
 const TOP := 20 # rows of the leaderboard
+const OLD_ENDLESS := Meta.OLD_ENDLESS # the region an endless run with none (sent before regions had their own) is counted under
+const ABOVE_MOST := 1000 # rows read to count the players above this one on the forest's endless board (distinct players)
 const CODE_LIFE := 600.0 # a link code's seconds (the server's make_link_code)
 const ME := "{me}" # in a request's path or body: the player's user id, filled in once there is a session
 const RATE_WORDS := "too many runs" # what the server says when a run comes within 10 s of the last
@@ -124,7 +131,7 @@ static func counts(keeps: bool, seed_fixed: bool, args: Array) -> bool:
 ## A run as the server's runs table takes it (without the user id, which is filled in when it is sent).
 static func run_row(w, seed_value: int, game_version: String) -> Dictionary:
 	return {
-		"mode": "journey" if w.region != "" else "endless", "region": w.region, "hero": w.character,
+		"mode": "endless" if w.endless else "journey", "region": w.region if w.region != "" else OLD_ENDLESS, "hero": w.character,
 		"nights": clampi(w.nights_kept(), 0, 200), "score": clampi(w.score, 0, 10000000), "cleared": w.phase == "clear",
 		"seed": seed_value, "game_version": game_version,
 	}
@@ -343,32 +350,59 @@ func _send_run() -> void:
 			_run_next = t + RUN_GAP)
 
 
-## The leaderboard of a mode ("endless" or "journey") and region ("" for endless): done({ ok, rows, rank, mine }):
-## rows the top TOP (board_row), rank where this player stands (from 1; 0 if nowhere), mine this player's best when
-## it is not in rows ({} otherwise), its rank counted as the rows scored above it. Read without signing in.
+## The server's filter for a board's region: that region, and for the forest's endless also "" (the endless runs sent
+## before every region had its own, until the server's rows are moved).
+static func region_filter(mode: String, region: String) -> String:
+	if old_endless(mode, region):
+		return "in.(%s,%s)" % [region.uri_encode(), "\"\"".uri_encode()]
+	return "eq.%s" % region.uri_encode()
+
+
+## Whether a board also reads the endless runs sent with no region (the forest's endless).
+static func old_endless(mode: String, region: String) -> bool:
+	return mode == "endless" and region == OLD_ENDLESS
+
+
+## The leaderboard of a mode ("endless" or "journey") and region: done({ ok, rows, rank, mine }): rows the top TOP
+## (board_row), each player once, rank where this player stands (from 1; 0 if nowhere), mine this player's best when
+## it is not in rows ({} otherwise), its rank counted as the rows scored above it (on the forest's endless, the
+## players: one may have a row under both regions there). Read without signing in.
 func board(mode: String, region: String, done: Callable) -> void:
-	var base := "/rest/v1/leaderboard?mode=eq.%s&region=eq.%s&select=user_id,name,hero,nights,score,cleared" % [mode.uri_encode(), region.uri_encode()]
-	_send("GET", base + "&order=score.desc,created_at.asc&limit=%d" % TOP, "", "", func(code: int, text: String, _got: PackedStringArray):
+	var base := "/rest/v1/leaderboard?mode=eq.%s&region=%s&select=user_id,name,hero,nights,score,cleared" % [mode.uri_encode(), region_filter(mode, region)]
+	var twice := old_endless(mode, region)
+	_send("GET", base + "&order=score.desc,created_at.asc&limit=%d" % (TOP * 2 if twice else TOP), "", "", func(code: int, text: String, _got: PackedStringArray):
 		var rows = _json(text)
 		if code != 200 or typeof(rows) != TYPE_ARRAY:
 			done.call({ "ok": false })
 			return
 		var list := []
 		var rank := 0
+		var seen := {}
 		for r in rows:
 			var c := board_row(r)
-			if not c.is_empty():
+			if not c.is_empty() and not seen.has(c.user_id) and list.size() < TOP:
+				seen[c.user_id] = true
 				list.append(c)
 				if user_id != "" and c.user_id == user_id and rank == 0:
 					rank = list.size()
 		if user_id == "" or rank > 0:
 			done.call({ "ok": true, "rows": list, "rank": rank, "mine": {} })
 			return
-		_send("GET", base + "&user_id=eq.%s&limit=1" % user_id, "", "", func(code2: int, text2: String, _got2: PackedStringArray):
+		_send("GET", base + "&user_id=eq.%s&order=score.desc&limit=1" % user_id, "", "", func(code2: int, text2: String, _got2: PackedStringArray):
 			var found = _json(text2)
 			var me := board_row(found[0]) if code2 == 200 and typeof(found) == TYPE_ARRAY and not found.is_empty() else {}
 			if me.is_empty():
 				done.call({ "ok": true, "rows": list, "rank": 0, "mine": {} })
+				return
+			if twice: # the players above, each once
+				_send("GET", base.replace("select=user_id,name,hero,nights,score,cleared", "select=user_id") + "&score=gt.%d&limit=%d" % [me.score, ABOVE_MOST], "", "", func(code3: int, text3: String, _got3: PackedStringArray):
+					var ids = _json(text3)
+					var who := {}
+					if typeof(ids) == TYPE_ARRAY:
+						for r in ids:
+							if typeof(r) == TYPE_DICTIONARY and typeof(r.get("user_id")) == TYPE_STRING and r.user_id != user_id:
+								who[r.user_id] = true
+					done.call({ "ok": true, "rows": list, "rank": who.size() + 1 if code3 == 200 and typeof(ids) == TYPE_ARRAY else 0, "mine": me }))
 				return
 			_send("GET", base.replace("select=user_id,name,hero,nights,score,cleared", "select=user_id") + "&score=gt.%d&limit=1" % me.score, "", "count=exact", func(code3: int, _text3: String, got3: PackedStringArray):
 				var above := counted(got3)
@@ -582,7 +616,8 @@ static func queued(r) -> Dictionary:
 	for key in ["nights", "score", "seed"]:
 		if not [TYPE_FLOAT, TYPE_INT].has(typeof(r.get(key))):
 			return {}
-	return { "mode": r.mode, "region": r.region, "hero": r.hero, "nights": int(r.nights), "score": int(r.score),
+	var region: String = OLD_ENDLESS if r.mode == "endless" and r.region == "" else r.region # queued before every region had its own endless
+	return { "mode": r.mode, "region": region, "hero": r.hero, "nights": int(r.nights), "score": int(r.score),
 		"cleared": is_same(r.get("cleared"), true), "seed": int(r.seed), "game_version": r.game_version }
 
 

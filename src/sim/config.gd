@@ -41,7 +41,7 @@ const PLAYER := {
 ## Upgrade rows can read differently per character (UPGRADES' as).
 const CHARACTERS := {
 	"knight": {
-		"name": "기사", "text": "칼을 휘두른다. 고르게 해낸다", "trait": "약점 없음",
+		"name": "기사", "text": "칼을 휘두름. 고르게 해냄", "trait": "약점 없음",
 		"bars": [["힘", 2], ["거리", 2], ["장작", 2]],
 		"stats": {},
 	},
@@ -54,8 +54,8 @@ const CHARACTERS := {
 			"damage": 30, "push": 1.5, "carry": 3, "carry_speed": 70.0, "carry_slow": 6.0, "log_bonus": 3.0 },
 	},
 	"mage": {
-		"name": "불씨 술사", "text": "불씨를 쏜다. 빛 안의 적은 피해 +20, 하나를 꿰뚫는다",
-		"trait": "약점: 느린 불씨",
+		"name": "불씨 술사", "text": "불씨를 쏨. 빛 안의 적은 피해 +20, 하나를 꿰뚫음",
+		"trait": "약점: 장작 들면 느림",
 		"bars": [["힘", 2], ["거리", 5], ["장작", 1]],
 		"stats": { "hp": 80, "attack": "shoot", "attack_time": 0.68, "attack_hit_at": 0.06, "attack_hit_until": 0.06,
 			"carry_speed": 60.0,
@@ -182,13 +182,13 @@ const OMEN := { "from": 2 }
 ## log_mult: fuel a log gives, bonuses and all. from (optional): the first night it may come, no earlier than the
 ## kinds it names do.
 const OMENS := {
-	"fog": { "name": "안개", "text": "빛이 좁고 박쥐가 많다", "light_mult": 0.85, "kinds": { "bat": 2.0 }, "from": 3 },
-	"wind": { "name": "바람", "text": "불이 빨리 타고 장작이 잦다", "burn_mult": 1.2, "wood_mult": 0.7, "from": 4 },
-	"still": { "name": "고요", "text": "적도 열매도 드물다", "gap_mult": 1.1, "berry_mult": 2.0 },
-	"harvest": { "name": "풍년", "text": "장작이 오래 타고 도둑이 많다", "log_mult": 1.2, "kinds": { "thief": 3.0 } },
-	"dew": { "name": "이슬", "text": "장작이 덜 타고 열매가 잦다", "log_mult": 0.75, "berry_mult": 0.5 },
-	"dark_moon": { "name": "그믐", "text": "빛이 조금 좁고 그림자가 많다", "light_mult": 0.95, "kinds": { "shade": 1.6 }, "from": 4 },
-	"sultry": { "name": "무더위", "text": "빛이 조금 넓고 불나방이 많다", "light_mult": 1.08, "kinds": { "moth": 2.5 }, "from": 3 },
+	"fog": { "name": "안개", "text": "빛이 좁고 박쥐가 많음", "light_mult": 0.85, "kinds": { "bat": 2.0 }, "from": 3 },
+	"wind": { "name": "바람", "text": "불이 빨리 타고 장작이 잦음", "burn_mult": 1.2, "wood_mult": 0.7, "from": 4 },
+	"still": { "name": "고요", "text": "적도 열매도 드묾", "gap_mult": 1.1, "berry_mult": 2.0 },
+	"harvest": { "name": "풍년", "text": "장작이 오래 타고 도둑이 많음", "log_mult": 1.2, "kinds": { "thief": 3.0 } },
+	"dew": { "name": "이슬", "text": "장작이 덜 타고 열매가 잦음", "log_mult": 0.75, "berry_mult": 0.5 },
+	"dark_moon": { "name": "그믐", "text": "빛이 조금 좁고 그림자가 많음", "light_mult": 0.95, "kinds": { "shade": 1.6 }, "from": 4 },
+	"sultry": { "name": "무더위", "text": "빛이 조금 넓고 불나방이 많음", "light_mult": 1.08, "kinds": { "moth": 2.5 }, "from": 3 },
 }
 
 ## Surges: from the night from, packs come besides the steady trickle. Each is one kind (drawn over tonight's who
@@ -364,18 +364,18 @@ const UPGRADES := {
 		"dark_text": "등불 소모 -25%",
 		"levels": [{ "text": "연료 소모 -40%", "dark_text": "등불 소모 -40%", "burn_mult": 0.6 }] },
 	"big_logs": { "side": "torch", "name": "마른 장작", "text": "장작 연료 +12", "log_bonus": 12.0,
-		"dark_text": "화로가 32% 덜 꺼진다",
-		"levels": [{ "text": "장작 연료 +20", "dark_text": "화로가 44% 덜 꺼진다", "log_bonus": 20.0 }] },
-	"ember_ring": { "side": "torch", "name": "불씨 고리", "text": "횃불 곁의 적을 1.5초마다 체력 20까지 깎는다. 불 덮기 -25%",
+		"dark_text": "화로가 32% 덜 꺼짐",
+		"levels": [{ "text": "장작 연료 +20", "dark_text": "화로가 44% 덜 꺼짐", "log_bonus": 20.0 }] },
+	"ember_ring": { "side": "torch", "name": "불씨 고리", "text": "횃불 곁의 적을 1.5초마다 체력 20까지 깎음. 불 덮기 -25%",
 		"ember_damage": 20, "ember_radius": 26.0, "ember_every": 1.5, "smother_mult": 0.75, "by_torch": true,
-		"levels": [{ "text": "더 넓게, 1.2초마다 깎는다. 불 덮기 -40%", "ember_radius": 32.0, "ember_every": 1.2, "smother_mult": 0.6 },
-			{ "text": "더 넓게, 0.9초마다 깎는다. 불 덮기 -50%", "ember_radius": 38.0, "ember_every": 0.9, "smother_mult": 0.5 }] },
-	"warm_glow": { "side": "torch", "name": "따뜻한 빛", "text": "빛 안의 적이 40% 느려진다", "glow_slow": 0.6,
-		"levels": [{ "text": "빛 안의 적이 55% 느려진다", "glow_slow": 0.45 }] },
-	"woodpile": { "side": "torch", "name": "장작더미", "text": "장작이 더 자주, 더 많이 난다", "wood_mult": 0.65, "wood_extra": 2,
-		"levels": [{ "text": "장작이 훨씬 자주, 더 많이 난다", "wood_mult": 0.5, "wood_extra": 3 }] },
-	"quick_hands": { "side": "keeper", "name": "날랜 손", "text": "장작을 들어도 느려지지 않는다", "carry_full": true,
-		"as": { "woodcutter": { "text": "장작을 여럿 들어도 느려지지 않는다" } } },
+		"levels": [{ "text": "더 넓게, 1.2초마다 깎음. 불 덮기 -40%", "ember_radius": 32.0, "ember_every": 1.2, "smother_mult": 0.6 },
+			{ "text": "더 넓게, 0.9초마다 깎음. 불 덮기 -50%", "ember_radius": 38.0, "ember_every": 0.9, "smother_mult": 0.5 }] },
+	"warm_glow": { "side": "torch", "name": "따뜻한 빛", "text": "빛 안의 적이 40% 느려짐", "glow_slow": 0.6,
+		"levels": [{ "text": "빛 안의 적이 55% 느려짐", "glow_slow": 0.45 }] },
+	"woodpile": { "side": "torch", "name": "장작더미", "text": "장작이 더 자주, 더 많이 남", "wood_mult": 0.65, "wood_extra": 2,
+		"levels": [{ "text": "장작이 훨씬 자주, 더 많이 남", "wood_mult": 0.5, "wood_extra": 3 }] },
+	"quick_hands": { "side": "keeper", "name": "날랜 손", "text": "장작을 들어도 느려지지 않음", "carry_full": true,
+		"as": { "woodcutter": { "text": "장작을 여럿 들어도 느려지지 않음" } } },
 	"long_blade": { "side": "keeper", "name": "긴 칼날", "text": "베기 거리 +8", "reach_bonus": 8.0,
 		"levels": [{ "text": "베기 거리 +14", "reach_bonus": 14.0 }],
 		"as": { "woodcutter": { "name": "긴 도끼자루", "text": "찍기 거리 +5", "chop_ahead": 5.0,
@@ -387,11 +387,11 @@ const UPGRADES := {
 		"levels": [{ "text": "빛 반경 +50%, 빛 안 걷기 +25%", "dark_text": "등불·화로 빛 반경 +50%, 빛 안 걷기 +25%", "light_mult": 1.5, "lit_speed_mult": 1.25 }] },
 	"sturdy": { "side": "keeper", "name": "튼튼한 몸", "text": "최대 체력 +20, 체력 20 회복", "hp_bonus": 20,
 		"levels": [{ "hp_bonus": 40 }, { "hp_bonus": 60 }] },
-	"thorns": { "side": "keeper", "name": "가시 망토", "text": "때린 적에게 피해 20, 붙은 적은 1초마다 찔린다", "thorns": 20, "prickle": 20,
+	"thorns": { "side": "keeper", "name": "가시 망토", "text": "때린 적에게 피해 20, 붙은 적은 1초마다 찔림", "thorns": 20, "prickle": 20,
 		"thorn_every": 1.0, "thorn_reach": 6.0,
-		"levels": [{ "text": "때린 적에게 피해 40, 붙은 적은 0.7초마다 찔린다", "thorns": 40, "thorn_every": 0.7 }] },
-	"wide_swing": { "side": "keeper", "name": "넓은 베기", "text": "베기 범위가 넓어진다", "arc_bonus": -0.5,
-		"levels": [{ "text": "베기 범위가 더 넓어진다", "arc_bonus": -0.8 }],
+		"levels": [{ "text": "때린 적에게 피해 40, 붙은 적은 0.7초마다 찔림", "thorns": 40, "thorn_every": 0.7 }] },
+	"wide_swing": { "side": "keeper", "name": "넓은 베기", "text": "베기 범위가 넓어짐", "arc_bonus": -0.5,
+		"levels": [{ "text": "베기 범위가 더 넓어짐", "arc_bonus": -0.8 }],
 		"as": { "woodcutter": { "name": "넓게 찍기", "text": "찍기 반경 +3", "arc_bonus": null, "chop_radius": 3.0,
 				"levels": [{ "text": "찍기 반경 +5", "arc_bonus": null, "chop_radius": 5.0 }] },
 			"mage": { "name": "큰 불씨", "text": "불씨 반경 +2", "arc_bonus": null, "bolt_bonus": 2.0,
@@ -402,14 +402,14 @@ const UPGRADES := {
 			"mage": { "name": "타오르는 불씨", "text": "빛 안의 적을 맞히면 피해 +20", "levels": [{ "text": "빛 안의 적을 맞히면 피해 +40" }] } } },
 	"dash": { "side": "keeper", "rare": true, "name": "돌진", "text": "Shift로 돌진, 그동안 무적 (1.2초마다)", "dash_every": 1.2,
 		"levels": [{ "text": "Shift로 돌진, 그동안 무적 (0.7초마다)", "dash_every": 0.7 }] },
-	"spin": { "side": "keeper", "rare": true, "name": "회전 베기", "text": "베기 3번마다 한 바퀴 벤다", "spin_every": 3,
-		"levels": [{ "text": "베기 2번마다 한 바퀴 벤다", "spin_every": 2 }],
-		"as": { "woodcutter": { "name": "회전 도끼", "text": "도끼질 3번마다 한 바퀴 휘두른다", "levels": [{ "text": "도끼질 2번마다 한 바퀴 휘두른다" }] },
-			"mage": { "name": "세 갈래 불씨", "text": "3번 쏠 때마다 불씨 셋을 부채꼴로 쏜다", "spin_every": null, "spread_every": 3,
-			"levels": [{ "text": "2번 쏠 때마다 불씨 셋을 부채꼴로 쏜다", "spin_every": null, "spread_every": 2 }] } } },
-	"spark": { "side": "torch", "name": "불씨 화살", "text": "횃불이 2.5초마다 빛 안의 적을 쏜다", "spark_every": 2.5, "by_torch": true,
-		"levels": [{ "text": "횃불이 1.6초마다 빛 안의 적을 쏜다", "spark_every": 1.6 },
-			{ "text": "횃불이 1.2초마다 빛 안의 적을 쏜다", "spark_every": 1.2 }] },
+	"spin": { "side": "keeper", "rare": true, "name": "회전 베기", "text": "베기 3번마다 한 바퀴 벰", "spin_every": 3,
+		"levels": [{ "text": "베기 2번마다 한 바퀴 벰", "spin_every": 2 }],
+		"as": { "woodcutter": { "name": "회전 도끼", "text": "도끼질 3번마다 한 바퀴 휘두름", "levels": [{ "text": "도끼질 2번마다 한 바퀴 휘두름" }] },
+			"mage": { "name": "세 갈래 불씨", "text": "3번 쏠 때마다 불씨 셋을 부채꼴로 쏨", "spin_every": null, "spread_every": 3,
+			"levels": [{ "text": "2번 쏠 때마다 불씨 셋을 부채꼴로 쏨", "spin_every": null, "spread_every": 2 }] } } },
+	"spark": { "side": "torch", "name": "불씨 화살", "text": "횃불이 2.5초마다 빛 안의 적을 쏨", "spark_every": 2.5, "by_torch": true,
+		"levels": [{ "text": "횃불이 1.6초마다 빛 안의 적을 쏨", "spark_every": 1.6 },
+			{ "text": "횃불이 1.2초마다 빛 안의 적을 쏨", "spark_every": 1.2 }] },
 	"vampire": { "side": "keeper", "name": "흡혈 칼날", "text": "칼 처치 8번마다 체력 20 회복. 5번째 밤부터 밤마다 횟수 +25%",
 		"vamp_heal": 20, "vamp_kills": 8, "vamp_grow": 1.25, "vamp_from": 4,
 		"levels": [{ "text": "칼 처치 5번마다 체력 20 회복. 5번째 밤부터 밤마다 횟수 +25%", "vamp_kills": 5 }],
@@ -417,36 +417,36 @@ const UPGRADES := {
 				"levels": [{ "text": "도끼 처치 5번마다 체력 20 회복. 5번째 밤부터 밤마다 횟수 +25%" }] },
 			"mage": { "name": "흡혈 불씨", "text": "불씨 처치 8번마다 체력 20 회복. 5번째 밤부터 밤마다 횟수 +25%",
 				"levels": [{ "text": "불씨 처치 5번마다 체력 20 회복. 5번째 밤부터 밤마다 횟수 +25%" }] } } },
-	"big_torch": { "side": "torch", "name": "큰 횃불", "text": "최대 연료 +30, 새벽에 그만큼 더 찬다", "fuel_bonus": 30.0,
-		"dark_text": "등불이 30% 오래 간다",
-		"levels": [{ "text": "최대 연료 +60, 새벽에 그만큼 더 찬다", "dark_text": "등불이 60% 오래 간다", "fuel_bonus": 60.0 }] },
+	"big_torch": { "side": "torch", "name": "큰 횃불", "text": "최대 연료 +30, 새벽에 그만큼 더 채움", "fuel_bonus": 30.0,
+		"dark_text": "등불이 30% 오래 감",
+		"levels": [{ "text": "최대 연료 +60, 새벽에 그만큼 더 채움", "dark_text": "등불이 60% 오래 감", "fuel_bonus": 60.0 }] },
 	"guard": { "side": "keeper", "only": "knight", "name": "굳센 방패", "text": "맞으면 무적 +0.6초, 곁의 적을 밀치고 피해 20",
 		"guard_invuln": 0.6, "guard_reach": 30.0, "guard_push": 1.5, "guard_damage": 20,
 		"levels": [{ "text": "맞으면 무적 +1초, 더 멀리 밀치고 피해 40", "guard_invuln": 1.0, "guard_reach": 42.0, "guard_damage": 40 }] },
 	"momentum": { "side": "keeper", "only": "knight", "name": "기세", "text": "처치하면 3초 동안 걷기 +25%, 베기 간격 -30%",
 		"haste": 1.25, "haste_time": 3.0, "haste_attack": 0.7,
 		"levels": [{ "text": "처치하면 4초 동안 걷기 +40%, 베기 간격 -30%", "haste": 1.4, "haste_time": 4.0 }] },
-	"splitter": { "side": "keeper", "only": "woodcutter", "name": "쪼개기", "text": "도끼로 처치한 적이 8% 확률로 장작을 남긴다", "log_chance": 0.08,
-		"levels": [{ "text": "도끼로 처치한 적이 14% 확률로 장작을 남긴다", "log_chance": 0.14 }] },
-	"big_pack": { "side": "keeper", "only": "woodcutter", "name": "큰 지게", "text": "장작을 하나 더 든다", "carry_bonus": 1 },
-	"piercing": { "side": "keeper", "only": "mage", "name": "꿰뚫는 불씨", "text": "불씨가 적 하나를 더 꿰뚫고, 그때마다 터진다", "pierce_bonus": 1, "pierce_burst": true,
-		"levels": [{ "text": "불씨가 적 둘을 더 꿰뚫고, 그때마다 터진다", "pierce_bonus": 2 }] },
-	"kindle": { "side": "keeper", "only": "mage", "name": "튀는 불씨", "text": "불씨로 처치하면 가까운 적에게 작은 불씨가 튄다", "kindle_reach": 40.0,
-		"levels": [{ "text": "불씨로 처치하면 더 먼 적에게도 작은 불씨가 튄다", "kindle_reach": 64.0 }] },
-	"scorch": { "side": "torch", "needs": ["ember_ring", "warm_glow"], "name": "화염 고리", "text": "불씨 고리가 4초마다 체력 20인 적을 태운다 (보스 제외)", "scorch_every": 4.0, "by_torch": true },
-	"beacon": { "side": "torch", "needs": ["spark", "fire_blade"], "name": "불 표적", "text": "빛 안의 적을 베면 횃불도 그 적이나 곁의 적을 쏜다 (1초마다)", "beacon_every": 1.0, "by_torch": true,
-		"as": { "woodcutter": { "text": "빛 안의 적을 찍으면 횃불도 그 적이나 곁의 적을 쏜다 (1초마다)" },
-			"mage": { "text": "빛 안의 적을 맞히면 횃불도 그 적이나 곁의 적을 쏜다 (1초마다)" } } },
+	"splitter": { "side": "keeper", "only": "woodcutter", "name": "쪼개기", "text": "도끼로 처치한 적이 8% 확률로 장작을 남김", "log_chance": 0.08,
+		"levels": [{ "text": "도끼로 처치한 적이 14% 확률로 장작을 남김", "log_chance": 0.14 }] },
+	"big_pack": { "side": "keeper", "only": "woodcutter", "name": "큰 지게", "text": "장작을 하나 더 듦", "carry_bonus": 1 },
+	"piercing": { "side": "keeper", "only": "mage", "name": "꿰뚫는 불씨", "text": "불씨가 적 하나를 더 꿰뚫고, 그때마다 터짐", "pierce_bonus": 1, "pierce_burst": true,
+		"levels": [{ "text": "불씨가 적 둘을 더 꿰뚫고, 그때마다 터짐", "pierce_bonus": 2 }] },
+	"kindle": { "side": "keeper", "only": "mage", "name": "튀는 불씨", "text": "불씨로 처치하면 가까운 적에게 작은 불씨가 튐", "kindle_reach": 40.0,
+		"levels": [{ "text": "불씨로 처치하면 더 먼 적에게도 작은 불씨가 튐", "kindle_reach": 64.0 }] },
+	"scorch": { "side": "torch", "needs": ["ember_ring", "warm_glow"], "name": "화염 고리", "text": "불씨 고리가 4초마다 체력 20인 적을 태움 (보스 제외)", "scorch_every": 4.0, "by_torch": true },
+	"beacon": { "side": "torch", "needs": ["spark", "fire_blade"], "name": "불 표적", "text": "빛 안의 적을 베면 횃불도 그 적이나 곁의 적을 쏨 (1초마다)", "beacon_every": 1.0, "by_torch": true,
+		"as": { "woodcutter": { "text": "빛 안의 적을 찍으면 횃불도 그 적이나 곁의 적을 쏨 (1초마다)" },
+			"mage": { "text": "빛 안의 적을 맞히면 횃불도 그 적이나 곁의 적을 쏨 (1초마다)" } } },
 	"bramble": { "side": "keeper", "needs": ["dash", "thorns"], "name": "가시 돌진", "text": "돌진으로 스친 적에게 피해 40", "dash_damage": 40 },
-	"blast": { "side": "torch", "needs": ["big_logs", "woodpile"], "name": "장작 폭발", "text": "장작을 넣으면 횃불 곁의 적이 밀려난다", "feed_reach": 40.0, "feed_push": 1.5, "by_torch": true },
+	"blast": { "side": "torch", "needs": ["big_logs", "woodpile"], "name": "장작 폭발", "text": "장작을 넣으면 횃불 곁의 적이 밀려남", "feed_reach": 40.0, "feed_push": 1.5, "by_torch": true },
 	"swift": { "side": "keeper", "name": "빠른 칼놀림", "text": "베기 간격 -30%", "attack_mult": 0.7, "from_night": 10,
 		"levels": [{ "text": "베기 간격 -45%", "attack_mult": 0.55 },
-			{ "text": "베기 간격 -60%, 닿는 적을 저절로 벤다", "attack_mult": 0.4, "auto_attack": true }],
+			{ "text": "베기 간격 -60%, 닿는 적을 저절로 벰", "attack_mult": 0.4, "auto_attack": true }],
 		"as": { "woodcutter": { "name": "빠른 도끼질", "text": "도끼질 간격 -30%",
-				"levels": [{ "text": "도끼질 간격 -45%" }, { "text": "도끼질 간격 -60%, 닿는 적을 저절로 찍는다" }] },
+				"levels": [{ "text": "도끼질 간격 -45%" }, { "text": "도끼질 간격 -60%, 닿는 적을 저절로 찍음" }] },
 			"mage": { "name": "잦은 불씨", "text": "쏘는 간격 -20%", "attack_mult": 0.8,
 				"levels": [{ "text": "쏘는 간격 -35%", "attack_mult": 0.65 },
-					{ "text": "쏘는 간격 -50%, 닿는 적에게 저절로 쏜다", "attack_mult": 0.5 }] } } },
+					{ "text": "쏘는 간격 -50%, 닿는 적에게 저절로 쏨", "attack_mult": 0.5 }] } } },
 }
 
 ## The build: what a keeper can hold. slots: how many different upgrades of each side; once a side is full the torch
@@ -467,7 +467,7 @@ const FILLERS := {
 	"kindling": { "name": "불쏘시개", "text": "연료 +30 (가득 차면 거기까지)", "fuel": 30.0,
 		"dark_text": "등불 +30% (가득 차면 거기까지)" },
 	"rest": { "name": "숨 고르기", "text": "체력 20 회복", "heal": 20 },
-	"spare_log": { "name": "장작 하나", "text": "횃불 곁에 장작이 떨어진다", "logs": 1, "log_at": 48.0 },
+	"spare_log": { "name": "장작 하나", "text": "횃불 곁에 장작이 떨어짐", "logs": 1, "log_at": 48.0 },
 	"tale": { "name": "밤의 이야기", "text": "점수 +50", "score": 50 },
 }
 
@@ -476,7 +476,9 @@ const FILLERS := {
 const ATTACK_TIMES := ["attack_time", "attack_hit_at", "attack_hit_until"]
 
 ## Journey (여정): regions with a set number of nights, the last one a boss night; endless (끝없는 밤) is the game
-## with no region, exactly as it has always been. A region row: name, nights, text (one line about what is new there),
+## with no region, exactly as it has always been (the replay's and the balance tool's; the map offers each region's
+## own endless instead, REGION_ENDLESS). A region row: name, short (its name on the leaderboard's tabs and in a run's
+## line: "숲 끝없는 밤"), nights, text (one line about what is new there),
 ## after (the region that must be cleared first, "" for none), bosses (night -> { kinds or turn, strength }: who comes
 ## that night, through the boss system, as strong as strength makes them: kinds named, or the boss at that turn of
 ## the run's own order (World.boss_order); a region has bosses only on these nights),
@@ -517,19 +519,19 @@ const HEART_NIGHTS := [
 ]
 const REGIONS := {
 	"forest": {
-		"name": "어두운 숲", "nights": 5, "text": "늘 지키던 숲. 3·5번째 밤에 보스가 온다", "after": "",
+		"name": "어두운 숲", "short": "숲", "nights": 5, "text": "늘 지키던 숲. 3·5번째 밤에 보스 등장", "after": "",
 		"bosses": { 3: { "turn": 0, "strength": 0.6 }, 5: { "turn": 1, "strength": 1.0 } },
 		"clear_shards": 60, "wood_mult": 0.88,
 	},
 	"swamp": {
-		"name": "안개 늪", "nights": 6, "text": "빛이 좁고 진흙이 발을 잡는다. 독 슬라임이 산다", "after": "forest",
+		"name": "안개 늪", "short": "늪", "nights": 6, "text": "빛이 좁고 진흙이 발을 잡음. 독 슬라임 출몰", "after": "forest",
 		"bosses": { 3: { "kinds": ["shade_lord"], "strength": 0.5 }, 6: { "kinds": ["slime_king"], "strength": 2.4 } },
 		"clear_shards": 100, "nights_table": SWAMP_NIGHTS, "light_mult": 0.82, "look": "swamp", "wood_mult": 0.92,
 		"summon": { "slime_king": "poison_slime" },
 		"bog": { "count": 6, "radius": [13.0, 22.0], "keep_away": 34.0, "apart": 6.0, "tries": 20, "slow": 0.6, "enemy_slow": 0.7 },
 	},
 	"ruins": {
-		"name": "무너진 성터", "nights": 6, "text": "벽이 길을 막는다. 궁수, 방패병, 석상이 산다", "after": "swamp",
+		"name": "무너진 성터", "short": "성터", "nights": 6, "text": "벽이 길을 막음. 궁수, 방패병, 석상 출몰", "after": "swamp",
 		"bosses": { 3: { "kinds": ["boar_chief"], "strength": 0.6 }, 6: { "kinds": ["shade_lord"], "strength": 1.6 } },
 		"clear_shards": 140, "nights_table": RUINS_NIGHTS, "look": "ruins", "wood_mult": 1.1,
 		"summon": { "shade_lord": "shieldman", "boar_chief": "archer" },
@@ -537,11 +539,23 @@ const REGIONS := {
 			"apart": 20.0, "edge": 22.0, "tries": 30 },
 	},
 	"heart": {
-		"name": "어둠의 심장", "nights": 5, "text": "밤이 시작된 곳. 마지막 밤에 군주가 횃불을 삼킨다", "after": "ruins",
+		"name": "어둠의 심장", "short": "심장", "nights": 5, "text": "밤이 시작된 곳. 마지막 밤에 군주가 횃불을 삼킴", "after": "ruins",
 		"bosses": { 5: { "kinds": ["night_lord"], "strength": 1.0, "at": 0.03 } },
 		"clear_shards": 250, "nights_table": HEART_NIGHTS, "look": "heart", "light_mult": 0.9, "finale": true, "climb": true,
 	},
 }
+
+## A region's endless (끝없는 밤: World.endless with a region; its first clear opens it, src/meta.gd): the region's
+## ground, look, enemies, omens and hazards, its nights in order and then on past its table the way endless goes on
+## past NIGHTS (LATER_NIGHTS: a heavier burn, a shorter gap; tiers by TIER_NIGHTS), and never a clear. Its boss nights
+## come round again every REGIONS nights (the forest's 3rd and 5th: the 8th and 10th, the 13th and 15th, ...), a
+## turn-taking boss going on to the next kind of the run's boss order, each round's bosses boss_grow more as strong
+## as the first round's (boss_most times at most). The heart's endless is played in the throne room (one screen, no
+## climb), and its last night, the night lord's, comes round with the rest: the lord swallows the torch, and when it
+## falls the torch comes back and dawn comes at once. A finale region's last table row is the lord's: its other nights
+## past the table use the row before it. No gear, no mastery, no chests; the night-goal win (GOAL, the long night) as
+## endless has it.
+const REGION_ENDLESS := { "boss_grow": 0.25, "boss_most": 3.0 }
 
 ## 숙련 (mastery): every clear of a region raises the level its next runs there are played at, up to most (the
 ## journey's map lets the player go back down: src/meta.gd keeps both). A level is a run input like the seed. Level
@@ -555,10 +569,10 @@ const REGIONS := {
 const MASTERY := {
 	"most": 5, "shards": 0.25, "boss_strength": 0.1,
 	"levels": [
-		{ "spawn": 0.95, "tiers": [0.9, 0.1, 0.0], "text": "적이 세고 많다" },
-		{ "spawn": 0.91, "tiers": [0.8, 0.18, 0.02], "text": "적이 세고 많다" },
-		{ "spawn": 0.84, "tiers": [0.62, 0.3, 0.08], "text": "적이 세고 많다" },
-		{ "spawn": 0.8, "tiers": [0.5, 0.36, 0.14], "berry": 1.6, "text": "열매도 드물다" },
+		{ "spawn": 0.95, "tiers": [0.9, 0.1, 0.0], "text": "적이 세고 많음" },
+		{ "spawn": 0.91, "tiers": [0.8, 0.18, 0.02], "text": "적이 세고 많음" },
+		{ "spawn": 0.84, "tiers": [0.62, 0.3, 0.08], "text": "적이 세고 많음" },
+		{ "spawn": 0.8, "tiers": [0.5, 0.36, 0.14], "berry": 1.6, "text": "열매도 드묾" },
 		{ "spawn": 0.76, "tiers": [0.4, 0.4, 0.2], "berry": 1.6, "hurt": 10, "text": "맞으면 -30" },
 	],
 }
@@ -604,11 +618,11 @@ const CAMP := {
 		{ "cost": 80, "text": "빈손 걷기 +3%", "value": 1.03 },
 		{ "cost": 150, "text": "빈손 걷기 +5%", "value": 1.05 }] },
 	"sweet_berry": { "name": "단 열매", "levels": [
-		{ "cost": 40, "text": "열매가 15% 자주 난다", "value": 0, "every": 0.85 },
+		{ "cost": 40, "text": "열매가 15% 자주 남", "value": 0, "every": 0.85 },
 		{ "cost": 110, "text": "열매가 15% 자주 나고 체력 40 회복", "value": 20, "every": 0.85 }] },
 	"near_wood": { "name": "가까운 장작", "levels": [
-		{ "cost": 45, "text": "장작이 횃불에 4% 가까이 난다", "value": 0.96 },
-		{ "cost": 110, "text": "장작이 횃불에 8% 가까이 난다", "value": 0.92 }] },
+		{ "cost": 45, "text": "장작이 횃불에 4% 가까이 남", "value": 0.96 },
+		{ "cost": 110, "text": "장작이 횃불에 8% 가까이 남", "value": 0.92 }] },
 	"reroll": { "name": "다시 뽑기", "levels": [
 		{ "cost": 50, "text": "판마다 다시 뽑기 +1번", "value": 1 },
 		{ "cost": 130, "text": "판마다 다시 뽑기 +2번", "value": 2 },
@@ -618,8 +632,8 @@ const CAMP := {
 		{ "cost": 120, "text": "밤마다 첫 10초는 연료 소모 -50%", "value": 10.0, "mult": 0.5 },
 		{ "cost": 200, "text": "밤마다 첫 14초는 연료 소모 -50%", "value": 14.0, "mult": 0.5 }] },
 	"head_start": { "name": "첫 힘", "from": ["long_blade", "thorns", "dash", "wide_swing"], "levels": [
-		{ "cost": 70, "text": "지기의 힘 하나를 갖고 시작한다", "value": 1 },
-		{ "cost": 180, "text": "지기의 힘 하나를 2단계로 갖고 시작한다", "value": 2 }] },
+		{ "cost": 70, "text": "지기의 힘 하나를 갖고 시작", "value": 1 },
+		{ "cost": 180, "text": "지기의 힘 하나를 2단계로 갖고 시작", "value": 2 }] },
 	"gleaning": { "name": "이삭줍기", "levels": [
 		{ "cost": 60, "text": "얻는 불씨 조각 +10%", "value": 0.1 },
 		{ "cost": 160, "text": "얻는 불씨 조각 +20%", "value": 0.2 },
@@ -628,8 +642,8 @@ const CAMP := {
 		{ "cost": 160, "text": "지기의 힘 칸 +1", "value": 1, "keeper": 1, "torch": 0 },
 		{ "cost": 340, "text": "횃불의 힘 칸도 +1", "value": 2, "keeper": 1, "torch": 1 }] },
 	"second_wind": { "name": "다시 일어서기", "after": "forest", "levels": [
-		{ "cost": 200, "text": "쓰러지면 체력 20으로 일어난다 (판마다 1번)", "value": 20, "invuln": 2.5, "reach": 40.0, "push": 1.5 },
-		{ "cost": 300, "text": "일어날 때 무적 4초, 더 멀리 밀친다 (판마다 1번)", "value": 20, "invuln": 4.0, "reach": 60.0, "push": 2.0 }] },
+		{ "cost": 200, "text": "쓰러지면 체력 20으로 일어남 (판마다 1번)", "value": 20, "invuln": 2.5, "reach": 40.0, "push": 1.5 },
+		{ "cost": 300, "text": "일어날 때 무적 4초, 더 멀리 밀침 (판마다 1번)", "value": 20, "invuln": 4.0, "reach": 60.0, "push": 2.0 }] },
 }
 
 
@@ -649,15 +663,15 @@ const CAMP := {
 const CAMP_CHARACTERS := {
 	"knight": {
 		"sweep": { "name": "휘도는 칼", "levels": [
-			{ "cost": 50, "text": "베기 5번마다 한 바퀴 벤다", "value": 5 },
-			{ "cost": 120, "text": "베기 4번마다 한 바퀴 벤다", "value": 4 }] },
+			{ "cost": 50, "text": "베기 5번마다 한 바퀴 벰", "value": 5 },
+			{ "cost": 120, "text": "베기 4번마다 한 바퀴 벰", "value": 4 }] },
 		"long_arm": { "name": "긴 팔", "levels": [
 			{ "cost": 45, "text": "베기 거리 +3", "value": 3.0 }, { "cost": 110, "text": "베기 거리 +6", "value": 6.0 }] },
 		"vigil": { "name": "불침번", "levels": [
 			{ "cost": 50, "text": "새벽에 체력 20 더 회복", "value": 20 },
 			{ "cost": 130, "text": "새벽에 체력 40 더 회복", "value": 40 }] },
 		"ward": { "name": "횃불의 가호", "levels": [
-			{ "cost": 150, "text": "밤마다 첫 타격을 막는다", "value": 1 }] },
+			{ "cost": 150, "text": "밤마다 첫 타격을 막음", "value": 1 }] },
 		"bane": { "name": "보스 사냥꾼", "levels": [
 			{ "cost": 70, "text": "보스 베기 5번마다 피해 +20", "value": 5, "damage": 20 },
 			{ "cost": 160, "text": "보스 베기 4번마다 피해 +20", "value": 4, "damage": 20 }] },
@@ -673,8 +687,8 @@ const CAMP_CHARACTERS := {
 		"ember_axe": { "name": "숯 도끼", "levels": [
 			{ "cost": 150, "text": "도끼 처치마다 연료 +2", "value": 2.0 }] },
 		"log_guard": { "name": "장작 방패", "levels": [
-			{ "cost": 70, "text": "들고 맞으면 체력 대신 장작을 잃는다 (밤마다 1번)", "value": 1 },
-			{ "cost": 160, "text": "들고 맞으면 체력 대신 장작을 잃는다 (밤마다 2번)", "value": 2 }] },
+			{ "cost": 70, "text": "들고 맞으면 체력 대신 장작을 잃음 (밤마다 1번)", "value": 1 },
+			{ "cost": 160, "text": "들고 맞으면 체력 대신 장작을 잃음 (밤마다 2번)", "value": 2 }] },
 	},
 	"mage": {
 		"big_splash": { "name": "번지는 불", "levels": [
@@ -682,10 +696,10 @@ const CAMP_CHARACTERS := {
 		"far_ember": { "name": "멀리 쏘기", "levels": [
 			{ "cost": 45, "text": "불씨 거리 +8", "value": 8.0 }, { "cost": 110, "text": "불씨 거리 +15", "value": 15.0 }] },
 		"hand_lamp": { "name": "손등불", "levels": [
-			{ "cost": 50, "text": "곁의 적은 빛 밖에서도 빛 안처럼 맞는다 (반경 16)", "value": 16.0 },
-			{ "cost": 130, "text": "곁의 적은 빛 밖에서도 빛 안처럼 맞는다 (반경 24)", "value": 24.0 }] },
+			{ "cost": 50, "text": "곁의 적은 빛 밖에서도 빛 안처럼 맞음 (반경 16)", "value": 16.0 },
+			{ "cost": 130, "text": "곁의 적은 빛 밖에서도 빛 안처럼 맞음 (반경 24)", "value": 24.0 }] },
 		"first_pierce": { "name": "꿰뚫는 첫 발", "levels": [
-			{ "cost": 150, "text": "밤마다 처음 쏜 불씨는 모든 적을 꿰뚫는다", "value": 1 }] },
+			{ "cost": 150, "text": "밤마다 처음 쏜 불씨는 모든 적을 꿰뚫음", "value": 1 }] },
 		"flare": { "name": "불꽃 터뜨리기", "levels": [
 			{ "cost": 70, "text": "맞으면 곁의 적을 밀치고 피해 20 (반경 22)", "value": 20, "reach": 22.0, "push": 1.5 },
 			{ "cost": 160, "text": "맞으면 곁의 적을 밀치고 피해 20 (반경 30)", "value": 20, "reach": 30.0, "push": 1.5 }] },
@@ -851,11 +865,11 @@ const GEAR := {
 		"up": "늘 쓰던 손", "down": "없음", "special": "" },
 	"spear": { "name": "긴 창", "slot": "weapon", "who": "knight", "rarity": 2, "look": "spear",
 		"up": "베기 거리 +%s", "values": [6.0, 7.0, 8.0, 9.0, 10.0, 11.0], "shown": [6, 7, 8, 9, 10, 11],
-		"down": "베기 범위가 좁다 (앞쪽만)", "arc": 0.65,
+		"down": "베기 범위가 좁음 (앞쪽만)", "arc": 0.65,
 		"special": "창끝에 맞은 적은 피해 +20", "tip": 10.0, "tip_damage": 20 },
 	"rapier": { "name": "가벼운 세검", "slot": "weapon", "who": "knight", "rarity": 1, "look": "rapier",
 		"up": "베기 간격 -%s%%", "values": [0.82, 0.8, 0.78, 0.76, 0.74, 0.72], "shown": [18, 20, 22, 24, 26, 28],
-		"down": "베기 거리 -3, 덜 밀친다", "reach": -3.0, "push": 0.4,
+		"down": "베기 거리 -3, 덜 밀침", "reach": -3.0, "push": 0.4,
 		"special": "처치하면 다음 베기 피해 +20", "charge_damage": 20 },
 	"heavy_axe": { "name": "무거운 도끼", "slot": "weapon", "who": "woodcutter", "rarity": 2, "look": "heavy_axe",
 		"up": "피해 +50%%, 찍기 반경 +%s", "damage_share": 0.5, "values": [4.0, 5.0, 6.0, 7.0, 8.0, 9.0], "shown": [4, 5, 6, 7, 8, 9],
@@ -864,19 +878,19 @@ const GEAR := {
 	"hatchet": { "name": "날랜 손도끼", "slot": "weapon", "who": "woodcutter", "rarity": 1, "look": "hatchet",
 		"up": "도끼질 간격 -%s%%", "values": [0.76, 0.74, 0.72, 0.7, 0.68, 0.66], "shown": [24, 26, 28, 30, 32, 34],
 		"down": "찍기 반경 -5", "radius": -5.0,
-		"special": "도끼질 4번마다 한 바퀴 휘두른다", "spin_every": 4 },
+		"special": "도끼질 4번마다 한 바퀴 휘두름", "spin_every": 4 },
 	"long_staff": { "name": "긴 지팡이", "slot": "weapon", "who": "mage", "rarity": 1, "look": "long_staff",
 		"up": "불씨 거리 +%s", "values": [24.0, 28.0, 32.0, 36.0, 40.0, 44.0], "shown": [24, 28, 32, 36, 40, 44],
-		"down": "빛 안에서도 꿰뚫지 않는다", "lit_pierce": 0,
-		"special": "불씨가 어디서나 적 하나를 꿰뚫는다" },
+		"down": "빛 안에서도 꿰뚫지 않음", "lit_pierce": 0,
+		"special": "불씨가 어디서나 적 하나를 꿰뚫음" },
 	"cinder_rod": { "name": "숯불 홀", "slot": "weapon", "who": "mage", "rarity": 2, "look": "cinder_rod",
 		"up": "터지는 반경 +%s", "values": [6.0, 7.0, 8.0, 9.0, 10.0, 11.0], "shown": [6, 7, 8, 9, 10, 11],
 		"down": "불씨 거리 -25", "range": -25.0,
-		"special": "불씨로 처치한 적이 한 번 더 터진다" },
+		"special": "불씨로 처치한 적이 한 번 더 터짐" },
 	"bog_boots": { "name": "늪지 장화", "slot": "clothes", "rarity": 1, "region": "swamp",
 		"up": "진흙 무시, 걷기 +%s%%", "values": [1.03, 1.04, 1.05, 1.06, 1.07, 1.08], "shown": [3, 4, 5, 6, 7, 8],
 		"down": "드는 장작 -1 (하나뿐이면 들고 걷기 -8%)", "carry_slow": 0.92,
-		"special": "독에 느려지지 않는다" },
+		"special": "독에 느려지지 않음" },
 	"wind_cloak": { "name": "바람 망토", "slot": "clothes", "rarity": 1, "region": "forest",
 		"up": "걷기 +%s%%", "values": [1.07, 1.08, 1.09, 1.1, 1.11, 1.12], "shown": [7, 8, 9, 10, 11, 12],
 		"down": "최대 체력 -20%", "hp_share": -0.2,
@@ -884,11 +898,11 @@ const GEAR := {
 	"iron_mail": { "name": "쇠미늘 갑옷", "slot": "clothes", "rarity": 2, "region": "ruins",
 		"up": "최대 체력 +20%%, 맞은 뒤 무적 +%s%%", "values": [1.1, 1.15, 1.2, 1.25, 1.3, 1.35], "shown": [10, 15, 20, 25, 30, 35], "hp_share": 0.2,
 		"down": "걷기 -7%", "slow": 0.93,
-		"special": "맞아도 밀리거나 멈칫하지 않는다" },
+		"special": "맞아도 밀리거나 멈칫하지 않음" },
 	"shadow_cloak": { "name": "그림자 망토", "slot": "clothes", "rarity": 3, "region": "heart",
 		"up": "빛 밖 걷기 +%s%%", "values": [1.12, 1.14, 1.16, 1.18, 1.2, 1.22], "shown": [12, 14, 16, 18, 20, 22],
 		"down": "빛 안 걷기 -10%", "lit": 0.9,
-		"special": "빛 밖에서는 장작을 들어도 느려지지 않는다" },
+		"special": "빛 밖에서는 장작을 들어도 느려지지 않음" },
 	"carrier_vest": { "name": "짐꾼 조끼", "slot": "clothes", "rarity": 1,
 		"up": "장작 들고 걷기 +%s%%", "values": [1.14, 1.16, 1.18, 1.2, 1.22, 1.25], "shown": [14, 16, 18, 20, 22, 25],
 		"down": "빈손 걷기 -8%", "slow": 0.92,
@@ -896,19 +910,19 @@ const GEAR := {
 	"hungry_ring": { "name": "빛 먹는 반지", "slot": "trinket", "rarity": 3,
 		"up": "빛 반경 +%s%%", "values": [1.12, 1.14, 1.16, 1.18, 1.2, 1.22], "shown": [12, 14, 16, 18, 20, 22],
 		"down": "연료 소모 +15%", "burn": 1.15,
-		"special": "횃불이 5초마다 빛 안의 적을 쏜다", "spark_every": 5.0 },
+		"special": "횃불이 5초마다 빛 안의 적을 쏨", "spark_every": 5.0 },
 	"fang_necklace": { "name": "송곳니 목걸이", "slot": "trinket", "rarity": 2,
 		"up": "처치 %s번에 체력 20%% 회복 (밤마다 1번)", "values": [14, 13, 12, 11, 10, 9], "shown": [14, 13, 12, 11, 10, 9], "most": 1, "heal_share": 0.2,
-		"down": "열매가 나지 않는다",
+		"down": "열매가 나지 않음",
 		"special": "보스를 쓰러뜨리면 체력 전부 회복" },
 	"feather": { "name": "바람 깃털", "slot": "trinket", "rarity": 1,
 		"up": "%s초마다 돌진 (Shift·K)", "values": [3.5, 3.3, 3.1, 2.9, 2.7, 2.5], "shown": ["3.5", "3.3", "3.1", "2.9", "2.7", "2.5"],
 		"down": "맞은 뒤 무적 -20%", "invuln": 0.8,
-		"special": "돌진 끝에 곁의 적을 밀친다", "shove": { "reach": 30.0, "push": 1.6 } },
+		"special": "돌진 끝에 곁의 적을 밀침", "shove": { "reach": 30.0, "push": 1.6 } },
 	"glass_charm": { "name": "유리 부적", "slot": "trinket", "rarity": 3,
 		"up": "피해 +35%%, 공격 간격 -%s%%", "values": [0.97, 0.95, 0.93, 0.91, 0.89, 0.87], "shown": [3, 5, 7, 9, 11, 13], "damage_share": 0.35,
 		"down": "받는 피해 +50%", "hurt_share": 0.5,
-		"special": "쓰러질 타격을 버틴다 (밤마다 1번)" },
+		"special": "쓰러질 타격을 버팀 (밤마다 1번)" },
 }
 
 ## Raising an item (src/meta.gd): from +n to +n + 1 it takes shards[n] ember shards and copies[n] more of the same item

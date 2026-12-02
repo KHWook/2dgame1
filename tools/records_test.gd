@@ -38,6 +38,7 @@ static func run() -> Array:
 	out.append_array(_hints_told())
 	out.append_array(_no_writes())
 	out.append_array(_journeys())
+	out.append_array(_region_endless())
 	out.append_array(_meta())
 	out.append_array(_mastery())
 	DirAccess.remove_absolute(META_FILE)
@@ -520,6 +521,8 @@ static func _files() -> Array:
 	for i in back.runs.size() if same else 0: # a run saved without saying it won reads back as not won; the rest as saved
 		var saved: Dictionary = r.runs[i].duplicate()
 		saved["won"] = false
+		if not saved.has("region"): # one without a region was the one endless there was: the forest's endless
+			saved.merge({ "region": "forest", "endless": true })
 		same = same and back.runs[i] == saved
 	if not same:
 		out.append("the list read back is not the list saved: %s vs %s" % [back.runs, r.runs])
@@ -603,9 +606,8 @@ static func _write(file: String, text: String) -> void:
 
 
 ## A journey's run keeps its region and mastery, and a run begun with camp levels its levels (version 4): from the
-## world, read back as saved; an endless run without them has none of these fields; a version 2 or 3 file loads as
-## endless runs with no levels; a region or levels the game does not know, or of the wrong type, read as endless and
-## none.
+## world, read back as saved; a version 2 or 3 file loads as endless runs (the forest's endless, version 5) with no
+## levels; a region or levels the game does not know, or of the wrong type, read as the forest's endless and none.
 static func _journeys() -> Array:
 	var out := []
 	var r = _fresh()
@@ -619,18 +621,80 @@ static func _journeys() -> Array:
 		out.append("the region and the levels are not read back as saved: %s" % [back])
 	_write(FILE, "{\"version\": 2, \"runs\": [{\"score\": 70, \"night\": 2, \"char\": \"mage\"}]}")
 	var old: Array = Records.new(FILE).runs
-	if old.size() != 1 or old[0].has("region") or old[0].has("meta") or old[0].has("mastery"):
-		out.append("a version 2 run does not read as endless with no levels: %s" % [old])
+	if old.size() != 1 or old[0].get("region") != "forest" or not old[0].get("endless", false) or old[0].has("meta") or old[0].has("mastery"):
+		out.append("a version 2 run does not read as the forest's endless with no levels: %s" % [old])
 	for odd in ["\"moon\"", "3", "null", "[]"]:
 		_write(FILE, "{\"version\": 4, \"runs\": [{\"score\": 70, \"night\": 2, \"region\": %s, \"meta\": %s}]}" % [odd, odd])
 		var got: Array = Records.new(FILE).runs
-		if got.size() != 1 or got[0].has("region") or got[0].has("meta"):
-			out.append("a run whose region and levels are %s does not read as endless with none: %s" % [odd, got])
+		if got.size() != 1 or got[0].get("region") != "forest" or not got[0].get("endless", false) or got[0].has("meta"):
+			out.append("a run whose region and levels are %s does not read as the forest's endless with none: %s" % [odd, got])
 	_write(FILE, "{\"version\": 4, \"runs\": [{\"score\": 70, \"night\": 2, \"meta\": {\"vigor\": 9, \"haul\": 1.5, \"reroll\": \"2\", \"kindling\": 2, \"wings\": 1}}]}")
 	var some: Array = Records.new(FILE).runs
 	if some.size() != 1 or some[0].get("meta", {}) != { "kindling": 2 }:
 		out.append("levels out of range, not whole, of the wrong type or unknown are not left out: %s" % [some])
 	return out
+
+
+## Every region has its own endless (records version 5): a region's endless run is kept as endless with its region
+## (no mastery), read back so, and listed as that region's best; the classic endless's runs and an older file's endless
+## runs are the forest's endless; whoever played endless before keeps the forest's endless open though the forest is
+## not cleared (played_endless, kept in the file even once no endless run is left in the list), everyone else opens a
+## region's endless with its first clear; a region's endless keeps no journey best, opens nothing and earns no chest.
+static func _region_endless() -> Array:
+	var out := []
+	var r = _fresh()
+	var meta = _fresh_meta()
+	meta.saves = true
+	_expect_r(out, "a fresh player has no endless open", [r.played_endless, meta.endless_open("forest", r.played_endless), meta.endless_open("swamp", r.played_endless)], [false, false, false])
+	var w = World.new(4, "mage", "ruins", { "vigor": 1, "gear": { "mage": { "weapon": "cinder_rod" } } }, 2, true)
+	_expect_r(out, "a region's endless wears no gear and has no mastery", [w.endless, w.mastery, w.meta.has("gear")], [true, 0, false])
+	w.night = 12
+	w.score = 7000
+	w.bosses_killed = 3
+	w.phase = "out"
+	r.step(w, 4, "2026-02-01")
+	meta.step(w)
+	_expect_r(out, "it is kept as the region's endless", [r.runs[0].get("region"), r.runs[0].get("endless"), r.runs[0].has("mastery"), r.played_endless], ["ruins", true, false, true])
+	_expect_r(out, "it keeps no journey best, opens nothing and earns no chest", [meta.best("ruins").night, meta.best("ruins").score, meta.cleared("ruins"), meta.last_first, meta.last_chests.size(), meta.last_award.total > 0], [0, 0, false, false, 0, true])
+	var back = Records.new(FILE)
+	_expect_r(out, "it reads back as saved, the region's best endless", [back.runs[0].get("region"), back.runs[0].get("endless"), back.best_endless("ruins").get("score"), back.best_endless("swamp"), back.played_endless], ["ruins", true, 7000, {}, true])
+	var c = World.new(4, "knight")
+	c.phase = "night"
+	r.step(c, 5, "2026-02-02") # a new run: the record arms again
+	c.phase = "dead"
+	r.step(c, 5, "2026-02-02")
+	_expect_r(out, "a classic endless run is counted as the forest's endless", [r.latest.get("region"), r.latest.get("endless")], ["forest", true])
+	# an older file: its endless runs (no region) become the forest's, and the forest's endless stays open for its player
+	_write(FILE, "{\"version\": 4, \"runs\": [{\"score\": 3000, \"night\": 9, \"char\": \"knight\"}, {\"score\": 900, \"night\": 5, \"region\": \"forest\", \"mastery\": 0}]}")
+	var old = Records.new(FILE)
+	_expect_r(out, "an older file's endless run is the forest's endless, its journey run a journey", [old.runs[0].get("region"), old.runs[0].get("endless"), old.runs[1].get("region"), old.runs[1].get("endless", false)], ["forest", true, "forest", false])
+	var fresh_meta = _fresh_meta()
+	_expect_r(out, "who played endless keeps the forest's endless though the forest is not cleared, and only the forest's", [old.played_endless, fresh_meta.cleared("forest"), fresh_meta.endless_open("forest", old.played_endless), fresh_meta.endless_open("swamp", old.played_endless)], [true, false, true, false])
+	old.save()
+	var raw = JSON.parse_string(FileAccess.get_file_as_string(FILE))
+	_expect_r(out, "the file is written as version 5, the endless run with its region and the mark beside the runs", [raw.version, raw.runs[0].region, raw.runs[0].endless, raw.played_endless], [5.0, "forest", true, true])
+	_write(FILE, "{\"version\": 5, \"runs\": [{\"score\": 900, \"night\": 5, \"region\": \"forest\", \"mastery\": 0}], \"played_endless\": true}")
+	_expect_r(out, "the mark keeps the forest's endless open once no endless run is left in the list", Records.new(FILE).played_endless, true)
+	_write(FILE, "{\"version\": 5, \"runs\": [{\"score\": 900, \"night\": 5, \"region\": \"forest\", \"mastery\": 0}], \"played_endless\": \"yes\"}")
+	_expect_r(out, "a mark that is not true is not one", Records.new(FILE).played_endless, false)
+	# the unlock rule: a region's first clear opens its endless
+	var m = _fresh_meta()
+	m.saves = true
+	var j = World.new(2, "knight", "forest")
+	j.phase = "clear"
+	m.step(j)
+	_expect_r(out, "the forest's first clear opens the forest's endless and no other", [m.endless_open("forest", false), m.endless_open("swamp", false)], [true, false])
+	var sw = World.new(2, "knight", "swamp")
+	sw.phase = "dead"
+	m._over = false
+	m.step(sw)
+	_expect_r(out, "a swamp run that fell does not open the swamp's endless", m.endless_open("swamp", false), false)
+	return out
+
+
+static func _expect_r(out: Array, what: String, got, want) -> void:
+	if str(got) != str(want):
+		out.append("%s: got %s, want %s" % [what, got, want])
 
 
 static func _fresh_meta():

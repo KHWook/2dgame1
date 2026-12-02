@@ -32,9 +32,9 @@ static func digest(w) -> String:
 
 ## A run of the bot: the replay's own when called with nothing, endless and with no camp levels (a clean profile: the
 ## replay and the balance never read the player's saved camp, src/meta.gd). region and meta for the balance tool's
-## journeys, its --meta= and its --mastery=.
-static func play(seed_value: int = ReplayScript.SEED, pick_slot: int = ReplayScript.PICK_SLOT, steps: int = ReplayScript.STEPS, character: String = "knight", region: String = "", meta: Dictionary = {}, mastery: int = 0) -> Dictionary:
-	var w = World.new(seed_value, character, region, meta, mastery)
+## journeys, its --meta= and its --mastery=; endless with a region for a region's endless (--endless).
+static func play(seed_value: int = ReplayScript.SEED, pick_slot: int = ReplayScript.PICK_SLOT, steps: int = ReplayScript.STEPS, character: String = "knight", region: String = "", meta: Dictionary = {}, mastery: int = 0, endless := false) -> Dictionary:
+	var w = World.new(seed_value, character, region, meta, mastery, endless)
 	var bot = Bot.new(pick_slot)
 	var marks := []
 	var told := {} # how many events of each kind the world reported

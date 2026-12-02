@@ -3,8 +3,10 @@
 ## forest's edge where the logs grow or a broken ridge; scattered pools, a river with fords or an isle of mud in the
 ## swamp; rubble and pillars, a colonnade or a broken court in the ruins. The heart is a climb up the castle road
 ## (src/sim/climb.gd). Every obstacle is a wall (World.walls, with what it is in World.looks): the keeper and what
-## walks cannot pass it and go round it (src/sim/realm.gd's push_out, detour), what flies goes over it. Endless is
-## laid out as it always was, and nothing here draws from the world's rng for it. Pure data (S1).
+## walks cannot pass it and go round it (src/sim/realm.gd's push_out, detour), what flies goes over it. The classic
+## endless is laid out as it always was, and nothing here draws from the world's rng for it. A region's endless is
+## laid out as its journey is, but the heart's: every night of it is in the throne room (World.throne), the one-screen
+## field with the torch at TORCH.pos, no road and no walls. Pure data (S1).
 extends RefCounted
 
 const Config := preload("res://src/sim/config.gd")
@@ -26,9 +28,12 @@ static func lay(w) -> void:
 	w.grove = null
 	w.climb = {}
 	w.travel = false
+	w.throne = false
 	if w.R.is_empty():
 		return
-	if w.R.get("climb", false):
+	if w.R.get("climb", false) and w.endless:
+		w.throne = true # the field as it is: the throne room's
+	elif w.R.get("climb", false):
 		Climb.lay(w)
 	else:
 		var rows: Array = TR.layouts.get(w.region, [])

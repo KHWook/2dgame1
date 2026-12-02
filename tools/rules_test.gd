@@ -107,6 +107,7 @@ static func run() -> Array:
 	out.append_array(_coming_arrow())
 	out.append_array(_journey())
 	out.append_array(_journey_bosses())
+	out.append_array(_region_endless())
 	out.append_array(_bog())
 	out.append_array(_poison())
 	out.append_array(_fog())
@@ -1572,9 +1573,9 @@ static func _surges() -> Array:
 					[pack.all(func(e): return absf((e.pos - edge).dot(along.orthogonal())) < 0.001), pack.any(func(e): return Config.FIELD.has_point(e.pos))], [true, false])
 	_expect(out, "packs were seen, of more than one kind, and on a late night of more than one tier", [packs_seen >= 40, kinds_seen.size() > 1, tiers_seen.size() > 1], [true, true, true])
 	_expect(out, "the line for a pack on its way", Config.SURGE.kinds.map(func(k): return Ui.coming_line(Ui.PACK % Looks.kind_name(k), Ui.PACK_COMING)),
-		["슬라임 떼가 몰려온다!", "박쥐 떼가 몰려온다!", "그림자 떼가 몰려온다!", "도둑 비버 떼가 몰려온다!", "멧돼지 떼가 몰려온다!", "불나방 떼가 몰려온다!"])
+		["슬라임 떼 몰려옴!", "박쥐 떼 몰려옴!", "그림자 떼 몰려옴!", "도둑 비버 떼 몰려옴!", "멧돼지 떼 몰려옴!", "불나방 떼 몰려옴!"])
 	_expect(out, "the line for a boss on its way names each boss", Config.BOSS.kinds.map(func(k): return Ui.coming_line(Config.ENEMY_TYPES[k].name, Ui.BOSS_COMING)),
-		["슬라임 왕이 다가온다!", "그림자 군주가 다가온다!", "멧돼지 대장이 다가온다!"])
+		["슬라임 왕 등장!", "그림자 군주 등장!", "멧돼지 대장 등장!"])
 	return out
 
 
@@ -2665,9 +2666,9 @@ static func _keeper_words() -> Array:
 	_expect(out, "불씨 술사 ends in a vowel", ["를", "가"].map(func(p): return Looks.particle("불씨 술사", p)), ["를", "가"])
 	_expect(out, "로 after ㄹ, 이 after it", [Looks.particle("슬라임 왕", "로"), Looks.particle("슬라임 왕", "가"), Looks.particle("횃불", "로")], ["으로", "이", "로"])
 	_expect(out, "a word not ending in Korean reads as ending in a vowel", [Looks.particle("Bot", "를"), Looks.particle("", "가")], ["를", "가"])
-	_expect(out, "the bat's hint names the woodcutter", Looks.hint("bat", "woodcutter"), "박쥐: 나무꾼을 쫓는다. 빛 밖에서 더 빠르다")
-	_expect(out, "the bat's hint names the mage", Looks.hint("bat", "mage"), "박쥐: 불씨 술사를 쫓는다. 빛 밖에서 더 빠르다")
-	_expect(out, "the bat's hint names the knight", Looks.hint("bat"), "박쥐: 기사를 쫓는다. 빛 밖에서 더 빠르다")
+	_expect(out, "the bat's hint names the woodcutter", Looks.hint("bat", "woodcutter"), "박쥐: 나무꾼을 쫓음. 빛 밖에서 더 빠름")
+	_expect(out, "the bat's hint names the mage", Looks.hint("bat", "mage"), "박쥐: 불씨 술사를 쫓음. 빛 밖에서 더 빠름")
+	_expect(out, "the bat's hint names the knight", Looks.hint("bat"), "박쥐: 기사를 쫓음. 빛 밖에서 더 빠름")
 	_expect(out, "every particle after {who} is put in its form", Looks.say("{who}를 {who}가 {who}는 {who}와 {who}로 {who}의", "woodcutter"), "나무꾼을 나무꾼이 나무꾼은 나무꾼과 나무꾼으로 나무꾼의")
 	_expect(out, "the keeper's side is named for the character", [Looks.side_name("keeper", "woodcutter"), Looks.side_name("keeper", "mage"), Looks.side_name("torch", "mage")], ["나무꾼의 힘", "불씨 술사의 힘", "횃불의 힘"])
 	for who in Config.CHARACTERS:
@@ -4542,6 +4543,104 @@ static func _journey_night(region: String, n: int, meta := {}, who := "knight"):
 	w.player.hp = 1000
 	w.fuel = 1.0e6
 	return w
+
+
+## A region's endless night, as _journey_night: the region's endless at night n.
+static func _endless_night(region: String, n: int):
+	var w = World.new(1, "knight", region, {}, 0, true)
+	w.night = n
+	w.offer = []
+	w.phase = "night"
+	w.boss_order = []
+	w._dusk()
+	w.surges_due = []
+	w.next_spawn = NEVER
+	w.next_wood = NEVER
+	w.next_berry = NEVER
+	w.player.hp = 1000
+	w.fuel = 1.0e6
+	return w
+
+
+## Every region has its own endless (Config.REGION_ENDLESS): laid out as the region's journey is (the heart's in the
+## throne room, one screen, no climb), with the region's look, nights' rows and hazards; its nights in order, then on
+## past its table, each night past it burning more and coming quicker as the classic endless does past Config.NIGHTS;
+## its boss nights coming round again, stronger each round (the forest's turn-taking bosses going on through the run's
+## order); never a clear: its last night's dawn is a dawn. The heart's lord comes on each of its nights: it swallows the
+## torch and when it falls dawn comes at once, not the journey's end. No gear, no mastery; the classic endless is as
+## it was.
+static func _region_endless() -> Array:
+	var out := []
+	var L: float = Config.NIGHT.length
+	var LN: Dictionary = Config.LATER_NIGHTS
+	for id in Config.REGIONS:
+		var R: Dictionary = Config.REGIONS[id]
+		var e = World.new(7, "knight", id, { "gear": { "knight": { "weapon": "rapier" } } }, 2, true)
+		var j = World.new(7, "knight", id)
+		_expect(out, "%s endless: an endless run, no mastery, no gear" % id, [e.endless, e.mastery, e.meta.has("gear"), j.endless], [true, 0, false, false])
+		if R.get("climb", false):
+			_expect(out, "heart endless: the throne room (one screen, the torch at its place, no road, no walls)", [e.throne, e.climb.is_empty(), e.field, e.arena, e.map_size, e.torch, e.walls.size()], [true, true, Config.FIELD, Config.FIELD, Config.VIEW, Config.TORCH.pos, 0])
+		else:
+			_expect(out, "%s endless: laid out as its journey (same seed, same ground)" % id, [e.layout, e.walls, e.torch, e.bogs.size(), e.throne], [j.layout, j.walls, j.torch, j.bogs.size(), false])
+		var table: Array = R.get("nights_table", Config.NIGHTS)
+		for n in range(1, table.size() + 1):
+			var w = _endless_night(id, n)
+			_expect(out, "%s endless night %d: the region's own row" % [id, n], [w._night_row(), w.burn()], [table[n - 1], table[n - 1].burn])
+		var past = _endless_night(id, table.size() + 3)
+		var row: Dictionary = table[-2] if R.get("finale", false) else table[-1] # the heart's lord row is its lord's alone
+		_expect(out, "%s endless, 3 nights past its table: its last torch row, burning more, coming quicker" % id, [past._night_row(), past.burn(), snappedf(past._gap_at(0.0), 0.001)], [row, row.burn + LN.burn * 3, snappedf(maxf(row.spawn[0] * pow(LN.spawn, 3), LN.min_gap) * (Config.BOSS.spawn_mult if past._boss_night() else 1.0), 0.001)])
+		var far = _endless_night(id, 40)
+		_expect(out, "%s endless, night 40: its gap never under the least" % id, far._gap_at(L) >= LN.min_gap, true)
+		_expect(out, "%s endless: no last night" % id, [_endless_night(id, R.nights).last_night(), e.goal_night()], [false, Config.GOAL.night])
+		for n in R.bosses:
+			var first = _endless_night(id, n)
+			var again = _endless_night(id, n + R.nights)
+			var third = _endless_night(id, n + 2 * R.nights)
+			_expect(out, "%s endless: its night %d's bosses come round again on %d and %d" % [id, n, n + R.nights, n + 2 * R.nights], [first._boss_night(), again._boss_night(), third._boss_night(), _endless_night(id, n + 1)._boss_night() and not R.bosses.has(n + 1)], [true, true, true, false])
+			var kind: String = first.boss_kinds()[0]
+			_expect(out, "%s endless: each round's bosses stronger" % id, [snappedf(again.boss_strength(again.boss_kinds()[0]) / R.bosses[n].strength, 0.001), snappedf(third.boss_strength(third.boss_kinds()[0]) / R.bosses[n].strength, 0.001), first.boss_strength(kind) == R.bosses[n].strength], [1.0 + Config.REGION_ENDLESS.boss_grow, 1.0 + 2.0 * Config.REGION_ENDLESS.boss_grow, true])
+			if R.bosses[n].has("kinds"):
+				_expect(out, "%s endless: its night %d's own kinds, round after round" % [id, n], [again.boss_kinds(), third.boss_kinds()], [R.bosses[n].kinds, R.bosses[n].kinds])
+		_expect(out, "%s endless: the bosses' strength never past its most" % id, _endless_night(id, R.bosses.keys()[0] + 40 * R.nights).boss_strength("slime_king") <= Config.REGION_ENDLESS.boss_most * R.bosses[R.bosses.keys()[0]].strength + 0.001, true)
+	# the forest's turn-taking bosses go on through the run's order, round after round
+	var order := []
+	for n in [3, 5, 8, 10, 13]:
+		var f = World.new(1, "knight", "forest", {}, 0, true)
+		f.night = n
+		f.boss_order = ["slime_king", "shade_lord", "boar_chief"]
+		order.append(f.boss_kinds()[0])
+	_expect(out, "forest endless: its bosses take turns through the run's order", order, ["slime_king", "shade_lord", "boar_chief", "slime_king", "shade_lord"])
+	# never a clear: the last night's dawn is a dawn, with its boss dead
+	for id in ["forest", "swamp", "ruins"]:
+		var w = _endless_night(id, Config.REGIONS[id].nights)
+		w.bosses_due = []
+		w.time = L - Config.STEP * 0.5
+		var heard := _play(w, 1)
+		_expect(out, "%s endless: its last night's dawn is a dawn, not a clear" % id, [heard.has("dawn"), w.phase, w.night], [true, "pick", Config.REGIONS[id].nights + 1])
+	# the heart's lord comes round: it swallows the torch; when it falls the torch comes back and dawn comes at once
+	for n in [5, 10]:
+		var h = _endless_night("heart", n)
+		_expect(out, "heart endless night %d: the lord's night, its braziers, its row" % n, [Realm.finale_night(h), h.boss_kinds(), h.braziers.size(), h._night_row()], [true, ["night_lord"], Config.FINALE.braziers.size(), Config.HEART_NIGHTS[-1]])
+		_expect(out, "heart endless night %d: not the night after" % n, Realm.finale_night(_endless_night("heart", n + 1)), false)
+		h.time = h.bosses_due[0].at
+		_play(h, 1)
+		var lord = h.enemies.filter(func(e): return e.kind == "night_lord")
+		_expect(out, "heart endless night %d: the lord comes" % n, lord.size(), 1)
+		if lord.is_empty():
+			continue
+		lord[0].pos = h.torch
+		_play(h, 2)
+		_expect(out, "heart endless night %d: it swallows the torch" % n, [h.dark, h.torchless()], [true, true])
+		h.time = L + 5.0
+		_play(h, 1)
+		_expect(out, "heart endless night %d: dawn waits for the lord" % n, [h.phase, h.night], ["night", n])
+		Realm.relight(h)
+		lord[0].dead = true
+		var heard := _play(h, 1)
+		_expect(out, "heart endless night %d: the lord fell, dawn at once, no clear" % n, [heard.has("dawn"), h.phase, h.night, h.dark, h.fuel > 0.0, h.finale_won], [true, "pick", n + 1, false, true, false])
+	var classic = World.new(1)
+	_expect(out, "the classic endless is as it was: endless, no region, no throne", [classic.endless, classic.region, classic.throne, classic.goal_night()], [true, "", false, Config.GOAL.night])
+	return out
 
 
 ## Steps a world with no input until its phase is no longer phase, at most steps times. Returns the steps taken.

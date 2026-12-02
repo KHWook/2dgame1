@@ -22,6 +22,7 @@ const FILE := "user://meta.json"
 const MOST_SHARDS := 1000000 # a count past this in a file is not one this game wrote
 const MOST_CHESTS := 12 # chest offers kept waiting at most (a few runs' worth, never chosen); a file with more is not one this game wrote
 const PART := "%s.part" # a save's own name until it is whole (as src/records.gd's)
+const OLD_ENDLESS := "forest" # the region whose endless the endless played before regions had their own became (src/records.gd)
 
 var path: String
 var shards := 0
@@ -114,6 +115,13 @@ func cleared(region: String) -> bool:
 	return regions.get(region, {}).get("cleared", false)
 
 
+## Whether a region's endless (Config.REGION_ENDLESS) can be played: from its first clear; and the forest's for a
+## player who played endless before every region had its own (played: src/records.gd's played_endless), so no one
+## loses the endless they had.
+func endless_open(region: String, played: bool) -> bool:
+	return cleared(region) or (played and region == OLD_ENDLESS)
+
+
 ## Whether a region can be played: it comes after none, or after one that is cleared.
 func unlocked(region: String) -> bool:
 	var after: String = Config.REGIONS[region].after
@@ -163,13 +171,13 @@ func close(w) -> void:
 ## A run that ended: its shards (World.shards()) added, the region's best kept, saved. Returns the award.
 func add_run(w) -> Dictionary:
 	last_award = w.shards()
-	last_first = w.region != "" and w.phase == "clear" and not cleared(w.region)
-	for o in Gear.chests(w, w.region != "" and not cleared(w.region)): # before this run's clear is kept; after any still waiting
+	last_first = not w.endless and w.phase == "clear" and not cleared(w.region)
+	for o in Gear.chests(w, not w.endless and not cleared(w.region)): # before this run's clear is kept; after any still waiting
 		o.region = w.region
 		last_chests.append(o)
 	last_chests = last_chests.slice(maxi(0, last_chests.size() - MOST_CHESTS))
 	shards = mini(MOST_SHARDS, shards + last_award.total)
-	if w.region != "":
+	if not w.endless: # a region's endless keeps no journey best (its best runs are the records')
 		var b := best(w.region)
 		b.cleared = b.cleared or w.phase == "clear"
 		b.night = maxi(b.night, w.nights_kept())

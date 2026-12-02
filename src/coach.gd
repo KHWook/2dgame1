@@ -15,13 +15,13 @@ const NEAR := 60.0 # pixels from the keeper an enemy comes before "cut it" shows
 const FIGHT_STEPS := 60 * 5 # simulation steps "cut it" stays at most, if nothing is cut down
 const MOVE_FAR := 24.0 # pixels walked before "move" is done
 const STEPS := ["pick", "move", "log", "feed", "fight", "dawn"] # in the order a first night asks for them
-const WORDS := { "pick": "힘을 하나 골라라", "move": "움직여라", "log": "장작을 주워라", "feed": "횃불에 넣어라", "fight": "적을 베어라",
-	"dawn": "새벽까지 버텨라" }
+const WORDS := { "pick": "힘을 하나 고르세요", "move": "움직이세요", "log": "장작을 주우세요", "feed": "횃불에 넣으세요", "fight": "적을 베세요",
+	"dawn": "새벽까지 버티세요" }
 ## How each is done, under its line: with keys, and on a phone.
-const HOW_KEYS := { "pick": "← → Enter", "move": "← ↑ ↓ → · W A S D", "log": "닿으면 든다", "feed": "닿으면 넣는다", "fight": "X · Space",
-	"dawn": "불이 꺼지면 끝난다" }
-const HOW_TOUCH := { "pick": "카드를 눌러라", "move": "왼쪽을 끌어라", "log": "닿으면 든다", "feed": "닿으면 넣는다", "fight": "오른쪽을 눌러라",
-	"dawn": "불이 꺼지면 끝난다" }
+const HOW_KEYS := { "pick": "← → Enter", "move": "← ↑ ↓ → · W A S D", "log": "닿으면 들기", "feed": "닿으면 넣기", "fight": "X · Space",
+	"dawn": "불이 꺼지면 끝" }
+const HOW_TOUCH := { "pick": "카드 누르기", "move": "왼쪽 끌기", "log": "닿으면 들기", "feed": "닿으면 넣기", "fight": "오른쪽 누르기",
+	"dawn": "불이 꺼지면 끝" }
 const SKIP_KEYS := "Q 건너뛰기"
 const SKIP_TOUCH := "눌러서 건너뛰기"
 const COUNT := "%d/%d"

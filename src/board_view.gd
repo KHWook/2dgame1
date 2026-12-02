@@ -2,8 +2,8 @@
 ## on the journey's map (src/journey.gd's BOARD) and in the camp (src/camp.gd's BOARD): src/ui.gd makes one of these
 ## over everything it draws and calls frame() every frame. It reads the screen's state and changes only what is typed.
 ## Words are Labels (C1) in src/ui.gd's palette and pixel fonts, laid out in the frame every menu screen has
-## (src/frame.gd) with src/ui.gd's buttons and tabs: the title and, in the counter's place, how the connection is;
-## the tabs; the list; the line of buttons (back, then the screen's own from the right); the line of keys. The list's
+## (src/frame.gd) with src/ui.gd's buttons and tabs: the title, beside it the two modes (여정, 끝없는 밤) and, in the
+## counter's place, how the connection is; the region tabs; the list; the line of buttons (back, then the screen's own from the right); the line of keys. The list's
 ## rows are lines to read, not things to press: they have no edge, every other one a shade lighter, mine gold-edged.
 ## A box over the board is the frame again, small (BoardScreen.BOX).
 ## The field is a LineEdit (the IME on a desktop and in a desktop browser, the keyboard on a phone app); on the web with
@@ -26,12 +26,12 @@ const Frame := preload("res://src/frame.gd")
 signal asked(did: String) # Enter or Esc in the field: what the screen made of it (submit, cancel), for src/main.gd
 
 const TITLE := "순위표"
-const TAB_NAMES := { "endless": "끝없는 밤", "forest": "숲", "swamp": "늪", "ruins": "성터", "heart": "심장" }
+const MODE_NAMES := { "journey": "여정", "endless": "끝없는 밤" }
 const KEYS := "← → 탭 · ↑ ↓ 옮기기 · PgUp PgDn 쪽 · Enter 누르기 · Esc 돌아가기"
 const TOUCH := "탭을 눌러 고르기 · ▲ ▼ 쪽"
 const LOADING := "불러오는 중"
-const OFFLINE := "오프라인: 순위표를 불러올 수 없다"
-const EMPTY := "아직 기록이 없다. 첫 기록을 남겨 보자"
+const OFFLINE := "오프라인: 순위표를 불러올 수 없음"
+const EMPTY := "아직 기록 없음. 첫 기록을 남겨 보세요"
 const NIGHTS := "%d밤"
 const CLEARED := "완료"
 const NO_NAME := "이름 없음"
@@ -43,9 +43,9 @@ const BACK := Ui.BACK_WORD
 const NAME_BUTTON := "이름 바꾸기"
 const LINK_BUTTON := "기기 옮기기"
 const UPLOAD := "기록 올리기: %s" # the setting's button: Ui.ON or Ui.OFF
-const STATUS_NO_NAME := "%s · 이름을 정해 보자"
+const STATUS_NO_NAME := "%s · 이름을 정해 보세요"
 const NAME_TITLE := "순위표에 보일 이름"
-const NAME_TEXT := "1~12자. 이 게임의 글꼴에 있는 글자만 쓸 수 있다"
+const NAME_TEXT := "1~12자. 이 게임의 글꼴에 있는 글자만 쓸 수 있음"
 const NAME_HOLD := "이름"
 const NAME_KEYS := "Enter 저장 · Esc 취소"
 const CODE_KEYS := "Enter 옮기기 · Esc 취소"
@@ -55,9 +55,9 @@ const NAME_TOUCH := "칸을 눌러 입력"
 const SAVE := "저장"
 const CANCEL := "취소" # a box that would do something says "취소"; one that only shows says BACK
 const LINK_TITLE := "기기 옮기기"
-const LINK_TEXT := "이 기기의 진행과 순위표 기록을 다른 기기로 옮긴다. 여기서 코드를 만들어 새 기기에서 10분 안에 입력한다"
+const LINK_TEXT := "이 기기의 진행과 순위표 기록을 다른 기기로 옮김. 여기서 코드를 만들어 새 기기에서 10분 안에 입력하세요"
 const CODE_LEFT := "남은 시간 %d:%02d · 새 기기에서 '코드 입력'"
-const CODE_GONE := "코드가 끝났다. 다시 만들 수 있다"
+const CODE_GONE := "코드가 끝남. 다시 만들 수 있음"
 const MAKE := "코드 만들기"
 const ENTER := "코드 입력"
 const CLOSE := Ui.BACK_WORD
@@ -65,22 +65,22 @@ const CODE_TITLE := "코드 입력"
 const CODE_TEXT := "원래 기기에서 만든 6자 코드"
 const CODE_HOLD := "코드 6자"
 const MOVE := "옮기기"
-const CONFIRM_TITLE := "이 기기의 진행을 바꿀까?"
-const CONFIRM_TEXT := "이 기기의 진행이 코드를 만든 기기의 것으로 바뀐다. 지금 진행은 이 기기에 한 벌 남겨 둔다"
+const CONFIRM_TITLE := "이 기기의 진행을 바꿀까요?"
+const CONFIRM_TEXT := "이 기기의 진행이 코드를 만든 기기의 것으로 바뀜. 지금 진행은 이 기기에 한 벌 남겨 둠"
 const REPLACE := "바꾸기"
 ## What src/main.gd tells the screen (BoardScreen.tell) as things go.
-const NAME_EMPTY := "이름을 1자 이상 적어라"
+const NAME_EMPTY := "이름을 1자 이상 적으세요"
 const SAVING := "저장하는 중"
-const NAME_SAVED := "이름을 저장했다"
-const NO_ANSWER := "연결할 수 없다. 나중에 다시 해 보자"
+const NAME_SAVED := "이름 저장됨"
+const NO_ANSWER := "연결할 수 없음. 나중에 다시 해 보세요"
 const MAKING := "코드를 만드는 중"
 const MOVING := "옮기는 중"
-const MOVED := "진행을 옮겨 왔다"
-const NOTHING_TO_MOVE := "그 코드의 기기에는 옮길 진행이 없다"
+const MOVED := "진행을 옮겨 옴"
+const NOTHING_TO_MOVE := "그 코드의 기기에는 옮길 진행이 없음"
 const BAD_CODE := "맞지 않거나 끝난 코드"
 const SAME_DEVICE := "이 기기에서 만든 코드"
-const UPLOAD_NOW_ON := "이제 판 기록과 진행이 올라간다"
-const UPLOAD_NOW_OFF := "이제 아무것도 올리지 않는다"
+const UPLOAD_NOW_ON := "이제 판 기록과 진행이 올라감"
+const UPLOAD_NOW_OFF := "이제 아무것도 올리지 않음"
 const BOX_MARGIN := 6.0
 const BOX_TEXT := BoardScreen.BOX.size.x - 2.0 * BOX_MARGIN
 const NOTE_TIME := 2.4
@@ -95,6 +95,7 @@ var title: Label
 var hint: Label
 var status: Label
 var tabs: Array = []
+var modes: Array = [] # the journey's and the endless night's, on the title's line
 var rows: Array = [] # per row: { frame, style, rank, icon, name, hero, nights, score }
 var mine: Dictionary # the row under the list: this player's best when it is not among them
 var message: Label # loading, offline, nothing yet: over the rows
@@ -130,6 +131,8 @@ func build(the_ui) -> void:
 	status = _label(self, Ui.SMALL, Ui.GOLD, HORIZONTAL_ALIGNMENT_RIGHT) # in the counter's place
 	status.size = Vector2(220.0, 12.0)
 	status.position = Vector2(Frame.RIGHT - 220.0, Frame.COUNTER_TOP + 2.0)
+	for i in BoardScreen.MODES.size():
+		modes.append(Ui.make_button(self, BoardScreen.mode_rect(i), MODE_NAMES[BoardScreen.MODES[i]], true))
 	for i in BoardScreen.tabs().size():
 		tabs.append(Ui.make_button(self, BoardScreen.tab_rect(i), tab_name(BoardScreen.tabs()[i]), true))
 	for i in BoardScreen.PER_PAGE:
@@ -211,9 +214,10 @@ func build(the_ui) -> void:
 	_show_box("")
 
 
-## A tab's word: the endless night, or a region's short name (its full name for a region this table does not know).
+## A tab's word: a region's short name (Config.REGIONS' short; its full name for a region without one).
 static func tab_name(id: String) -> String:
-	return TAB_NAMES.get(id, Config.REGIONS.get(id, {}).get("name", id))
+	var row: Dictionary = Config.REGIONS.get(id, {})
+	return row.get("short", row.get("name", id))
 
 
 ## A name from the server as the pixel font can draw it: every character it lacks becomes UNKNOWN, at most NAME_MOST
@@ -299,6 +303,8 @@ func _board_frame(s) -> void:
 	note.add_theme_color_override("font_color", Ui.FRESH if s.note_good else Ui.RED)
 	status.text = STATUS_NO_NAME % s.status if s.my_name == "" and on else s.status
 	status.add_theme_color_override("font_color", Ui.GOLD if on else Ui.MUTED)
+	for i in modes.size():
+		Ui.style_tab(modes[i], s.mode == i, s.zone == "modes" and s.mode == i and s.panel == "", s.listening())
 	for i in tabs.size():
 		Ui.style_tab(tabs[i], s.tab == i, s.zone == "tabs" and s.tab == i and s.panel == "", s.listening())
 	var list: Array = s.rows()
@@ -413,7 +419,7 @@ func _set_field(hold: String, most: int) -> void:
 
 
 func _show_board(on: bool) -> void:
-	for n in [screen_box, title, hint, note, status, message, page_up, page_down, page_label] + tabs + buttons.values():
+	for n in [screen_box, title, hint, note, status, message, page_up, page_down, page_label] + modes + tabs + buttons.values():
 		n.visible = on
 	for r in rows:
 		r.frame.visible = on

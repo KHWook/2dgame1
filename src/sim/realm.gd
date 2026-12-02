@@ -140,9 +140,10 @@ static func cut_arrows(w) -> void:
 			w.events.append({ "kind": "splat", "pos": a.pos, "hurt": false })
 
 
-## Whether tonight is the finale (the region's last night, and it has one).
+## Whether tonight is the finale (the region's last night, and it has one; on its endless, each time that night comes
+## round again: Config.REGION_ENDLESS).
 static func finale_night(w) -> bool:
-	return w.R.get("finale", false) and w.last_night()
+	return w.R.get("finale", false) and (w.last_night() or (w.endless and w.region_night() == w.R.nights))
 
 
 ## Dusk of a night: the braziers stand unlit on the finale's night, and there are none on any other.

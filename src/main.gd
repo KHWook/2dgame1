@@ -103,7 +103,8 @@ var boarding := false # the leaderboard is up (src/board_screen.gd), opened from
 var board_from := "" # where it goes back to: "map" or "camp"
 var online # src/online.gd: the online save, the runs that go up, the leaderboard
 var meta # src/meta.gd: the ember shards, the camp's levels and the journey's progress on disk
-var region := "" # where the runs go: a region of Config.REGIONS, or "" for endless
+var region := "" # where the runs go: a region of Config.REGIONS, or "" for the classic endless (dev flags only)
+var endless := false # the runs go to region's own endless (Config.REGION_ENDLESS): its button on the map, or --endless
 var region_by_flag := false # --region=ID (or --region=endless) picked it, or --char=ID did (endless): the map is skipped
 var meta_flag := "" # --meta=max or --meta=none: a person's runs start with every camp level, or none, whatever is saved
 var gear_flag := "" # --gear=id:level,...: every run wears that gear (journeys only, the bot's too), whatever is saved
@@ -144,9 +145,11 @@ func _ready() -> void:
 			character = a.substr(7)
 		if a.begins_with("--goal="):
 			goal_flag = int(a.substr(7))
-		if a.begins_with("--region="): # where the run goes, without the map: a region id, or endless
+		if a.begins_with("--region="): # where the run goes, without the map: a region id (with --endless its endless), or endless
 			region = a.substr(9)
 			region_by_flag = true
+		if a == "--endless":
+			endless = true
 		if a.begins_with("--meta="):
 			meta_flag = a.substr(7)
 		if a.begins_with("--mastery="):
@@ -186,7 +189,8 @@ func _ready() -> void:
 	chosen_by_flag = character != ""
 	region_by_flag = region_by_flag or chosen_by_flag # --char=ID alone plays endless, as it always has: no map either
 	seed_value = _next_seed()
-	world = World.new(seed_value, character if chosen_by_flag else records.last_character(), region, _levels(), _mastery(region))
+	endless = endless and region != ""
+	world = World.new(seed_value, character if chosen_by_flag else records.last_character(), region, _levels(), _mastery(region), endless)
 	if goal_flag > 0:
 		world.goal = goal_flag
 	painter = Painter.new(seed_value)
@@ -284,7 +288,7 @@ static func run_gear(bot_playing: bool, flag: String, saved: Dictionary) -> Dict
 func _mastery(id: String) -> int:
 	if mastery_flag >= 0:
 		return mastery_flag
-	return 0 if bot != null or id == "" else meta.mastery(id)
+	return 0 if bot != null or id == "" or endless else meta.mastery(id)
 
 
 ## The journey's map: open on where the last run went, the regions not open yet locked, each region's mastery.
@@ -300,12 +304,15 @@ func _set_mapping(on: bool) -> void:
 		var closed := {}
 		var chosen := {}
 		var most := {}
+		var forever := {} # the regions whose own endless is open (src/meta.gd's endless_open)
 		for id in Config.REGIONS:
 			if not meta.unlocked(id):
 				closed[id] = true
 			chosen[id] = meta.mastery(id)
 			most[id] = meta.mastery_most(id)
-		ui.journey.show(region if region != "" else (Journey.ENDLESS if world.steps > 0 else Config.REGIONS.keys()[0]), closed, chosen, most)
+			if meta.endless_open(id, records.played_endless):
+				forever[id] = true
+		ui.journey.show(region if region != "" else Config.REGIONS.keys()[0], closed, chosen, most, forever)
 
 
 func _set_camping(on: bool) -> void:
@@ -399,7 +406,8 @@ func _set_boarding(on: bool, from := "") -> void:
 	s.my_name = online.my_name
 	s.me = online.user_id
 	s.boards = {}
-	_board_act(s.show(world.region if world.region != "" else BoardScreen.ENDLESS))
+	var here: String = world.region if world.region != "" else Config.REGIONS.keys()[0]
+	_board_act(s.show(BoardScreen.key_of(BoardScreen.ENDLESS if world.endless else BoardScreen.JOURNEY, here)))
 
 
 ## What the leaderboard asked for (a key, a tap, Enter or Esc in its field): src/online.gd does it and the screen is
@@ -534,10 +542,11 @@ func _take_place(id: String, straight := false) -> void:
 		_sound("click")
 		_set_boarding(true, "map")
 		return
-	region = "" if id == Journey.ENDLESS else id
-	if region != "":
+	endless = Journey.endless_of(id) != ""
+	region = Journey.endless_of(id) if endless else id
+	if not endless:
 		meta.choose_mastery(region, ui.journey.mastery.get(region, 0))
-	world.set_run(region, _levels(), _mastery(region))
+	world.set_run(region, _levels(), _mastery(region), endless)
 	_relook()
 	if unasked(bot != null, chosen_by_flag) or straight:
 		_take_character(world.character if records.is_open(world.character) else Records.starters()[0])
@@ -680,7 +689,7 @@ func _take_character(id: String, same := false) -> void:
 	ended_for = 0
 	result_taken = []
 	result_new = []
-	var long: bool = ui.chooser.long and world.region == "" # the long night is endless's: a journey ends at its clear
+	var long: bool = ui.chooser.long and world.endless # the long night is endless's: a journey ends at its clear
 	records.mode = "long" if long else ""
 	if goal_flag <= 0:
 		world.goal = Config.UNLOCKS.long.night if long else Config.GOAL.night
@@ -689,7 +698,7 @@ func _take_character(id: String, same := false) -> void:
 		world.begin_at(start_night, start_slot)
 	painter.lay_ground(seed_value)
 	_relook()
-	print("run: seed %d, %s%s" % [seed_value, id, (", " + world.region) if world.region != "" else ""])
+	print("run: seed %d, %s%s%s" % [seed_value, id, (", " + world.region) if world.region != "" else "", " endless" if world.endless else ""])
 
 
 ## The seed the next world is made from: the fixed one, the one just played (same), or a new one from the system's

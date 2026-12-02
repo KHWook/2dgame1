@@ -1066,10 +1066,12 @@ static func _journey() -> Array:
 	j.press(Journey.node_rect(1).get_center())
 	if j.release(Journey.node_rect(3).get_center()) != "" or j.focus != swamp:
 		out.append("a press let go on another node does something")
-	j.show("endless", {})
+	j.show("ruins", {})
 	j.frame(Journey.WAIT)
-	if _tap(j, Journey.GO.get_center()) != Journey.ENDLESS:
+	if _tap(j, Journey.GO.get_center()) != "ruins":
 		out.append("the go button does not take the node in focus")
+	if Journey.ids().has(Journey.ENDLESS):
+		out.append("the map still has an endless node: each region has its own endless instead")
 	j.show("camp", {})
 	j.frame(Journey.WAIT)
 	j.key(KEY_LEFT)
@@ -1094,27 +1096,73 @@ static func _journey() -> Array:
 			out.append("node %s overlaps the go button" % ids[i])
 	if not screen.encloses(Journey.GO) or Journey.GO.size.y < 24.0:
 		out.append("the go button is off the screen or too small")
-	# a region's mastery: ↑ ↓ and the two buttons, within 0 and its most; no mastery for the camp or endless
+	# a region's mastery: its row's ← → and the two buttons, within 0 and its most; no mastery for the camp
 	j.show("forest", {}, { "forest": 1 }, { "forest": 2 })
 	j.frame(Journey.WAIT)
 	_tap(j, Journey.MORE.get_center())
 	_tap(j, Journey.MORE.get_center())
 	if j.chosen() != 2 or not j.open:
 		out.append("the mastery button goes past the most, or takes the region: %d" % j.chosen())
-	j.key(KEY_DOWN)
-	j.key(KEY_DOWN)
-	j.key(KEY_DOWN)
-	if j.chosen() != 0:
-		out.append("↓ goes below mastery 0: %d" % j.chosen())
-	j.key(KEY_UP)
+	j.key(KEY_DOWN) # into the panel: the mastery row
+	if j.zone != "mastery" or j.focus != ids.find("forest"):
+		out.append("↓ from a region with a level to choose does not go to its mastery row: %s" % j.zone)
+	j.key(KEY_LEFT)
+	j.key(KEY_LEFT)
+	j.key(KEY_LEFT)
+	if j.chosen() != 0 or j.focus != ids.find("forest"):
+		out.append("← on the mastery row goes below mastery 0, or moves along the path: %d" % j.chosen())
+	j.key(KEY_RIGHT)
 	_tap(j, Journey.LESS.get_center())
 	if j.chosen() != 0:
-		out.append("↑ and the lower button do not move the level")
+		out.append("→ on the mastery row and the lower button do not move the level")
+	# the panel's buttons: the region's endless and the go button, ← → between them, Enter presses, ↑ back up
+	j.show("forest", {}, { "forest": 1 }, { "forest": 2 }, { "forest": true })
+	j.frame(Journey.WAIT)
+	j.key(KEY_DOWN)
+	j.key(KEY_DOWN)
+	if j.zone != "buttons" or j.buttons()[j.button] != Journey.GO_ID:
+		out.append("↓ ↓ does not come to the panel's buttons, on the go button: %s %d" % [j.zone, j.button])
+	j.key(KEY_LEFT)
+	if j.buttons()[j.button] != Journey.ENDLESS_ID or j.focus != ids.find("forest"):
+		out.append("← on the buttons does not go to the endless button, or moves along the path")
+	if j.key(KEY_ENTER) != Journey.ENDLESS_OF % "forest" or j.open or Journey.endless_of(Journey.ENDLESS_OF % "forest") != "forest":
+		out.append("Enter on an open endless button does not take that region's endless")
+	j.show("swamp", {}, {}, { "swamp": 0 }, { "forest": true })
+	j.frame(Journey.WAIT)
+	j.key(KEY_DOWN) # no level to choose: straight to the buttons
+	if j.zone != "buttons":
+		out.append("↓ from a region without a level to choose does not go to its buttons: %s" % j.zone)
+	j.key(KEY_LEFT)
+	if j.key(KEY_ENTER) != "" or not j.open or j.refused <= 0.0 or not j.refused_endless:
+		out.append("a locked endless is taken by a key, or does not shake")
+	j.key(KEY_UP)
+	if j.zone != "nodes":
+		out.append("↑ from the buttons does not come back to the path")
+	j.key(KEY_RIGHT)
+	if j.focus != ids.find("ruins"):
+		out.append("back on the path, → does not move along it")
+	j.show("swamp", {}, {}, {}, { "forest": true })
+	j.frame(Journey.WAIT)
+	if _tap(j, Journey.ENDLESS_GO.get_center()) != "" or not j.open:
+		out.append("a tap on a locked endless button takes it")
+	j.show("forest", {}, {}, {}, { "forest": true })
+	j.frame(Journey.WAIT)
+	if _tap(j, Journey.ENDLESS_GO.get_center()) != Journey.ENDLESS_OF % "forest":
+		out.append("a tap on an open endless button does not take it")
+	j.show("camp", {}, {}, {}, { "forest": true })
+	j.frame(Journey.WAIT)
+	if j.buttons() != [Journey.GO_ID] or _tap(j, Journey.ENDLESS_GO.get_center()) != "":
+		out.append("the camp has an endless button")
+	for b in [Journey.ENDLESS_GO, Journey.GO]:
+		if not screen.encloses(b) or b.size.y < 24.0:
+			out.append("a panel button is off the screen or too small: %s" % b)
+	if Journey.ENDLESS_GO.grow(Journey.PAD).intersects(Journey.GO.grow(Journey.PAD)):
+		out.append("the endless button overlaps the go button")
 	j.focus = 0
 	if j.step_mastery(1) or j.chosen() != 0:
 		out.append("the camp has a mastery level")
 	for b in [Journey.LESS, Journey.MORE]:
-		if b.grow(Journey.PAD).intersects(Journey.GO.grow(Journey.PAD)) or b.size.x < 24.0:
+		if b.grow(Journey.PAD).intersects(Journey.GO.grow(Journey.PAD)) or b.grow(Journey.PAD).intersects(Journey.ENDLESS_GO.grow(Journey.PAD)) or b.size.x < 24.0:
 			out.append("a mastery button overlaps the go button or is too small for a thumb")
 		for i in ids.size():
 			if b.grow(Journey.PAD).intersects(Journey.node_rect(i).grow(Journey.PAD)):
