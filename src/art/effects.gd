@@ -231,6 +231,10 @@ func step(w) -> void:
 				wave("took", w.player.pos, 3.0, TOOK_RING)
 				wave("took", w.player.pos, 2.0, TOOK_RING - 4.0, -TOOK_AGAIN)
 				_wisps("took", w.player.pos + HEAD * 0.5)
+			"blink": # the mage blinks: a flash and a ring of embers where it was, a ring where it stands now
+				wave("flash", ev.from + HEAD * 0.5, 2.0, 7.0)
+				_burst(BURSTS.kill, ev.from + HEAD * 0.5, Vector2.UP, _keys(FIRE))
+				wave("muzzle", ev.to + HEAD * 0.5, 9.0, 2.0)
 			"shot":
 				_burst(BURSTS.shot, ev.pos, Vector2.UP, _keys(FIRE))
 			"boss":

@@ -542,8 +542,11 @@ func walls_near() -> Array:
 	return _near
 
 
-## Seconds between dashes (0: the keeper cannot dash): the dash upgrade's, or the gear's feather's, the sooner.
+## Seconds between dashes (0: the keeper cannot dash): the dash upgrade's, or the gear's feather's, the sooner. A
+## character whose move is "none" (the woodcutter) never dashes.
 func dash_every() -> float:
+	if stats.get("move", "dash") == "none":
+		return 0.0
 	var picked: float = mod("dash_every", 0.0)
 	var worn: float = stats.get("dash_every", 0.0)
 	return worn if picked <= 0.0 else (picked if worn <= 0.0 else minf(picked, worn))
@@ -763,9 +766,15 @@ static func takes_slot(id: String) -> bool:
 	return not (Config.UPGRADES[id].has("from_night") or Config.UPGRADES[id].has("needs"))
 
 
-## Whether who can ever be offered this upgrade: its row's only, when it has one, names that character.
+## Whether who can ever be offered this upgrade: its row's only, when it has one, names that character; a dash
+## (dash_every) is not for a character that cannot dash (move "none"), nor is what needs one that is not theirs.
 static func open_to(id: String, who: String) -> bool:
-	return Config.UPGRADES[id].get("only", who) == who
+	var row: Dictionary = Config.UPGRADES[id]
+	if row.get("only", who) != who:
+		return false
+	if row.has("dash_every") and character_stats(who).get("move", "dash") == "none":
+		return false
+	return row.get("needs", []).all(func(part): return open_to(part, who))
 
 
 ## How many slots a side has this run: Config.BUILD's, and the camp's room more.
@@ -1132,6 +1141,21 @@ func _trample() -> void:
 		if not e.dead and not player.dashed.has(e) and e.touches(player):
 			player.dashed.append(e)
 			_damage(e, dmg, player.pos - player.dash_dir)
+
+
+## The mage's blink (move "blink"): the keeper stood at from and now stands at to. With the thorn dash
+## (dash_damage) each enemy on the way between is hurt, once; the feather's end throws back what stands round it.
+func blinked(from: Vector2, to: Vector2) -> void:
+	events.append({ "kind": "blink", "from": from, "to": to })
+	var dmg: int = mod("dash_damage", 0)
+	if dmg > 0 and from != to:
+		for e in enemies:
+			if e.dead or e.move == "air" or e.decoy:
+				continue
+			var near: Vector2 = Geometry2D.get_closest_point_to_segment(e.pos, from, to)
+			if e.pos.distance_to(near) < e.T.radius + stats.radius:
+				_damage(e, dmg, near - (to - from).normalized())
+	Gear.dash_ended(self, player)
 
 
 func drop_log(at: Vector2) -> void:

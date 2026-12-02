@@ -1,6 +1,6 @@
 ## The player, seen from above: walks in 8 directions with the keys (any of Config.STICK_DIRECTIONS with the touch
 ## stick), attacks in the facing direction (a swing, or an ember it shoots: its character's attack), carries logs (as
-## many as its character can). With the dash upgrade it can dash; with the spin upgrade every few swings go all the
+## many as its character can). With the dash upgrade it can dash (the mage blinks instead); with the spin upgrade every few swings go all the
 ## way round (or, for a shooter, every few shots are a fan). A sword chains its swings into a combo (Config.COMBO):
 ## a cut, a long thrust, a wide turning sweep that steps into the blow. Its numbers are Config.PLAYER with its character's
 ## stats over them (World.stats), handed in when it is made.
@@ -86,10 +86,13 @@ func step(world, inp) -> void:
 		var every: float = world.dash_every()
 		if inp.is_pressed("dash") and every > 0.0 and dash_wait <= 0.0:
 			dash_dir = dir if dir != Vector2.ZERO else face
-			dash_t = P.dash_time
 			dash_wait = every
-			dashed = []
-			vel = dash_dir * P.dash_speed
+			if P.get("move", "dash") == "blink": # the mage: gone, and standing blink pixels on at once
+				_blink(world)
+			else:
+				dash_t = P.dash_time
+				dashed = []
+				vel = dash_dir * P.dash_speed
 		# swift's last level attacks by itself: ready, holding nothing, an enemy in reach (Config auto_attack)
 		var auto: bool = attack_t < 0.0 and not carrying and world.mod("auto_attack", false) and world.foe_in_reach(pos)
 		var press: bool = inp.is_pressed("attack")
@@ -136,6 +139,16 @@ func step(world, inp) -> void:
 	pos = (pos + vel * Config.STEP).clamp(world.field.position, world.field.end)
 	if not world.walls.is_empty(): # what blocks the way (src/sim/terrain.gd): it cannot be walked through
 		pos = Realm.push_out(world.walls, pos, P.radius) # every wall: the keeper may walk anywhere on the map
+
+
+## The blink: it stands P.blink pixels on along dash_dir, on the field and out of every wall, unhurt for a moment.
+func _blink(world) -> void:
+	var from := pos
+	pos = (pos + dash_dir * P.blink).clamp(world.field.position, world.field.end)
+	if not world.walls.is_empty():
+		pos = Realm.push_out(world.walls, pos, P.radius)
+	invuln = maxf(invuln, P.blink_invuln)
+	world.blinked(from, pos)
 
 
 ## How fast it walks carrying what it holds: carry_speed with one log, carry_slow less for each more.
