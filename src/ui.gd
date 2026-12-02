@@ -298,7 +298,7 @@ const MAP_DOT_STEP := 6.0
 const MAP_LOCKED := Color(0.45, 0.45, 0.5, 1.0) # a locked node's picture
 const MAP_GO := "가기 ▶"
 const MAP_ANY_BOSS := "판마다 다른 보스"
-const MAP_MASTERY_ON := "숙련 %d: 적이 세고 많음 · %s +%d%%"
+const MAP_MASTERY_ON := "숙련 %d: %s · %s +%d%%" # the level's own words (Config.MASTERY text)
 const MAP_MASTERY_OFF := "숙련 0: 처음 그대로"
 const MAP_MASTERY_NONE := "완료할 때마다 숙련이 오름 (최대 %d)"
 const CAMP_TITLE := "야영지"
@@ -2222,7 +2222,7 @@ func _map_frame(w, delta: float) -> void:
 		style_button(map_less, on_row, level > 0 and journey.listening())
 		style_button(map_more, on_row, level < most and journey.listening())
 		if level > 0:
-			map_info_note.text = MAP_MASTERY_ON % [level, SHARD_WORD, roundi(Config.MASTERY.shards * level * 100.0)]
+			map_info_note.text = MAP_MASTERY_ON % [level, Config.MASTERY.levels[level - 1].text, SHARD_WORD, roundi(Config.MASTERY.shards * level * 100.0)]
 		elif most == 0:
 			map_info_note.text = MAP_MASTERY_NONE % Config.MASTERY.most
 		else:

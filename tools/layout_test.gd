@@ -118,9 +118,10 @@ static func _map(ui, w) -> Array:
 	ui.mapping = true
 	var ids: Array = Journey.ids()
 	for id in ids:
-		for case in 12: # locked or not, three mastery states, the endless open or not
-			var locked: bool = case >= 6
-			var most: int = [0, 1, Config.MASTERY.most][(case / 2) % 3]
+		var states: int = Config.MASTERY.most + 1
+		for case in 4 * states: # locked or not, every mastery level, the endless open or not
+			var locked: bool = case >= 2 * states
+			var most: int = (case / 2) % states
 			var forever: bool = case % 2 == 1
 			var closed := { id: true } if locked else {}
 			var chosen := {}

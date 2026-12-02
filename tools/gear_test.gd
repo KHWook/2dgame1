@@ -113,6 +113,7 @@ static func rules() -> Array:
 	out.append_array(_fang_necklace())
 	out.append_array(_feather())
 	out.append_array(_glass_charm())
+	out.append_array(_shares())
 	out.append_array(_chests())
 	out.append_array(_looks())
 	return out
@@ -209,7 +210,7 @@ static func _heavy_axe() -> Array:
 	var row: Dictionary = Config.GEAR.heavy_axe
 	var base = _world("woodcutter")
 	var w = _world("woodcutter", { "heavy_axe": 4 })
-	_expect(out, "the heavy axe's damage", w.stats.damage, base.stats.damage + Config.GEAR.heavy_axe.damage)
+	_expect(out, "the heavy axe's damage: half again the woodcutter's own", w.stats.damage, roundi(Config.CHARACTERS.woodcutter.stats.damage * 1.5))
 	_near(out, "the heavy axe's round", w.chop_radius(), base.chop_radius() + Gear.value("heavy_axe", 4))
 	_near(out, "the heavy axe's chop time", w.stat("attack_time"), base.stat("attack_time") * row.slow)
 	for n in [2, 3]:
@@ -316,7 +317,7 @@ static func _wind_cloak() -> Array:
 	var base = _world("knight")
 	var w = _world("knight", { "wind_cloak": 1 })
 	_near(out, "the wind cloak's walk", _walked(w), _walked(base) * Gear.value("wind_cloak", 1), 0.03)
-	_expect(out, "the wind cloak's hearts", w.max_hp(), base.max_hp() + row.hp)
+	_expect(out, "the wind cloak's hearts", w.max_hp(), base.max_hp() + Gear.hp_share(base.max_hp(), row.hp_share))
 	for n in [2, 3]:
 		var c = _world("knight", { "wind_cloak": n })
 		var calm := _walked(c)
@@ -332,7 +333,7 @@ static func _iron_mail() -> Array:
 	var row: Dictionary = Config.GEAR.iron_mail
 	var base = _world("knight")
 	var w = _world("knight", { "iron_mail": 2 })
-	_expect(out, "the iron mail's hearts", w.max_hp(), base.max_hp() + row.hp)
+	_expect(out, "the iron mail's hearts", w.max_hp(), base.max_hp() + Gear.hp_share(base.max_hp(), row.hp_share))
 	_near(out, "the iron mail's time unhurt after a hit", w.keeper_invuln(), base.keeper_invuln() * Gear.value("iron_mail", 2))
 	_near(out, "the iron mail's walk", _walked(w), _walked(base) * row.slow, 0.03)
 	for n in [2, 3]:
@@ -420,7 +421,7 @@ static func _fang_necklace() -> Array:
 		if healed[i]:
 			at.append(i + 1)
 	_expect(out, "the fang necklace: the kills that heal, of %d" % healed.size(), at, range(1, most + 1).map(func(k): return k * need))
-	_expect(out, "the fang necklace: hp after the kills", w.player.hp, HEART + most * Config.GEAR.fang_necklace.heal)
+	_expect(out, "the fang necklace: hp after the kills", w.player.hp, HEART + most * roundi(w.max_hp() * Config.GEAR.fang_necklace.heal_share))
 	w._dawn()
 	w.player.hp = HEART
 	for i in need:
@@ -464,6 +465,34 @@ static func _feather() -> Array:
 	return out
 
 
+## The gear's numbers are shares of each keeper's own (docs/DECISIONS.md), so one item is the same trade for every
+## keeper: the glass charm's "피해 +35%" is a third more of its own blow (the knight's 20 -> 27, the woodcutter's
+## 30 -> 41, the mage's ember 20 -> 27), the heavy axe's "피해 +50%" half again the woodcutter's (30 -> 45), "최대 체력
+## ±20%" a heart's worth on each (whole hearts, at least one), "받는 피해 +50%" a hit that costs 30, and the fang
+## necklace heals a fifth of the most hp the keeper has then (the camp's vigor too), a whole hp.
+static func _shares() -> Array:
+	var out := []
+	var blows := { "knight": 27, "woodcutter": 41, "mage": 27 }
+	for who in Config.CHARACTERS:
+		var base = _world(who)
+		var g = _world(who, { "glass_charm": 0 })
+		var blow: int = g.stats.bolt.damage if g.stats.attack == "shoot" else g.stats.damage
+		_expect(out, "the glass charm: the %s's blow is a third more than its own" % who, blow, blows[who])
+		_expect(out, "the glass charm: a hit costs the %s 30" % who, g.stats.hurt_hp + g.stats.hurt_more, 30)
+		for item in [["wind_cloak", -HEART], ["iron_mail", HEART]]:
+			var c = _world(who, { item[0]: 0 })
+			_expect(out, "the %s on the %s: a heart's worth of hp" % [item[0], who], c.max_hp() - base.max_hp(), item[1])
+	_expect(out, "the heavy axe on the woodcutter: half again his blow", _world("woodcutter", { "heavy_axe": 0 }).stats.damage, 45)
+	_expect(out, "a share of hp is whole hearts, at least one", [Gear.hp_share(60, -0.2), Gear.hp_share(80, 0.2), Gear.hp_share(100, -0.2), Gear.hp_share(200, 0.2)], [-HEART, HEART, -HEART, 2 * HEART])
+	for vigor in [0, 2]:
+		var levels := { "gear": { "knight": { "fang_necklace": 0 } } }
+		if vigor > 0:
+			levels.vigor = vigor
+		var f = World.new(1, "knight", "forest", levels)
+		_expect(out, "the fang necklace heals a fifth of %d hp" % f.max_hp(), Gear.fang_heal(f), [20, 28][vigor / 2])
+	return out
+
+
 ## The glass charm cuts one deeper, value faster, and a hit costs two hearts' worth; at +3 a hit that would fell it is
 ## stood once a night, again from the next dawn.
 static func _glass_charm() -> Array:
@@ -472,15 +501,15 @@ static func _glass_charm() -> Array:
 		var base = _world(who)
 		var w = _world(who, { "glass_charm": 1 })
 		if base.stats.attack == "shoot":
-			_expect(out, "the glass charm: the %s's ember" % who, w.stats.bolt.damage, base.stats.bolt.damage + Config.GEAR.glass_charm.damage)
+			_expect(out, "the glass charm: the %s's ember" % who, w.stats.bolt.damage, roundi(base.stats.bolt.damage * (1.0 + Config.GEAR.glass_charm.damage_share)))
 		else:
-			_expect(out, "the glass charm: the %s's blow" % who, w.stats.damage, base.stats.damage + Config.GEAR.glass_charm.damage)
+			_expect(out, "the glass charm: the %s's blow" % who, w.stats.damage, roundi(base.stats.damage * (1.0 + Config.GEAR.glass_charm.damage_share)))
 		_near(out, "the glass charm: the %s's attack time" % who, w.stat("attack_time"), base.stat("attack_time") * Gear.value("glass_charm", 1))
 		w.player.hurt(w.player.pos + Vector2.RIGHT)
-		_expect(out, "the glass charm: the %s's hp after a hit" % who, w.player.hp, w.max_hp() - 2 * HEART)
+		_expect(out, "the glass charm: the %s's hp after a hit" % who, w.player.hp, w.max_hp() - roundi(1.5 * HEART))
 	for n in [2, 3]:
 		var g = _world("knight", { "glass_charm": n })
-		g.player.hp = 2 * HEART
+		g.player.hp = HEART
 		var first: bool = g.player.hurt(g.player.pos + Vector2.RIGHT)
 		_expect(out, "the glass charm +%d: a felling hit" % n, [first, g.player.dead], [n < 3, n < 3])
 		if n >= 3:
@@ -488,11 +517,11 @@ static func _glass_charm() -> Array:
 			g.player.hurt(g.player.pos + Vector2.RIGHT)
 			_expect(out, "the glass charm +3: the second felling hit of the night", g.player.dead, true)
 			var d = _world("knight", { "glass_charm": n })
-			d.player.hp = 2 * HEART
+			d.player.hp = HEART
 			d.player.hurt(d.player.pos + Vector2.RIGHT)
 			d._dawn()
 			d.player.invuln = 0.0
-			d.player.hp = 2 * HEART
+			d.player.hp = HEART
 			d.player.hurt(d.player.pos + Vector2.RIGHT)
 			_expect(out, "the glass charm +3: stood again after dawn", d.player.dead, false)
 	return out
