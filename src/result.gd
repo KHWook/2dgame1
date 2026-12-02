@@ -30,7 +30,9 @@ const WON := "won" # gather's phase for a won run left from the win box (the wor
 ## What comes next, said in a line (steps): the first two that hold.
 const STEP_CHESTS := "상자 %d개 얻음"
 const STEP_CHESTS_GO := "하나씩 고르세요"
-const STEP_FINALE := "밤의 군주가 쓰러짐. 긴 밤이 끝남"
+const Story := preload("res://src/story.gd")
+const STEP_FINALE: String = Story.FINALE[0]
+const STEP_DAWN: String = Story.FINALE[1] # under it: the story's last line
 const STEP_OPENED := "%s 열림"
 const STEP_MASTERY := "다음은 숙련 %d"
 const STEP_GEAR := "새 장비: %s"
@@ -196,6 +198,7 @@ static func steps(info_: Dictionary) -> Array:
 	var phase: String = info_.get("phase", "")
 	if info_.get("finale", false):
 		out.append(STEP_FINALE)
+		out.append(STEP_DAWN)
 	elif info_.get("next", "") != "":
 		out.append(STEP_OPENED % with_subject(Config.REGIONS[info_.next].name))
 	elif info_.get("mastery_next", 0) > 0:
